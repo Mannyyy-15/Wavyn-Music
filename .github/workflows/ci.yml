@@ -38,4 +38,27 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
       - name: Build universal debug APK
-        run: ./gradlew assembleUniversalDebug --no-daemon --stacktrace
+        shell: bash
+        run: |
+          set -o pipefail
+          if ./gradlew assembleUniversalDebug --no-daemon --stacktrace > gradle-ci.log 2>&1; then
+            tail -n 20 gradle-ci.log
+          else
+            tail -n 80 gradle-ci.log
+            python3 - <<'EOF'
+          import re
+          lines = open('gradle-ci.log', errors='ignore').read().splitlines()
+          picks = [l for l in lines if re.match(r'^e: ', l) or l.startswith('> Task') and 'FAILED' in l]
+          if not picks:
+              picks = [l for l in lines if 'error:' in l.lower() or 'FAILURE' in l or 'What went wrong' in l][:10]
+          if not picks:
+              picks = lines[-10:]
+          with open('/tmp/summary.md', 'w') as out:
+              out.write('### Android build errors\n```\n' + '\n'.join(picks[:40]) + '\n```\n')
+          for l in picks[:10]:
+              msg = l.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+              print('::error::' + msg[:900])
+          EOF
+            cat /tmp/summary.md >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
