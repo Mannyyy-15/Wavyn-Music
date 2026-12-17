@@ -310,34 +310,45 @@ interface DatabaseDao {
     @Query(
         """
         SELECT song.*
-        FROM (SELECT *, COUNT(1) AS referredCount
+        FROM (SELECT relatedSongId AS songId, COUNT(1) AS referredCount
               FROM related_song_map
               GROUP BY relatedSongId) map
-                 JOIN song ON song.id = map.relatedSongId
-        WHERE songId IN (SELECT songId
-                         FROM (SELECT songId
-                               FROM event
-                               ORDER BY ROWID DESC
-                               LIMIT 5)
-                         UNION
-                         SELECT songId
-                         FROM (SELECT songId
-                               FROM event
-                               WHERE timestamp > :now - 86400000 * 7
-                               GROUP BY songId
-                               ORDER BY SUM(playTime) DESC
-                               LIMIT 5)
-                         UNION
-                         SELECT id
-                         FROM (SELECT id
-                               FROM song
-                               ORDER BY totalPlayTime DESC
-                               LIMIT 10))
-        ORDER BY referredCount DESC
-        LIMIT 100
+                 JOIN song ON song.id = map.songId
+        WHERE map.songId IN (SELECT songId
+                             FROM (SELECT songId
+                                   FROM event
+                                   ORDER BY ROWID DESC
+                                   LIMIT 10)
+                             UNION
+                             SELECT songId
+                             FROM (SELECT songId
+                                   FROM event
+                                   WHERE timestamp > :now - 86400000 * 30
+                                   GROUP BY songId
+                                   ORDER BY SUM(playTime) DESC
+                                   LIMIT 20)
+                             UNION
+                             SELECT id
+                             FROM (SELECT id
+                                   FROM song
+                                   WHERE liked = 1 OR inLibrary IS NOT NULL
+                                   ORDER BY RANDOM()
+                                   LIMIT 20)
+                             UNION
+                             SELECT id
+                             FROM (SELECT id
+                                   FROM song
+                                   ORDER BY totalPlayTime DESC
+                                   LIMIT 10))
+        ORDER BY RANDOM()
+        LIMIT 200
     """,
     )
     fun quickPicks(now: Long = System.currentTimeMillis()): Flow<List<Song>>
+
+    @Transaction
+    @Query("SELECT DISTINCT songId FROM event WHERE timestamp > :since")
+    fun recentlyPlayedIds(since: Long): Flow<List<String>>
 
     @Transaction
     @Query(
@@ -1244,7 +1255,7 @@ interface DatabaseDao {
 
     @Transaction
     @Query(
-        "SELECT song.* FROM (SELECT * from related_song_map GROUP BY relatedSongId) map JOIN song ON song.id = map.relatedSongId where songId = :songId",
+        "SELECT song.* FROM song INNER JOIN (SELECT DISTINCT relatedSongId FROM related_song_map WHERE songId = :songId) map ON song.id = map.relatedSongId",
     )
     fun getRelatedSongs(songId: String): Flow<List<Song>>
 
@@ -1252,13 +1263,9 @@ interface DatabaseDao {
     @Query(
         """
         SELECT song.*
-        FROM (SELECT *
-              FROM related_song_map
-              GROUP BY relatedSongId) map
-                 JOIN
-             song
-             ON song.id = map.relatedSongId
-        WHERE songId = :songId
+        FROM song
+        INNER JOIN (SELECT DISTINCT relatedSongId FROM related_song_map WHERE songId = :songId) map
+            ON song.id = map.relatedSongId
         """
     )
     fun relatedSongs(songId: String): List<Song>

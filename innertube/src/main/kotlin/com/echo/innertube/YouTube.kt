@@ -1052,9 +1052,17 @@ object YouTube {
         // load automix items
         playlistPanelRenderer.contents.lastOrNull()?.automixPreviewVideoRenderer?.content?.automixPlaylistVideoRenderer?.navigationEndpoint?.watchPlaylistEndpoint?.let { watchPlaylistEndpoint ->
             return@runCatching next(watchPlaylistEndpoint).getOrThrow().let { result ->
+                // For a single-song radio request, only keep the songs up to and including the
+                // current song, then the radio mix. This drops the personalised "Up next"
+                // tracks (the user's most played songs) that YouTube puts after the seed.
+                val keptSongs = if (endpoint.playlistId == null) {
+                    songs.take(((currentIndex ?: 0) + 1).coerceAtLeast(1))
+                } else {
+                    songs
+                }
                 result.copy(
                     title = title,
-                    items = songs + result.items,
+                    items = keptSongs + result.items,
                     lyricsEndpoint = response.contents.singleColumnMusicWatchNextResultsRenderer?.tabbedRenderer?.watchNextTabbedResultsRenderer?.tabs?.getOrNull(1)?.tabRenderer?.endpoint?.browseEndpoint,
                     relatedEndpoint = response.contents.singleColumnMusicWatchNextResultsRenderer?.tabbedRenderer?.watchNextTabbedResultsRenderer?.tabs?.getOrNull(2)?.tabRenderer?.endpoint?.browseEndpoint,
                     currentIndex = currentIndex,

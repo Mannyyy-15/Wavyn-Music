@@ -42,8 +42,7 @@ import coil3.compose.AsyncImage
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
-import iad1tya.echo.music.extensions.toMediaItem
-import iad1tya.echo.music.playback.queues.ListQueue
+import iad1tya.echo.music.playback.queues.SpotifyPlaylistQueue
 import iad1tya.echo.music.spotify.*
 import kotlinx.coroutines.launch
 
@@ -94,27 +93,23 @@ fun SpotifyPlaylistViewScreen(
 
     fun playTrackAtIndex(index: Int, shuffle: Boolean = false) {
         if (playerConnection == null || tracks.isEmpty()) return
-        scope.launch {
-            resolvingIndex = index
-            val targetTrack = tracks.getOrNull(index) ?: return@launch
-            val resolvedMetadata = SpotifyTrackResolver.resolveTrack(targetTrack)
-            resolvingIndex = null
-
-            if (resolvedMetadata != null) {
-                val mediaItem = resolvedMetadata.toMediaItem()
-                playerConnection.playQueue(
-                    ListQueue(
-                        title = playlistTitle,
-                        items = listOf(mediaItem),
-                        startIndex = 0
-                    )
-                )
-                // Start prefetching upcoming tracks asynchronously
-                SpotifyTrackResolver.prefetchUpcoming(scope, tracks, index + 1, count = 5)
-            } else {
-                Toast.makeText(context, "Could not match track for playback", Toast.LENGTH_SHORT).show()
-            }
+        val targetTrack = tracks.getOrNull(index) ?: return
+        val orderedTracks = if (shuffle) {
+            listOf(targetTrack) + tracks.filterIndexed { i, _ -> i != index }.shuffled()
+        } else {
+            tracks
         }
+        val startIndex = if (shuffle) 0 else index
+        resolvingIndex = null
+        playerConnection.playQueue(
+            SpotifyPlaylistQueue(
+                tracks = orderedTracks,
+                startIndex = startIndex,
+                title = playlistTitle,
+            )
+        )
+        // Resolve the next few tracks in the background so skips are instant
+        SpotifyTrackResolver.prefetchUpcoming(scope, orderedTracks, startIndex + 1, count = 8)
     }
 
     Scaffold(

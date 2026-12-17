@@ -358,6 +358,12 @@ class ListenTogetherManager @Inject constructor(
             }
         }
         
+        // Resume a saved party session automatically after the app restarts.
+        if (client.hasPersistedSession) {
+            Timber.tag(TAG).d("Found saved party session, reconnecting")
+            client.connect()
+        }
+
         // Role change listener
         scope.launch {
             role.collect { newRole ->

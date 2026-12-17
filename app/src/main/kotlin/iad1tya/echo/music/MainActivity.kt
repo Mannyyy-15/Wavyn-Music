@@ -14,7 +14,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
-import android.speech.RecognizerIntent
 import android.util.Log
 import android.view.View
 import android.view.WindowManager
@@ -639,11 +638,7 @@ class MainActivity : ComponentActivity() {
                     val (previousTab, setPreviousTab) = rememberSaveable { mutableStateOf("home") }
                     var showErrorLogDialog by rememberSaveable { mutableStateOf(false) }
 
-                    val (showFindInNavbar) = rememberPreference(iad1tya.echo.music.constants.ShowFindInNavbarKey, defaultValue = true)
-                    val navigationItems = remember(showFindInNavbar) {
-                        if (showFindInNavbar) Screens.MainScreens
-                        else Screens.MainScreens.filter { it != Screens.Find }
-                    }
+                    val navigationItems = remember { Screens.MainScreens }
                     val (slimNav) = rememberPreference(SlimNavBarKey, defaultValue = false)
                     val (oldNavbarStyle) = rememberPreference(OldNavbarStyleKey, defaultValue = false)
                     val useNewMiniPlayerDesign = true
@@ -720,34 +715,6 @@ class MainActivity : ComponentActivity() {
 
                     val searchBarFocusRequester = remember { FocusRequester() }
 
-                    // Speech recognition launcher
-                    val speechRecognizerLauncher = rememberLauncherForActivityResult(
-                        contract = ActivityResultContracts.StartActivityForResult()
-                    ) { result ->
-                        if (result.resultCode == RESULT_OK) {
-                            val spokenText = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.get(0)
-                            if (!spokenText.isNullOrEmpty()) {
-                                onQueryChange(TextFieldValue(spokenText))
-                                // Automatically search after speech input
-                                lifecycleScope.launch {
-                                    delay(300)
-                                    onActiveChange(false)
-                                    navController.navigate("search/${URLEncoder.encode(spokenText, "UTF-8")}") {
-                                        popUpTo(Screens.Home.route)
-                                    }
-                                    
-                                    if (dataStore[PauseSearchHistoryKey] != true) {
-                                        lifecycleScope.launch(Dispatchers.IO) {
-                                            database.query {
-                                                insert(SearchHistory(query = spokenText))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     val onSearch: (String) -> Unit = remember {
                         { searchQuery ->
                             if (searchQuery.isNotEmpty()) {
@@ -780,8 +747,8 @@ class MainActivity : ComponentActivity() {
                         navBackStackEntry?.destination?.route == "ambient_mode"
                     }
 
-                    val isFindScreen = remember(navBackStackEntry) {
-                        navBackStackEntry?.destination?.route == Screens.Find.route
+                    val isPartyTab = remember(navBackStackEntry) {
+                        navBackStackEntry?.destination?.route == Screens.Party.route
                     }
                     
                     val isWrappedScreen = remember(navBackStackEntry) {
@@ -801,25 +768,24 @@ class MainActivity : ComponentActivity() {
                         route == "login" || route == "spotify_login"
                     }
 
-                    val shouldShowSearchBar = remember(active, navBackStackEntry, isFindScreen) {
-                        active ||
+                    val shouldShowSearchBar = remember(active, navBackStackEntry, isPartyTab) {
+                        !isPartyTab && (
+                            active ||
                                 navigationItems.fastAny { it.route == navBackStackEntry?.destination?.route } ||
-                                inSearchScreen ||
-                                (active && !isFindScreen) 
+                                inSearchScreen
+                        )
                     }
 
                     val shouldShowNavigationBar = remember(
                         navBackStackEntry,
                         active,
                         isAmbientMode,
-                        isFindScreen,
                         isWrappedScreen,
                         isSettingsScreen,
                         isListenTogetherScreen,
                         isLoginScreen,
                     ) {
                         !isAmbientMode &&
-                            !isFindScreen &&
                             !isWrappedScreen &&
                             !isSettingsScreen &&
                             !isListenTogetherScreen &&
@@ -828,14 +794,12 @@ class MainActivity : ComponentActivity() {
 
                     val shouldShowMiniPlayer = remember(
                         isAmbientMode,
-                        isFindScreen,
                         isWrappedScreen,
                         isSettingsScreen,
                         isListenTogetherScreen,
                         isLoginScreen,
                     ) {
                         !isAmbientMode &&
-                            !isFindScreen &&
                             !isWrappedScreen &&
                             !isSettingsScreen &&
                             !isListenTogetherScreen &&
@@ -848,7 +812,6 @@ class MainActivity : ComponentActivity() {
                     val showRail = isLandscape &&
                         !inSearchScreen &&
                         !isAmbientMode &&
-                        !isFindScreen &&
                         !isSettingsScreen &&
                         !isListenTogetherScreen
                     val floatingBarsBottomPadding = 0.dp
@@ -1080,8 +1043,15 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // Handle back press on Find screen - navigate to home instead of closing app
-                    BackHandler(enabled = isFindScreen) {
+                    // The Party tab has its own top bar, so close the main search bar when it opens.
+                    LaunchedEffect(isPartyTab) {
+                        if (isPartyTab && active) {
+                            onActiveChange(false)
+                        }
+                    }
+
+                    // Handle back press on the Party tab - navigate to home instead of closing the app
+                    BackHandler(enabled = isPartyTab) {
                         navController.navigate(Screens.Home.route) {
                             popUpTo(navController.graph.id) {
                                 inclusive = true
@@ -1334,30 +1304,6 @@ class MainActivity : ComponentActivity() {
                                                             )
                                                         }
                                                     }
-                                                    // Microphone button for voice search
-                                                    IconButton(
-                                                        onClick = {
-                                                            try {
-                                                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, java.util.Locale.getDefault())
-                                                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Say the song name")
-                                                                }
-                                                                speechRecognizerLauncher.launch(intent)
-                                                            } catch (e: Exception) {
-                                                                Toast.makeText(
-                                                                    context,
-                                                                    "Speech recognition not available",
-                                                                    Toast.LENGTH_SHORT
-                                                                ).show()
-                                                            }
-                                                        },
-                                                    ) {
-                                                        Icon(
-                                                            painter = painterResource(R.drawable.mic),
-                                                            contentDescription = "Voice search",
-                                                        )
-                                                    }
                                                     IconButton(
                                                         onClick = {
                                                             searchSource =
@@ -1456,13 +1402,7 @@ class MainActivity : ComponentActivity() {
                             },
                             bottomBar = {
                                 if (!isAmbientMode && !isWrappedScreen && !isSettingsScreen && !isListenTogetherScreen) {
-                                    if (isFindScreen) {
-                                        BottomSheetPlayer(
-                                            state = playerBottomSheetState,
-                                            navController = navController,
-                                            pureBlack = pureBlack
-                                        )
-                                    } else if (!showRail) {
+                                    if (!showRail) {
                                         Box {
                                             BottomSheetPlayer(
                                                 state = playerBottomSheetState,
@@ -1714,7 +1654,7 @@ class MainActivity : ComponentActivity() {
                                         startDestination = when (tabOpenedFromShortcut ?: defaultOpenTab) {
                                             NavigationTab.HOME -> Screens.Home
                                             NavigationTab.LIBRARY -> Screens.Library
-                                            NavigationTab.FIND -> Screens.Find
+                                            NavigationTab.PARTY -> Screens.Party
                                             else -> Screens.Home
                                         }.route,
                                         enterTransition = {
@@ -1970,10 +1910,6 @@ class MainActivity : ComponentActivity() {
 
 
     private fun handleDeepLinkIntent(intent: Intent, navController: NavHostController) {
-        if (intent.action == ACTION_FIND) {
-            navController.navigate(Screens.Find.route)
-            return
-        }
         // Handle both VIEW and SEND actions
         val uri = when (intent.action) {
             Intent.ACTION_SEND -> {
@@ -2108,7 +2044,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_SEARCH = "iad1tya.Wavyn.music.action.SEARCH"
         const val ACTION_LIBRARY = "iad1tya.Wavyn.music.action.LIBRARY"
-        const val ACTION_FIND = "iad1tya.Wavyn.music.action.FIND"
     }
 }
 

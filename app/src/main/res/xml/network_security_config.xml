@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
+    <!-- Cleartext stays enabled only because DLNA/UPnP devices on the local network
+         use plain HTTP. User-installed CA certificates are not trusted, because they
+         let another app or a malicious profile intercept all app traffic. -->
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
-            <certificates src="user" />
         </trust-anchors>
     </base-config>
 </network-security-config>

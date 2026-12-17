@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.echo.innertube.YouTube
 import com.echo.innertube.models.PlaylistItem
+import com.echo.innertube.models.SongItem
 import com.echo.innertube.models.WatchEndpoint
 import com.echo.innertube.models.YTItem
 import com.echo.innertube.models.filterExplicit
@@ -25,9 +26,11 @@ import iad1tya.echo.music.constants.YtmSyncPlaylistsKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.Album
 import iad1tya.echo.music.db.entities.LocalItem
+import iad1tya.echo.music.db.entities.RelatedSongMap
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.extensions.toEnum
 import iad1tya.echo.music.models.SimilarRecommendation
+import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
 import iad1tya.echo.music.utils.reportException
@@ -40,7 +43,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import javax.inject.Inject
+import kotlin.random.Random
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -76,13 +81,57 @@ class HomeViewModel @Inject constructor(
     // Track if we're currently processing account data
     private var isProcessingAccountData = false
 
+    private fun dailySeed(): Long = LocalDate.now().toEpochDay()
+
+    /**
+     * Fetches related songs for one rotating seed per day when they are not
+     * stored yet. This slowly widens the recommendation pool instead of
+     * always picking from the same few songs.
+     */
+    private suspend fun ensureRelatedSongsForToday() {
+        runCatching {
+            val recentSeeds = database.events().first()
+                .map { it.song.id }
+                .distinct()
+            if (recentSeeds.isEmpty()) return@runCatching
+            val seedId = recentSeeds[((dailySeed() % recentSeeds.size + recentSeeds.size) % recentSeeds.size).toInt()]
+            if (database.hasRelatedSongs(seedId)) return@runCatching
+            val relatedEndpoint = YouTube.next(WatchEndpoint(videoId = seedId))
+                .getOrNull()?.relatedEndpoint ?: return@runCatching
+            val relatedPage = YouTube.related(relatedEndpoint).getOrNull() ?: return@runCatching
+            database.query {
+                relatedPage.songs
+                    .map(SongItem::toMediaMetadata)
+                    .distinctBy { it.id }
+                    .onEach(::insert)
+                    .forEach { song ->
+                        insert(RelatedSongMap(songId = seedId, relatedSongId = song.id))
+                    }
+            }
+        }
+    }
+
     private suspend fun getQuickPicks() {
+        val now = System.currentTimeMillis()
+        val daySeed = dailySeed()
+        // Avoid showing songs that were played in the last 12 hours (unless the pool is too small).
+        val recentIds = database.recentlyPlayedIds(now - 12 * 60 * 60 * 1000L).first().toSet()
         when (quickPicksEnum.first()) {
-            QuickPicks.QUICK_PICKS -> quickPicks.value = database.quickPicks().first().shuffled().take(20)
+            QuickPicks.QUICK_PICKS -> {
+                val candidates = database.quickPicks().first().distinctBy { it.id }
+                val fresh = candidates.filter { it.id !in recentIds }
+                val pool = if (fresh.size >= 20) fresh else fresh + candidates.filter { it.id in recentIds }
+                quickPicks.value = pool.shuffled(Random(daySeed)).take(20)
+            }
             QuickPicks.LAST_LISTEN -> {
                 val song = database.events().first().firstOrNull()?.song
                 if (song != null && database.hasRelatedSongs(song.id)) {
-                    quickPicks.value = database.getRelatedSongs(song.id).first().shuffled().take(20)
+                    val related = database.getRelatedSongs(song.id).first().distinctBy { it.id }
+                    val fresh = related.filter { it.id !in recentIds }
+                    val pool = if (fresh.size >= 10) fresh else fresh + related.filter { it.id in recentIds }
+                    quickPicks.value = pool.shuffled(Random(daySeed + 1)).take(20)
+                } else {
+                    quickPicks.value = null
                 }
             }
         }
@@ -94,14 +143,19 @@ class HomeViewModel @Inject constructor(
         val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
         val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
 
+        ensureRelatedSongsForToday()
         getQuickPicks()
         forgottenFavorites.value = database.forgottenFavorites().first().shuffled().take(20)
 
-        val fromTimeStamp = System.currentTimeMillis() - 86400000 * 7 * 2
-        val keepListeningSongs = database.mostPlayedSongs(fromTimeStamp, limit = 15, offset = 5).first().shuffled().take(10)
-        val keepListeningAlbums = database.mostPlayedAlbums(fromTimeStamp, limit = 8, offset = 2).first().filter { it.album.thumbnailUrl != null }.shuffled().take(5)
-        val keepListeningArtists = database.mostPlayedArtists(fromTimeStamp).first().filter { it.artist.isYouTubeArtist && it.artist.thumbnailUrl != null }.shuffled().take(5)
-        keepListening.value = (keepListeningSongs + keepListeningAlbums + keepListeningArtists).shuffled()
+        val daySeed = dailySeed()
+        val fromTimeStamp = System.currentTimeMillis() - 86400000 * 7 * 4
+        val keepListeningSongs = database.mostPlayedSongs(fromTimeStamp, limit = 40, offset = 0).first()
+            .shuffled(Random(daySeed)).take(10)
+        val keepListeningAlbums = database.mostPlayedAlbums(fromTimeStamp, limit = 12, offset = 0).first()
+            .filter { it.album.thumbnailUrl != null }.shuffled(Random(daySeed + 2)).take(5)
+        val keepListeningArtists = database.mostPlayedArtists(fromTimeStamp, limit = 12).first()
+            .filter { it.artist.isYouTubeArtist && it.artist.thumbnailUrl != null }.shuffled(Random(daySeed + 3)).take(5)
+        keepListening.value = (keepListeningSongs + keepListeningAlbums + keepListeningArtists).shuffled(Random(daySeed + 4))
 
         if (YouTube.cookie != null) {
             YouTube.library("FEmusic_liked_playlists").completed().onSuccess {
@@ -111,9 +165,9 @@ class HomeViewModel @Inject constructor(
             }
         }
 
-        val artistRecommendations = database.mostPlayedArtists(fromTimeStamp, limit = 10).first()
+        val artistRecommendations = database.mostPlayedArtists(fromTimeStamp, limit = 20).first()
             .filter { it.artist.isYouTubeArtist }
-            .shuffled().take(3)
+            .shuffled(Random(daySeed + 5)).take(3)
             .mapNotNull {
                 val items = mutableListOf<YTItem>()
                 YouTube.artist(it.id).onSuccess { page ->
@@ -126,9 +180,9 @@ class HomeViewModel @Inject constructor(
                 )
             }
 
-        val songRecommendations = database.mostPlayedSongs(fromTimeStamp, limit = 10).first()
+        val songRecommendations = database.mostPlayedSongs(fromTimeStamp, limit = 20).first()
             .filter { it.album != null }
-            .shuffled().take(2)
+            .shuffled(Random(daySeed + 6)).take(2)
             .mapNotNull { song ->
                 val endpoint = YouTube.next(WatchEndpoint(videoId = song.id)).getOrNull()?.relatedEndpoint ?: return@mapNotNull null
                 val page = YouTube.related(endpoint).getOrNull() ?: return@mapNotNull null

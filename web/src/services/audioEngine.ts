@@ -14,6 +14,10 @@ export class AudioEngine {
   private isYtReady: boolean = false;
   private useYouTube: boolean = false;
   private timerInterval: any = null;
+  private audioContext: AudioContext | null = null;
+  private analyser: AnalyserNode | null = null;
+  private sourceNode: MediaElementAudioSourceNode | null = null;
+  private freqBytes: Uint8Array | null = null;
 
   public currentSong: Song | null = null;
   public isPlaying: boolean = false;
@@ -174,16 +178,43 @@ export class AudioEngine {
     this.listeners.forEach((fn) => fn());
   }
 
-  public getFrequencyData(): Uint8Array {
-    if (this.isPlaying) {
-      const arr = new Uint8Array(32);
-      const time = performance.now() * 0.006;
-      for (let i = 0; i < 32; i++) {
-        const val = Math.sin(time + i * 0.35) * 65 + Math.cos(time * 1.6 + i * 0.22) * 55 + 105;
-        arr[i] = Math.max(10, Math.min(255, Math.floor(val)));
-      }
-      return arr;
+  private ensureAnalyser() {
+    if (this.analyser) return;
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      this.audioContext = new AudioCtx();
+      this.sourceNode = this.audioContext.createMediaElementSource(this.audio);
+      this.analyser = this.audioContext.createAnalyser();
+      this.analyser.fftSize = 64; // 32 frequency bins
+      this.analyser.smoothingTimeConstant = 0.8;
+      this.sourceNode.connect(this.analyser);
+      this.analyser.connect(this.audioContext.destination);
+      this.freqBytes = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount));
+    } catch (e) {
+      console.warn('Web Audio visualizer unavailable:', e);
+      this.analyser = null;
     }
+  }
+
+  public getFrequencyData(): Uint8Array {
+    if (!this.isPlaying) return new Uint8Array(32);
+    // Real frequency data from the audio element when available.
+    if (!this.useYouTube) {
+      this.ensureAnalyser();
+      if (this.analyser && this.freqBytes && this.audioContext) {
+        if (this.audioContext.state === 'suspended') {
+          this.audioContext.resume().catch(() => {});
+        }
+        this.analyser.getByteFrequencyData(this.freqBytes as Uint8Array<ArrayBuffer>);
+        const out = new Uint8Array(32);
+        for (let i = 0; i < 32; i++) {
+          out[i] = this.freqBytes[i] ?? 0;
+        }
+        return out;
+      }
+    }
+    // YouTube audio cannot be read. Return an idle array instead of fake motion.
     return new Uint8Array(32);
   }
 
@@ -247,10 +278,14 @@ export class AudioEngine {
 
   private async loadAudioFallback(song: Song, autoPlay: boolean) {
     this.useYouTube = false;
+    this.ensureAnalyser();
     this.audio.src = song.streamUrl;
     this.audio.currentTime = 0;
     if (autoPlay) {
       try {
+        if (this.audioContext?.state === 'suspended') {
+          await this.audioContext.resume().catch(() => {});
+        }
         await this.audio.play();
         this.isPlaying = true;
       } catch (err) {

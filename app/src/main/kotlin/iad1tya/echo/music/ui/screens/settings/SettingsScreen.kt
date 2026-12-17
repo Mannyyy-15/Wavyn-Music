@@ -144,7 +144,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                     )
                     Spacer(modifier = Modifier.height(12.dp))
-                    
+
                     // Show progress bar if downloading
                     if (isDownloading && downloadProgress != null) {
                         androidx.compose.material3.LinearProgressIndicator(
@@ -159,14 +159,17 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                     }
-                    
+
                     Button(
                         onClick = {
                             val downloadDir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: context.cacheDir
                             val apkFile = java.io.File(downloadDir, "Wavyn-Music-update.apk")
-                            
+
                             val launchInstaller: (java.io.File) -> Unit = { file ->
-                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+                                if (!iad1tya.echo.music.utils.UpdateVerifier.verifyApkSignature(context, file)) {
+                                    file.delete()
+                                    android.widget.Toast.makeText(context, "Update file signature does not match this app. Download was rejected.", android.widget.Toast.LENGTH_LONG).show()
+                                } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
                                     android.widget.Toast.makeText(context, "Please allow 'Install unknown apps' to install update", android.widget.Toast.LENGTH_LONG).show()
                                     val permIntent = android.content.Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
                                         data = android.net.Uri.parse("package:${context.packageName}")
@@ -215,23 +218,30 @@ fun SettingsScreen(
                                             .url("https://api.github.com/repos/Mannyyy-15/Wavyn-Music/releases/latest")
                                             .header("User-Agent", "Wavyn-Music-App")
                                             .build()
-                                        
+
                                         val response = client.newCall(request).execute()
                                         val json = org.json.JSONObject(response.body?.string() ?: "{}")
                                         val assets = json.optJSONArray("assets")
-                                        
+
                                         var downloadUrl: String? = null
+                                        var apkDigest: String? = null
                                         if (assets != null) {
                                             for (i in 0 until assets.length()) {
                                                 val asset = assets.getJSONObject(i)
                                                 val name = asset.optString("name", "")
                                                 if (name.endsWith(".apk", ignoreCase = true)) {
                                                     downloadUrl = asset.optString("browser_download_url")
+                                                    apkDigest = asset.optString("digest").takeIf { it.isNotBlank() }
                                                     break
                                                 }
                                             }
                                         }
-                                        
+
+                                        if (downloadUrl != null && !iad1tya.echo.music.utils.UpdateVerifier.isAllowedDownloadUrl(downloadUrl)) {
+                                            downloadUrl = null
+                                            apkDigest = null
+                                        }
+
                                         if (downloadUrl != null) {
                                             // Download APK
                                             val apkRequest = okhttp3.Request.Builder().url(downloadUrl).header("User-Agent", "Wavyn-Music-App").build()
@@ -240,11 +250,11 @@ fun SettingsScreen(
                                                 throw java.io.IOException("HTTP download error: ${apkResponse.code}")
                                             }
                                             val body = apkResponse.body
-                                            
+
                                             if (body != null) {
                                                 val contentLength = body.contentLength()
                                                 val inputStream = body.byteStream()
-                                                
+
                                                 val tempFile = java.io.File(downloadDir, "Wavyn-Music-update.apk.tmp")
                                                 if (tempFile.exists()) tempFile.delete()
                                                 if (apkFile.exists()) apkFile.delete()
@@ -253,11 +263,11 @@ fun SettingsScreen(
                                                 val buffer = ByteArray(32768)
                                                 var bytesRead: Int
                                                 var totalBytesRead = 0L
-                                                
+
                                                 while (inputStream.read(buffer).also { bytesRead = it } != -1) {
                                                     outputStream.write(buffer, 0, bytesRead)
                                                     totalBytesRead += bytesRead
-                                                    
+
                                                     if (contentLength > 0) {
                                                         val progress = (totalBytesRead.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f)
                                                         (context as? android.app.Activity)?.runOnUiThread {
@@ -265,16 +275,23 @@ fun SettingsScreen(
                                                         }
                                                     }
                                                 }
-                                                
+
                                                 outputStream.flush()
                                                 outputStream.close()
                                                 inputStream.close()
-                                                
+
                                                 if (tempFile.length() < 1024 * 1024) {
                                                     tempFile.delete()
                                                     throw java.io.IOException("File download incomplete")
                                                 }
-                                                tempFile.renameTo(apkFile)
+                                                if (!iad1tya.echo.music.utils.UpdateVerifier.verifyHash(tempFile, apkDigest)) {
+                                                    tempFile.delete()
+                                                    throw java.io.IOException("Update file hash does not match the release. Download was rejected.")
+                                                }
+                                                if (!tempFile.renameTo(apkFile)) {
+                                                    tempFile.delete()
+                                                    throw java.io.IOException("Could not save update file")
+                                                }
 
                                                 (context as? android.app.Activity)?.runOnUiThread {
                                                     isDownloading = false
@@ -354,9 +371,9 @@ fun SettingsScreen(
                 )
             )
         )
-        
+
         Spacer(modifier = Modifier.height(8.dp))
-        
+
         // Player & Audio - Separate
         Material3SettingsGroup(
             title = stringResource(R.string.settings_section_player_content),
@@ -368,7 +385,7 @@ fun SettingsScreen(
                 )
             )
         )
-        
+
         Spacer(modifier = Modifier.height(8.dp))
 
         // Content - Separate
@@ -421,9 +438,9 @@ fun SettingsScreen(
                 )
             )
         )
-        
+
         Spacer(modifier = Modifier.height(8.dp))
-        
+
         // Storage - Separate
         Material3SettingsGroup(
             title = stringResource(R.string.settings_section_storage),
@@ -435,9 +452,9 @@ fun SettingsScreen(
                 )
             )
         )
-        
+
         Spacer(modifier = Modifier.height(8.dp))
-        
+
         // Backup & Restore - Separate
         Material3SettingsGroup(
             items = listOf(
@@ -448,9 +465,9 @@ fun SettingsScreen(
                 )
             )
         )
-        
+
         Spacer(modifier = Modifier.height(8.dp))
-        
+
         // Default Links - Separate (if Android 12+)
         if (isAndroid12OrLater) {
             Material3SettingsGroup(
@@ -500,7 +517,7 @@ fun SettingsScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
         }
-        
+
         // Updater - Separate
         Material3SettingsGroup(
             title = if (!isAndroid12OrLater) stringResource(R.string.settings_section_system) else null,
@@ -512,9 +529,9 @@ fun SettingsScreen(
                 )
             )
         )
-        
+
         Spacer(modifier = Modifier.height(8.dp))
-        
+
         // About - Separate
         Material3SettingsGroup(
             items = listOf(
@@ -525,8 +542,8 @@ fun SettingsScreen(
                 )
             )
         )
-        
-        
+
+
         Spacer(modifier = Modifier.height(16.dp))
     }
 
@@ -560,9 +577,9 @@ fun SettingsScreen(
                     )
                 )
         )
-        
+
         TopAppBar(
-            title = { 
+            title = {
                 Text(
                     text = stringResource(R.string.settings),
                     style = MaterialTheme.typography.titleLarge.copy(

@@ -4,7 +4,6 @@ import android.util.Log
 import androidx.datastore.preferences.core.edit
 import com.echo.innertube.CloudflareDnsResolver
 import com.google.gson.Gson
-import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import iad1tya.echo.music.constants.*
 import iad1tya.echo.music.utils.dataStore
@@ -27,7 +26,7 @@ object SpotifyAuthManager {
     private const val TAG = "SpotifyAuthManager"
     private const val TOKEN_URL = "https://open.spotify.com/api/token"
     private const val SERVER_TIME_URL = "https://open.spotify.com/api/server-time"
-    private const val NUANCE_GIST_URL = "https://api.github.com/gists/22ed9c6ba463899e933427f7de1f0eef"
+    // TOTP secret is kept locally. It is never downloaded from an untrusted remote source.
     private const val FALLBACK_SECRET = "GM3TMMJTGYZTQNZVGM4DINJZHA4TGOBYGMZTCMRTGEYDSMJRHE4TEOBUG4YTCMRUGQ4DQOJUGQYTAMRRGA2TCMJSHE3TCMBY"
     private const val FALLBACK_VER = 61
     private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -218,35 +217,9 @@ object SpotifyAuthManager {
     }
 
     private fun fetchNuance(): Pair<String, Int> {
-        return try {
-            val request = Request.Builder()
-                .url(NUANCE_GIST_URL)
-                .header("User-Agent", "Mozilla/5.0")
-                .build()
-            val response = client.newCall(request).execute()
-            if (!response.isSuccessful) return FALLBACK_SECRET to FALLBACK_VER
-            val body = response.body?.string() ?: return FALLBACK_SECRET to FALLBACK_VER
-            val json = gson.fromJson(body, JsonObject::class.java)
-            val files = json.getAsJsonObject("files") ?: return FALLBACK_SECRET to FALLBACK_VER
-            val firstFile = files.entrySet().firstOrNull()?.value?.asJsonObject ?: return FALLBACK_SECRET to FALLBACK_VER
-            val content = firstFile.get("content")?.asString ?: return FALLBACK_SECRET to FALLBACK_VER
-            val nuances = gson.fromJson(content, JsonArray::class.java)
-            var bestSecret = FALLBACK_SECRET
-            var bestVer = FALLBACK_VER
-            for (elem in nuances) {
-                val obj = elem.asJsonObject
-                val v = obj.get("v")?.asInt ?: 0
-                val s = obj.get("s")?.asString ?: ""
-                if (v >= bestVer && s.isNotBlank()) {
-                    bestVer = v
-                    bestSecret = s
-                }
-            }
-            bestSecret to bestVer
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to fetch nuance from gist, using fallback: ${e.message}")
-            FALLBACK_SECRET to FALLBACK_VER
-        }
+        // Use only the local, reviewed secret. Do not fetch it from a remote gist:
+        // whoever controls that gist would control what this app trusts.
+        return FALLBACK_SECRET to FALLBACK_VER
     }
 
     private fun fetchServerTime(): Long {

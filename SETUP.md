@@ -84,7 +84,7 @@ Open the project in Android Studio or build from the command line:
 ./gradlew assembleDebug
 
 # For FOSS debug build (without Firebase)
-./gradlew assembleFossDebug
+./gradlew assembleUniversalDebug
 
 # For release build (requires signing configuration)
 ./gradlew assembleRelease
@@ -137,7 +137,7 @@ Make sure you've created `local.properties` with the correct SDK path.
 If you're not using Firebase, you can build the FOSS (Free and Open Source) variant:
 
 ```bash
-./gradlew assembleFossDebug
+./gradlew assembleUniversalDebug
 ```
 
 ### Gradle Sync Issues

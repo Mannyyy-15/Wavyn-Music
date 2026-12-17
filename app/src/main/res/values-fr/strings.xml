@@ -13,7 +13,7 @@
     <string name="artists">Artistes</string>
     <string name="albums">Albums</string>
     <string name="playlists">Playlists</string>
-    <string name="find_song">Trouver</string>
+    <string name="party">Soirée</string>
 
     <!-- Top bar -->
     <plurals name="n_selected">

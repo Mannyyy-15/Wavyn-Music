@@ -1288,8 +1288,12 @@ class MusicService :
                 queueTitle = initialStatus.title
             }
 
-            // Add radio songs after current song
-            player.addMediaItems(initialStatus.items.drop(1))
+            // Add radio songs after current song (skip the current song itself by id)
+            val currentMediaId = currentSong?.mediaId
+            val radioItems = initialStatus.items.filter { it.mediaId != currentMediaId }
+            if (radioItems.isNotEmpty()) {
+                player.addMediaItems(radioItems)
+            }
             currentQueue = radioQueue
         }
     }
@@ -1940,28 +1944,49 @@ class MusicService :
                             .filterExplicit(dataStore.get(HideExplicitKey, false))
                             .filterVideoSongs(dataStore.get(HideVideoSongsKey, false))
                     if (player.playbackState != STATE_IDLE && mediaItems.isNotEmpty()) {
-                        player.addMediaItems(mediaItems.drop(1))
+                        val existingIds = (0 until player.mediaItemCount)
+                            .map { player.getMediaItemAt(it).mediaId }
+                            .toSet()
+                        val newItems = mediaItems.filter { it.mediaId !in existingIds }
+                        if (newItems.isNotEmpty()) {
+                            player.addMediaItems(newItems)
+                        }
                     }
                 }
             } else if (similarContentEnabled) {
-                // When queue reaches end or single song is playing, auto-fetch continuous similar songs (YouTube-style Radio)
+                // Queue reached its end (playlist finished or radio ran out).
+                // Keep playing songs that are related to the current song, not the user's all-time favourites.
                 val currentMediaId = mediaItem?.mediaId
                 if (!currentMediaId.isNullOrEmpty()) {
                     scope.launch(SilentHandler) {
-                        YouTube.next(WatchEndpoint(videoId = currentMediaId)).onSuccess { nextResult ->
-                            val existingIds = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
-                            val similarItems = nextResult.items
-                                .filter { it.id !in existingIds }
-                                .map { it.toMediaItem() }
-                                .filterExplicit(dataStore.get(HideExplicitKey, false))
-                                .filterVideoSongs(dataStore.get(HideVideoSongsKey, false))
+                        val nextResult = YouTube.next(WatchEndpoint(videoId = currentMediaId)).getOrNull()
+                        val relatedEndpoint = nextResult?.relatedEndpoint
 
-                            if (similarItems.isNotEmpty() && player.playbackState != STATE_IDLE) {
-                                player.addMediaItems(similarItems.take(10))
-                                val remaining = similarItems.drop(10)
-                                if (remaining.isNotEmpty()) {
-                                    automixItems.value = remaining
-                                }
+                        // 1) Songs from the "Related" tab of the current song (same style/genre).
+                        val relatedSongs = if (relatedEndpoint != null) {
+                            YouTube.related(relatedEndpoint).getOrNull()?.songs.orEmpty()
+                        } else {
+                            emptyList()
+                        }
+                        val relatedItems = relatedSongs.shuffled().map { it.toMediaItem() }
+
+                        // 2) Fallback: YouTube watch-next radio for this song.
+                        val fallbackItems = nextResult?.items.orEmpty().map { it.toMediaItem() }
+
+                        val existingIds = (0 until player.mediaItemCount)
+                            .map { player.getMediaItemAt(it).mediaId }
+                            .toSet()
+                        val similarItems = (relatedItems + fallbackItems)
+                            .filter { it.mediaId !in existingIds }
+                            .distinctBy { it.mediaId }
+                            .filterExplicit(dataStore.get(HideExplicitKey, false))
+                            .filterVideoSongs(dataStore.get(HideVideoSongsKey, false))
+
+                        if (similarItems.isNotEmpty() && player.playbackState != STATE_IDLE) {
+                            player.addMediaItems(similarItems.take(10))
+                            val remaining = similarItems.drop(10)
+                            if (remaining.isNotEmpty()) {
+                                automixItems.value = remaining
                             }
                         }
                     }

@@ -77,7 +77,6 @@ This document provides a comprehensive overview of all features available in Wav
 
 ### Smart Search
 - **Universal Search**: Search across all content types
-- **Voice Search**: Voice-activated search functionality
 - **Search History**: Remember previous searches
 - **Search Suggestions**: Auto-complete and suggestions
 - **Advanced Filters**: Filter results by type, date, etc.
@@ -181,6 +180,8 @@ This document provides a comprehensive overview of all features available in Wav
 - **Guest Mode**: Use app without account
 
 ### Social Features
+- **Party Mode (Listen Together)**: Open the Party tab in the bottom bar to host a room or join one with a room code. The host plays music and everyone hears the same track and queue in sync.
+- **Auto-approve joins**: Join requests are approved automatically by default. The host can also approve or reject each request from the Party screen.
 - **Share Music**: Share songs and playlists
 - **Social Login**: Login with social media accounts
 - **Social Sharing**: Share to social media platforms

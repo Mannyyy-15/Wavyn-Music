@@ -37,6 +37,7 @@ Wavyn Music/
 │   ├── constants/        # Preference keys, audio quality enums, stream client constants
 │   ├── db/               # Room Database (Entities, DAOs, Migrations)
 │   ├── di/               # Dagger Hilt dependency injection modules
+│   ├── listentogether/   # Party mode: WebSocket client, sync manager, protocol and message codec
 │   ├── lyrics/           # Lyrics providers (LrcLib, Kugou, YouTube, LyricsPlus)
 │   ├── models/           # UI and domain data models
 │   ├── playback/         # MusicService (MediaSessionService), ExoPlayer, DownloadUtil
@@ -51,8 +52,7 @@ Wavyn Music/
 ├── kizzy/                # Discord Rich Presence (RPC) gateway integration
 ├── kugou/                # Kugou synchronized lyrics client
 ├── lastfm/               # Last.fm scrobbling and authentication client
-├── lrclib/               # LRCLIB synchronized lyrics API client
-└── shazam.so/            # Native / JNI bindings for Shazam song recognition
+└── lrclib/               # LRCLIB synchronized lyrics API client
 ```
 
 ---

@@ -42,7 +42,7 @@ Wavyn Music delivers a seamless, premium listening experience by leveraging YouT
 ### What's New
 - **Completely redesigned UI** — Cleaner and faster experience from the ground up.
 - **Import from Spotify** — Bring your playlists and tracks over with ease.
-- **Listen Together** - allows users to sync music in real time, similar to Spotify Jam.
+- **Party (Listen Together)** — Host a room, share the code, and everyone hears the same music and queue in sync, like Spotify Jam.
 - **Podcast support** — Listen to podcasts alongside your music library.
 - **Local media support** — Play music stored directly on your device.
 - **Auto data migration** — Seamlessly move existing app data to the new version.
@@ -57,8 +57,7 @@ Wavyn Music delivers a seamless, premium listening experience by leveraging YouT
 - **Canvas Animations** — Visual animations while playing music.
 - **Vertical Ambient Mode** — Immersive ambient visuals during playback.
 
-### Discovery & Wavyn Find
-- **Wavyn Find** — Identify songs playing around you using advanced audio recognition.
+### Discovery
 - **Smart Recommendations** — Personalized suggestions based on your listening history.
 - **Comprehensive Browsing** — Explore Charts, Podcasts, Moods, and Genres.
 
@@ -114,7 +113,7 @@ Download the latest APK from the [Releases Page](https://github.com/iad1tya/Wavy
 
 4. **Build**
    ```bash
-   ./gradlew assembleFossDebug
+   ./gradlew assembleUniversalDebug
    ```
 
 ---
@@ -162,7 +161,6 @@ Wavyn Music stands on the shoulders of several excellent open-source projects. S
 | [Metrolist](https://github.com/MetrolistGroup/Metrolist) | Foundational inspiration and architecture reference |
 | [Better Lyrics](https://better-lyrics.boidu.dev/) | Lyrics enhancement and synchronization |
 | [SimpMusic](https://github.com/maxrave-dev/SimpMusic) | Lyrics implementation reference |
-| [Music Recognizer](https://github.com/aleksey-saenko/MusicRecognizer) | Audio recognition (Wavyn Find) |
 
 ---
 

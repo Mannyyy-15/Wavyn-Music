@@ -1,7 +1,9 @@
 package iad1tya.echo.music.ui.screens
 
-import androidx.compose.foundation.background
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -26,40 +29,46 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.IconButton as M3IconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton as M3IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.ListenTogetherAutoApprovalKey
+import iad1tya.echo.music.constants.ListenTogetherUsernameKey
 import iad1tya.echo.music.listentogether.ConnectionState
 import iad1tya.echo.music.listentogether.RoomRole
-import iad1tya.echo.music.constants.ListenTogetherAutoApprovalKey
 import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.ui.utils.backToMain
 import iad1tya.echo.music.utils.rememberPreference
@@ -69,26 +78,60 @@ import iad1tya.echo.music.viewmodels.ListenTogetherViewModel
 @OptIn(ExperimentalMaterial3Api::class)
 fun ListenTogetherScreen(
     navController: NavController,
+    isTab: Boolean = false,
     viewModel: ListenTogetherViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     val connectionState by viewModel.connectionState.collectAsState()
     val roomState by viewModel.roomState.collectAsState()
     val role by viewModel.role.collectAsState()
+    val pendingJoinRequests by viewModel.pendingJoinRequests.collectAsState()
+
     val (autoApproveNewUsers, onAutoApproveNewUsersChange) = rememberPreference(
         key = ListenTogetherAutoApprovalKey,
-        defaultValue = false,
+        defaultValue = true,
+    )
+    val (savedUsername, onSavedUsernameChange) = rememberPreference(
+        key = ListenTogetherUsernameKey,
+        defaultValue = "",
     )
 
     var username by rememberSaveable { mutableStateOf("") }
     var roomCode by rememberSaveable { mutableStateOf("") }
     var selectedSection by rememberSaveable { mutableStateOf(ListenSection.HOST) }
+    var joinRequested by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(savedUsername) {
+        if (username.isBlank() && savedUsername.isNotBlank()) {
+            username = savedUsername
+        }
+    }
+    LaunchedEffect(roomState) {
+        if (roomState != null) joinRequested = false
+    }
+
+    val shareRoom: (String) -> Unit = { code ->
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(
+                Intent.EXTRA_TEXT,
+                "Join my party on Wavyn Music! Open the Party tab and enter room code: $code",
+            )
+        }
+        context.startActivity(Intent.createChooser(shareIntent, "Share room code"))
+    }
+    val copyRoomCode: (String) -> Unit = { code ->
+        clipboardManager.setText(AnnotatedString(code))
+        Toast.makeText(context, "Room code copied", Toast.LENGTH_SHORT).show()
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Text(
-                        text = "Listen Together",
+                        text = "Party",
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontFamily = FontFamily(Font(R.font.zalando_sans_expanded)),
                             fontWeight = FontWeight.Bold,
@@ -96,14 +139,16 @@ fun ListenTogetherScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(
-                        onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.arrow_back),
-                            contentDescription = null,
-                        )
+                    if (!isTab) {
+                        IconButton(
+                            onClick = navController::navigateUp,
+                            onLongClick = navController::backToMain,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.arrow_back),
+                                contentDescription = null,
+                            )
+                        }
                     }
                 },
                 actions = {
@@ -158,7 +203,7 @@ fun ListenTogetherScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            text = "Create a room, invite friends, and keep playback in sync.",
+                            text = "Start a party, share the room code, and everyone hears the same music and queue in sync. Only the host controls playback.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                         )
@@ -170,7 +215,7 @@ fun ListenTogetherScreen(
                                     fontWeight = FontWeight.Medium,
                                 )
                             },
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(
                                 1.dp,
                                 when (connectionState) {
@@ -216,6 +261,11 @@ fun ListenTogetherScreen(
                                 modifier = Modifier.weight(1f),
                                 title = "Role",
                                 value = roleLabel(role.name),
+                            )
+                            InfoPill(
+                                modifier = Modifier.weight(1f),
+                                title = "Listeners",
+                                value = (roomState?.users?.size ?: 0).toString(),
                             )
                         }
 
@@ -302,7 +352,12 @@ fun ListenTogetherScreen(
                                     singleLine = true,
                                 )
                                 Button(
-                                    onClick = { viewModel.createRoom(username.trim()) },
+                                    onClick = {
+                                        val cleanName = username.trim()
+                                        onSavedUsernameChange(cleanName)
+                                        joinRequested = false
+                                        viewModel.createRoom(cleanName)
+                                    },
                                     enabled = username.isNotBlank(),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
@@ -310,7 +365,7 @@ fun ListenTogetherScreen(
                                 }
                             } else {
                                 Text(
-                                    "Enter your name and room code, then join.",
+                                    "Enter the room code from your host, then join to hear the same music.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -325,14 +380,21 @@ fun ListenTogetherScreen(
                                 )
                                 OutlinedTextField(
                                     value = roomCode,
-                                    onValueChange = { roomCode = it.uppercase() },
+                                    onValueChange = { value ->
+                                        roomCode = value.filter { it.isLetterOrDigit() }.uppercase().take(8)
+                                    },
                                     label = { Text("Room code") },
                                     placeholder = { Text("ABCD") },
                                     modifier = Modifier.fillMaxWidth(),
                                     singleLine = true,
                                 )
                                 Button(
-                                    onClick = { viewModel.joinRoom(roomCode.trim(), username.trim()) },
+                                    onClick = {
+                                        val cleanName = username.trim()
+                                        onSavedUsernameChange(cleanName)
+                                        joinRequested = true
+                                        viewModel.joinRoom(roomCode.trim(), cleanName)
+                                    },
                                     enabled = username.isNotBlank() && roomCode.length >= 4,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
@@ -342,28 +404,144 @@ fun ListenTogetherScreen(
                         }
                     }
                 }
+
+                if (joinRequested) {
+                    item {
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = "Join request sent for room $roomCode",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = "Waiting for the host to approve you. You will enter the party automatically.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
             } else {
+                val code = roomState?.roomCode.orEmpty()
                 item {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
                         Column(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Text(
-                                text = "You are live in ${roomState?.roomCode}",
+                                text = "You are live in room $code",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
                             )
                             Text(
-                                text = "Leaving the room will stop sync with everyone connected.",
+                                text = if (role == RoomRole.HOST) {
+                                    "You are the host. Whatever you play, pause, skip or add to the queue plays for everyone."
+                                } else {
+                                    "You are in sync with the host. Playback follows the host's music and queue."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
+                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
                             )
-                            Button(onClick = { viewModel.leaveRoom() }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Leave room")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Button(
+                                    onClick = { shareRoom(code) },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("Share invite")
+                                }
+                                OutlinedButton(
+                                    onClick = { copyRoomCode(code) },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("Copy code")
+                                }
                             }
                         }
+                    }
+                }
+
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text("Now Playing", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val track = roomState?.currentTrack
+                            Text(
+                                text = track?.title ?: "Nothing playing yet",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            if (track != null) {
+                                Text(
+                                    text = track.artist,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Text(
+                                text = if (roomState?.isPlaying == true) "Playing for everyone" else "Paused",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+
+                if (role == RoomRole.HOST && pendingJoinRequests.isNotEmpty()) {
+                    item {
+                        Text(
+                            "Join requests (${pendingJoinRequests.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    items(pendingJoinRequests, key = { it.userId }) { request ->
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = request.username,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { viewModel.rejectJoin(request.userId) }) {
+                                    Text("Reject")
+                                }
+                                Button(onClick = { viewModel.approveJoin(request.userId) }) {
+                                    Text("Approve")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    OutlinedButton(
+                        onClick = { viewModel.leaveRoom() },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Leave party", color = MaterialTheme.colorScheme.error)
                     }
                 }
 

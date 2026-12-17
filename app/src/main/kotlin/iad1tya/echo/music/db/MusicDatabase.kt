@@ -109,11 +109,7 @@ abstract class InternalDatabase : RoomDatabase() {
                 delegate =
                 Room
                     .databaseBuilder(context, InternalDatabase::class.java, DB_NAME)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_26, MIGRATION_25_26, MIGRATION_26_27)
-                    // Safety net: any version gap not covered by explicit migrations falls
-                    // back to a fresh database instead of crashing the app.
-                    .fallbackToDestructiveMigration(dropAllTables = true)
-                    .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
+                    .addMigrations(*ALL_MIGRATIONS)
                     .build(),
             )
     }
@@ -364,8 +360,8 @@ val MIGRATION_2_26 =
                     `totalPlayTime` INTEGER NOT NULL,
                     `inLibrary` INTEGER,
                     `dateDownload` INTEGER,
+                    `localPath` TEXT DEFAULT NULL,
                     `isLocal` INTEGER NOT NULL DEFAULT 0,
-                    `localPath` TEXT,
                     `libraryAddToken` TEXT,
                     `libraryRemoveToken` TEXT,
                     `romanizeLyrics` INTEGER NOT NULL DEFAULT 1,
@@ -729,4 +725,161 @@ class Migration25To26 : AutoMigrationSpec {
         // Add localPath column
         db.execSQL("ALTER TABLE song ADD COLUMN localPath TEXT DEFAULT NULL")
     }
+}
+
+/**
+ * Versions 3..24 had no Room migration path, so the old destructive fallback
+ * wiped the whole database on update. Every one of these versions now migrates
+ * to v26 by rebuilding the tables and copying all data that exists.
+ */
+private val MIGRATIONS_3_TO_24_TO_26: Array<Migration> =
+    (3..24).map { fromVersion ->
+        object : Migration(fromVersion, 26) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrateLegacySchemaToV26(db)
+            }
+        }
+    }.toTypedArray()
+
+/**
+ * Full migration graph from version 1 to the current version 27.
+ * There is no destructive fallback: every old version has a path forward.
+ */
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(
+    MIGRATION_1_2,
+    MIGRATION_2_26,
+    *MIGRATIONS_3_TO_24_TO_26,
+    MIGRATION_25_26,
+    MIGRATION_26_27,
+)
+
+/**
+ * v26 table definitions (v25 schema + song.localPath added by MIGRATION_25_26).
+ * `__NEW_TABLE__` is replaced with a temporary table name during migration.
+ */
+private val V26_TABLE_DDL: List<Pair<String, String>> = listOf(
+    "song" to """CREATE TABLE `__NEW_TABLE__` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `duration` INTEGER NOT NULL, `thumbnailUrl` TEXT, `albumId` TEXT, `albumName` TEXT, `explicit` INTEGER NOT NULL DEFAULT 0, `year` INTEGER, `date` INTEGER, `dateModified` INTEGER, `liked` INTEGER NOT NULL, `likedDate` INTEGER, `totalPlayTime` INTEGER NOT NULL, `inLibrary` INTEGER, `dateDownload` INTEGER, `localPath` TEXT DEFAULT NULL, `isLocal` INTEGER NOT NULL DEFAULT false, `libraryAddToken` TEXT, `libraryRemoveToken` TEXT, `romanizeLyrics` INTEGER NOT NULL DEFAULT true, `isDownloaded` INTEGER NOT NULL DEFAULT 0, `isUploaded` INTEGER NOT NULL DEFAULT false, PRIMARY KEY(`id`))""",
+    "artist" to """CREATE TABLE `__NEW_TABLE__` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `thumbnailUrl` TEXT, `channelId` TEXT, `lastUpdateTime` INTEGER NOT NULL, `bookmarkedAt` INTEGER, `isLocal` INTEGER NOT NULL DEFAULT false, PRIMARY KEY(`id`))""",
+    "album" to """CREATE TABLE `__NEW_TABLE__` (`id` TEXT NOT NULL, `playlistId` TEXT, `title` TEXT NOT NULL, `year` INTEGER, `thumbnailUrl` TEXT, `themeColor` INTEGER, `songCount` INTEGER NOT NULL, `duration` INTEGER NOT NULL, `explicit` INTEGER NOT NULL DEFAULT 0, `lastUpdateTime` INTEGER NOT NULL, `bookmarkedAt` INTEGER, `likedDate` INTEGER, `inLibrary` INTEGER, `isLocal` INTEGER NOT NULL DEFAULT false, `isUploaded` INTEGER NOT NULL DEFAULT false, PRIMARY KEY(`id`))""",
+    "playlist" to """CREATE TABLE `__NEW_TABLE__` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `browseId` TEXT, `createdAt` INTEGER, `lastUpdateTime` INTEGER, `isEditable` INTEGER NOT NULL DEFAULT true, `bookmarkedAt` INTEGER, `remoteSongCount` INTEGER, `playEndpointParams` TEXT, `thumbnailUrl` TEXT, `shuffleEndpointParams` TEXT, `radioEndpointParams` TEXT, `isLocal` INTEGER NOT NULL DEFAULT false, PRIMARY KEY(`id`))""",
+    "song_artist_map" to """CREATE TABLE `__NEW_TABLE__` (`songId` TEXT NOT NULL, `artistId` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`songId`, `artistId`), FOREIGN KEY(`songId`) REFERENCES `song`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`artistId`) REFERENCES `artist`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )""",
+    "song_album_map" to """CREATE TABLE `__NEW_TABLE__` (`songId` TEXT NOT NULL, `albumId` TEXT NOT NULL, `index` INTEGER NOT NULL, PRIMARY KEY(`songId`, `albumId`), FOREIGN KEY(`songId`) REFERENCES `song`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`albumId`) REFERENCES `album`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )""",
+    "album_artist_map" to """CREATE TABLE `__NEW_TABLE__` (`albumId` TEXT NOT NULL, `artistId` TEXT NOT NULL, `order` INTEGER NOT NULL, PRIMARY KEY(`albumId`, `artistId`), FOREIGN KEY(`albumId`) REFERENCES `album`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`artistId`) REFERENCES `artist`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )""",
+    "playlist_song_map" to """CREATE TABLE `__NEW_TABLE__` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `playlistId` TEXT NOT NULL, `songId` TEXT NOT NULL, `position` INTEGER NOT NULL, `setVideoId` TEXT, FOREIGN KEY(`playlistId`) REFERENCES `playlist`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`songId`) REFERENCES `song`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )""",
+    "search_history" to """CREATE TABLE `__NEW_TABLE__` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `query` TEXT NOT NULL)""",
+    "format" to """CREATE TABLE `__NEW_TABLE__` (`id` TEXT NOT NULL, `itag` INTEGER NOT NULL, `mimeType` TEXT NOT NULL, `codecs` TEXT NOT NULL, `bitrate` INTEGER NOT NULL, `sampleRate` INTEGER, `contentLength` INTEGER NOT NULL, `loudnessDb` REAL, `playbackUrl` TEXT, PRIMARY KEY(`id`))""",
+    "lyrics" to """CREATE TABLE `__NEW_TABLE__` (`id` TEXT NOT NULL, `lyrics` TEXT NOT NULL, PRIMARY KEY(`id`))""",
+    "event" to """CREATE TABLE `__NEW_TABLE__` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `songId` TEXT NOT NULL, `timestamp` INTEGER NOT NULL, `playTime` INTEGER NOT NULL, FOREIGN KEY(`songId`) REFERENCES `song`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )""",
+    "related_song_map" to """CREATE TABLE `__NEW_TABLE__` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `songId` TEXT NOT NULL, `relatedSongId` TEXT NOT NULL, FOREIGN KEY(`songId`) REFERENCES `song`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`relatedSongId`) REFERENCES `song`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )""",
+    "set_video_id" to """CREATE TABLE `__NEW_TABLE__` (`videoId` TEXT NOT NULL, `setVideoId` TEXT, PRIMARY KEY(`videoId`))""",
+    "playCount" to """CREATE TABLE `__NEW_TABLE__` (`song` TEXT NOT NULL, `year` INTEGER NOT NULL, `month` INTEGER NOT NULL, `count` INTEGER NOT NULL, PRIMARY KEY(`song`, `year`, `month`))""",
+    "account" to """CREATE TABLE `__NEW_TABLE__` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `email` TEXT NOT NULL, `channelHandle` TEXT NOT NULL, `thumbnailUrl` TEXT, `innerTubeCookie` TEXT NOT NULL, `visitorData` TEXT NOT NULL, `dataSyncId` TEXT NOT NULL, `isActive` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `lastUsedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))""",
+)
+
+private val V26_INDEX_DDL: List<String> = listOf(
+    "CREATE INDEX IF NOT EXISTS `index_song_albumId` ON `song` (`albumId`)",
+    "CREATE INDEX IF NOT EXISTS `index_song_artist_map_songId` ON `song_artist_map` (`songId`)",
+    "CREATE INDEX IF NOT EXISTS `index_song_artist_map_artistId` ON `song_artist_map` (`artistId`)",
+    "CREATE INDEX IF NOT EXISTS `index_song_album_map_songId` ON `song_album_map` (`songId`)",
+    "CREATE INDEX IF NOT EXISTS `index_song_album_map_albumId` ON `song_album_map` (`albumId`)",
+    "CREATE INDEX IF NOT EXISTS `index_album_artist_map_albumId` ON `album_artist_map` (`albumId`)",
+    "CREATE INDEX IF NOT EXISTS `index_album_artist_map_artistId` ON `album_artist_map` (`artistId`)",
+    "CREATE INDEX IF NOT EXISTS `index_playlist_song_map_playlistId` ON `playlist_song_map` (`playlistId`)",
+    "CREATE INDEX IF NOT EXISTS `index_playlist_song_map_songId` ON `playlist_song_map` (`songId`)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS `index_search_history_query` ON `search_history` (`query`)",
+    "CREATE INDEX IF NOT EXISTS `index_event_songId` ON `event` (`songId`)",
+    "CREATE INDEX IF NOT EXISTS `index_related_song_map_songId` ON `related_song_map` (`songId`)",
+    "CREATE INDEX IF NOT EXISTS `index_related_song_map_relatedSongId` ON `related_song_map` (`relatedSongId`)",
+)
+
+private fun legacyTableExists(db: SupportSQLiteDatabase, table: String): Boolean =
+    db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", arrayOf(table)).use { cursor ->
+        cursor.moveToFirst()
+    }
+
+private fun legacyTableColumns(db: SupportSQLiteDatabase, table: String): Set<String> {
+    val columns = mutableSetOf<String>()
+    db.query("PRAGMA table_info(`$table`)").use { cursor ->
+        val nameIndex = cursor.getColumnIndex("name")
+        while (cursor.moveToNext()) {
+            columns.add(cursor.getString(nameIndex))
+        }
+    }
+    return columns
+}
+
+/**
+ * Rebuilds all tables to the v26 schema and copies every column that exists in
+ * the old database. New columns get their schema default; missing NOT NULL
+ * columns get a safe zero/empty value so no rows are lost.
+ */
+private fun migrateLegacySchemaToV26(db: SupportSQLiteDatabase) {
+    // Views reference tables that get recreated.
+    db.execSQL("DROP VIEW IF EXISTS `sorted_song_artist_map`")
+    db.execSQL("DROP VIEW IF EXISTS `sorted_song_album_map`")
+    db.execSQL("DROP VIEW IF EXISTS `playlist_song_map_preview`")
+
+    for ((table, createTemplate) in V26_TABLE_DDL) {
+        val newTable = "${table}_new_v26"
+        db.execSQL("DROP TABLE IF EXISTS `$newTable`")
+        db.execSQL(createTemplate.replace("__NEW_TABLE__", newTable))
+
+        if (legacyTableExists(db, table)) {
+            val oldColumns = legacyTableColumns(db, table)
+            val insertColumns = mutableListOf<String>()
+            val selectExpressions = mutableListOf<String>()
+
+            db.query("PRAGMA table_info(`$newTable`)").use { cursor ->
+                val nameIndex = cursor.getColumnIndex("name")
+                val typeIndex = cursor.getColumnIndex("type")
+                val notNullIndex = cursor.getColumnIndex("notnull")
+                val defaultIndex = cursor.getColumnIndex("dflt_value")
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(nameIndex)
+                    val type = cursor.getString(typeIndex).uppercase()
+                    val notNull = cursor.getInt(notNullIndex) != 0
+                    val hasDefault = !cursor.isNull(defaultIndex)
+                    when {
+                        name in oldColumns -> {
+                            insertColumns.add("`$name`")
+                            selectExpressions.add("`$name`")
+                        }
+                        notNull && !hasDefault -> {
+                            val fallback = when {
+                                type.contains("INT") || type.contains("REAL") ||
+                                    type.contains("FLOA") || type.contains("DOUB") ||
+                                    type.contains("NUM") -> "0"
+                                type.contains("BLOB") -> "X''"
+                                else -> "''"
+                            }
+                            insertColumns.add("`$name`")
+                            selectExpressions.add(fallback)
+                        }
+                    }
+                }
+            }
+
+            if (insertColumns.isNotEmpty()) {
+                db.execSQL(
+                    "INSERT INTO `$newTable` (${insertColumns.joinToString(", ")}) " +
+                        "SELECT ${selectExpressions.joinToString(", ")} FROM `$table`",
+                )
+            }
+        }
+
+        db.execSQL("DROP TABLE IF EXISTS `$table`")
+        db.execSQL("ALTER TABLE `$newTable` RENAME TO `$table`")
+    }
+
+    // Legacy table that no longer exists in the schema.
+    db.execSQL("DROP TABLE IF EXISTS `download`")
+
+    // The unique search history index fails if old data has duplicate queries.
+    db.execSQL("DELETE FROM `search_history` WHERE `id` NOT IN (SELECT MIN(`id`) FROM `search_history` GROUP BY `query`)")
+
+    V26_INDEX_DDL.forEach { db.execSQL(it) }
+
+    db.execSQL("CREATE VIEW `sorted_song_artist_map` AS SELECT * FROM song_artist_map ORDER BY position")
+    db.execSQL("CREATE VIEW `sorted_song_album_map` AS SELECT * FROM song_album_map ORDER BY `index`")
+    db.execSQL("CREATE VIEW `playlist_song_map_preview` AS SELECT * FROM playlist_song_map WHERE position <= 3 ORDER BY position")
 }

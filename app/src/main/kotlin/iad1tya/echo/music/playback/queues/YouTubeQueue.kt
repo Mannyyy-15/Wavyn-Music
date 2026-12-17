@@ -21,10 +21,15 @@ class YouTubeQueue(
             }
         endpoint = nextResult.endpoint
         continuation = nextResult.continuation
+        val items = nextResult.items.map { it.toMediaItem() }
+        // Align the start index with the preloaded song when YouTube does not mark a selected item.
+        val matchedIndex = preloadItem
+            ?.let { preload -> items.indexOfFirst { it.mediaId == preload.id } }
+            ?.takeIf { it >= 0 }
         return Queue.Status(
             title = nextResult.title,
-            items = nextResult.items.map { it.toMediaItem() },
-            mediaItemIndex = nextResult.currentIndex ?: 0,
+            items = items,
+            mediaItemIndex = matchedIndex ?: nextResult.currentIndex ?: 0,
         )
     }
 

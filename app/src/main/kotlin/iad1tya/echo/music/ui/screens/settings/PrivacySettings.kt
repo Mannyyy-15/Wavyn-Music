@@ -62,6 +62,7 @@ import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.DisableScreenshotKey
 import iad1tya.echo.music.constants.PauseListenHistoryKey
 import iad1tya.echo.music.constants.PauseSearchHistoryKey
+import iad1tya.echo.music.constants.ShareAnalyticsKey
 import iad1tya.echo.music.ui.component.DefaultDialog
 import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.ui.component.PreferenceEntry
@@ -87,6 +88,10 @@ fun PrivacySettings(
     val (disableScreenshot, onDisableScreenshotChange) = rememberPreference(
         key = DisableScreenshotKey,
         defaultValue = false
+    )
+    val (shareAnalytics, onShareAnalyticsChange) = rememberPreference(
+        key = ShareAnalyticsKey,
+        defaultValue = true
     )
 
     var showClearListenHistoryDialog by remember {
@@ -244,7 +249,7 @@ fun PrivacySettings(
                  PermissionInfo(
                     android.Manifest.permission.RECORD_AUDIO,
                     "Microphone",
-                    "Required to identify songs playing around you.",
+                    "Used for beat-synced music haptics.",
                     androidx.compose.material.icons.Icons.Rounded.Mic
                 )
             )
@@ -404,6 +409,13 @@ fun PrivacySettings(
 
         AnimatedVisibility(visible = showMiscSection) {
             Column {
+                SwitchPreference(
+                    title = { Text("Share anonymous usage data") },
+                    description = "Send crash reports and basic usage statistics to help fix bugs. Turn off to stop all analytics.",
+                    icon = { Icon(painterResource(R.drawable.security), null) },
+                    checked = shareAnalytics,
+                    onCheckedChange = onShareAnalyticsChange,
+                )
                 SwitchPreference(
                     title = { Text(stringResource(R.string.disable_screenshot)) },
                     description = stringResource(R.string.disable_screenshot_desc),

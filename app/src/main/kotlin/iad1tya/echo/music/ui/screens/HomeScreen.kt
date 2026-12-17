@@ -345,13 +345,15 @@ fun HomeScreen(
     val currentSpotifyUser by iad1tya.echo.music.spotify.SpotifyAuthManager.currentUser.collectAsState()
     val spotifyPlaylists by iad1tya.echo.music.spotify.SpotifyAuthManager.userPlaylists.collectAsState()
     val spotifyLikedCount by iad1tya.echo.music.spotify.SpotifyAuthManager.likedTracksCount.collectAsState()
-    val mostPlayedSongs by database.mostPlayedSongs(fromTimeStamp = 0, limit = 6).collectAsState(initial = emptyList())
+    val lovedWindowStart = remember { System.currentTimeMillis() - 86400000L * 30 }
+    val mostPlayedSongs by database.mostPlayedSongs(fromTimeStamp = lovedWindowStart, limit = 12).collectAsState(initial = emptyList())
 
     val lovedSongs = remember(mostPlayedSongs, quickPicks, keepListening) {
         val result = mutableListOf<QuickLovedSong>()
+        val daySeed = java.time.LocalDate.now().toEpochDay()
 
-        // 1. Database most played songs
-        mostPlayedSongs.forEach { song ->
+        // 1. Database most played songs (rotates daily from a wider 30-day pool)
+        mostPlayedSongs.shuffled(kotlin.random.Random(daySeed)).take(6).forEach { song ->
             result.add(
                 QuickLovedSong(
                     id = song.id,

@@ -44,7 +44,6 @@ export class LiveMusicService {
         streamUrl: item.previewUrl || '',
         genres: [item.primaryGenreName || 'Pop'],
         year: item.releaseDate ? new Date(item.releaseDate).getFullYear().toString() : '2024',
-        likesCount: `${(Math.floor(Math.random() * 8) + 1)}.${Math.floor(Math.random() * 9)}k`,
         isLiked: false,
       }));
 
@@ -55,12 +54,12 @@ export class LiveMusicService {
           artistMap.set(item.artistName, {
             id: `art_${item.artistId || item.artistName}`,
             name: item.artistName,
-            albumsCount: Math.floor(Math.random() * 15) + 5,
+            albumsCount: 0,
             avatarUrl: this.getHighResArtwork(item.artworkUrl100),
             bannerUrl: this.getHighResArtwork(item.artworkUrl100),
-            bio: `${item.artistName} is a globally renowned music artist with chart-topping tracks in ${item.primaryGenreName || 'Pop'}.`,
-            followers: `${Math.floor(Math.random() * 80) + 10}M`,
-            monthlyListeners: `${Math.floor(Math.random() * 50) + 20},${Math.floor(Math.random() * 900) + 100},000`,
+            bio: `${item.artistName} — ${item.primaryGenreName || 'Music'}`,
+            followers: undefined,
+            monthlyListeners: undefined,
             topSongs: songs.filter((s) => s.artist === item.artistName),
             albums: [],
           });
@@ -152,8 +151,7 @@ export class LiveMusicService {
               streamUrl: item.previewUrl,
               genres: [item.primaryGenreName || 'Pop'],
               year: item.releaseDate ? new Date(item.releaseDate).getFullYear().toString() : '2024',
-              likesCount: `${Math.floor(Math.random() * 4) + 1}.${Math.floor(Math.random() * 9)}k`,
-              isLiked: index === 0 || index === 2,
+              isLiked: false,
             } as Song;
           }
           return null;

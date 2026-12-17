@@ -557,7 +557,6 @@ val AccountChannelHandleKey = stringPreferencesKey("accountChannelHandle")
 val ActiveAccountIdKey = stringPreferencesKey("activeAccountId")
 val UseLoginForBrowse = booleanPreferencesKey("useLoginForBrowse")
 val LastImportantNoticeVersionKey = stringPreferencesKey("lastImportantNoticeVersion")
-val ShowFindInNavbarKey = booleanPreferencesKey("show_find_in_navbar")
 
 
 val LanguageCodeToName =
@@ -763,4 +762,7 @@ val SpotifyUserNameKey = stringPreferencesKey("spotify_user_name")
 val SpotifyUserEmailKey = stringPreferencesKey("spotify_user_email")
 val SpotifyUserAvatarKey = stringPreferencesKey("spotify_user_avatar")
 val SpotifyUserProductKey = stringPreferencesKey("spotify_user_product")
+
+// Privacy: opt-out switch for Firebase Analytics and Crashlytics.
+val ShareAnalyticsKey = booleanPreferencesKey("shareAnalytics")
 

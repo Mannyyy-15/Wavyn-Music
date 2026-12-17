@@ -69,6 +69,7 @@ import iad1tya.echo.music.constants.CheckForUpdatesKey
 import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.ui.component.SwitchPreference
 import iad1tya.echo.music.ui.utils.backToMain
+import iad1tya.echo.music.utils.UpdateVerifier
 import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -86,6 +87,7 @@ fun UpdaterScreen(
     var isChecking by remember { mutableStateOf(false) }
     var availableVersion by remember { mutableStateOf<String?>(null) }
     var downloadUrl by remember { mutableStateOf<String?>(null) }
+    var apkDigest by remember { mutableStateOf<String?>(null) }
     var releaseNotes by remember { mutableStateOf<List<String>>(emptyList()) }
     var downloadProgress by remember { mutableStateOf<Float?>(null) }
     var downloadedApkUri by remember { mutableStateOf<android.net.Uri?>(null) }
@@ -94,6 +96,12 @@ fun UpdaterScreen(
     fun installApk(file: java.io.File) {
         if (!file.exists() || file.length() < 1024 * 1024) {
             Toast.makeText(context, "APK file is invalid or incomplete. Please re-download.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        if (!UpdateVerifier.verifyApkSignature(context, file)) {
+            file.delete()
+            Toast.makeText(context, "Update file signature does not match this app. Download was rejected.", Toast.LENGTH_LONG).show()
             return
         }
 
@@ -134,7 +142,11 @@ fun UpdaterScreen(
         }
     }
 
-    fun downloadAndInstallApk(apkUrl: String) {
+    fun downloadAndInstallApk(apkUrl: String, expectedDigest: String?) {
+        if (!UpdateVerifier.isAllowedDownloadUrl(apkUrl)) {
+            Toast.makeText(context, "Update URL is not trusted. Download was rejected.", Toast.LENGTH_LONG).show()
+            return
+        }
         isDownloading = true
         downloadProgress = 0f
         coroutineScope.launch(Dispatchers.IO) {
@@ -185,7 +197,15 @@ fun UpdaterScreen(
                     throw java.io.IOException("Download incomplete (only ${tempFile.length()} bytes)")
                 }
 
-                tempFile.renameTo(apkFile)
+                if (!UpdateVerifier.verifyHash(tempFile, expectedDigest)) {
+                    tempFile.delete()
+                    throw java.io.IOException("Update file hash does not match the release. Download was rejected.")
+                }
+
+                if (!tempFile.renameTo(apkFile)) {
+                    tempFile.delete()
+                    throw java.io.IOException("Could not save update file")
+                }
 
                 withContext(Dispatchers.Main) {
                     isDownloading = false
@@ -232,15 +252,21 @@ fun UpdaterScreen(
                 val body = json.optString("body", "")
                 val assets = json.optJSONArray("assets")
                 var apkDownloadUrl: String? = null
+                var apkAssetDigest: String? = null
                 if (assets != null) {
                     for (i in 0 until assets.length()) {
                         val asset = assets.getJSONObject(i)
                         val name = asset.optString("name", "")
                         if (name.endsWith(".apk", ignoreCase = true)) {
                             apkDownloadUrl = asset.optString("browser_download_url")
+                            apkAssetDigest = asset.optString("digest").takeIf { it.isNotBlank() }
                             break
                         }
                     }
+                }
+                if (apkDownloadUrl != null && !UpdateVerifier.isAllowedDownloadUrl(apkDownloadUrl)) {
+                    apkDownloadUrl = null
+                    apkAssetDigest = null
                 }
                 
                 val notes = body.split("\n")
@@ -275,6 +301,7 @@ fun UpdaterScreen(
                     if (isNewer) {
                         availableVersion = latestVersion
                         downloadUrl = apkDownloadUrl
+                        apkDigest = apkAssetDigest
                         releaseNotes = notes
                         showUpdateNotification(context, latestVersion)
                         Toast.makeText(context, "New version $latestVersion available!", Toast.LENGTH_LONG).show()
@@ -399,7 +426,7 @@ fun UpdaterScreen(
                             if (apkFile.exists() && apkFile.length() > 1024 * 1024) {
                                 installApk(apkFile)
                             } else if (!isDownloading && downloadUrl != null) {
-                                downloadAndInstallApk(downloadUrl!!)
+                                downloadAndInstallApk(downloadUrl!!, apkDigest)
                             }
                         },
                         enabled = !isDownloading,

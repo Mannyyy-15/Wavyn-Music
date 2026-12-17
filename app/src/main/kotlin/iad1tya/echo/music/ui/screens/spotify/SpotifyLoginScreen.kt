@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.navigation.NavController
+import iad1tya.echo.music.BuildConfig
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
 import iad1tya.echo.music.spotify.SpotifyAuthManager
@@ -64,11 +65,13 @@ fun SpotifyLoginScreen(
         webViewInstance?.goBack()
     }
 
-    // Enable WebView debugging for remote diagnostics
+    // Enable WebView debugging only in debug builds. Never in release builds.
     LaunchedEffect(Unit) {
-        try {
-            WebView.setWebContentsDebuggingEnabled(true)
-        } catch (_: Exception) {}
+        if (BuildConfig.DEBUG) {
+            try {
+                WebView.setWebContentsDebuggingEnabled(true)
+            } catch (_: Exception) {}
+        }
     }
 
     // Continuous cookie poller across Spotify domains

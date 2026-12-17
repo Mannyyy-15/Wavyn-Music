@@ -1000,7 +1000,7 @@ class ListenTogetherClient
                         log(LogLevel.INFO, "Join request received", "User: ${payload.username}")
 
                         // Check if auto-approval is enabled
-                        val autoApprovalEnabled = context.dataStore.get(ListenTogetherAutoApprovalKey, false)
+                        val autoApprovalEnabled = context.dataStore.get(ListenTogetherAutoApprovalKey, true)
 
                         if (_role.value == RoomRole.HOST) {
                             if (autoApprovalEnabled) {
@@ -1394,13 +1394,14 @@ class ListenTogetherClient
             storedRoomCode = null
             wasHost = false
 
-            storedUsername = username
+            val cleanName = username.trim().ifBlank { "Listener" }
+            storedUsername = cleanName
 
             if (_connectionState.value == ConnectionState.CONNECTED) {
-                sendMessage(MessageTypes.CREATE_ROOM, CreateRoomPayload(username))
+                sendMessage(MessageTypes.CREATE_ROOM, CreateRoomPayload(cleanName))
             } else {
                 log(LogLevel.INFO, "Not connected, queueing create room action")
-                pendingAction = PendingAction.CreateRoom(username)
+                pendingAction = PendingAction.CreateRoom(cleanName)
                 if (_connectionState.value == ConnectionState.DISCONNECTED ||
                     _connectionState.value == ConnectionState.ERROR
                 ) {
@@ -1424,13 +1425,15 @@ class ListenTogetherClient
             storedRoomCode = null
             wasHost = false
 
-            storedUsername = username
+            val cleanCode = roomCode.trim().uppercase().filter { it.isLetterOrDigit() }
+            val cleanName = username.trim().ifBlank { "Listener" }
+            storedUsername = cleanName
 
             if (_connectionState.value == ConnectionState.CONNECTED) {
-                sendMessage(MessageTypes.JOIN_ROOM, JoinRoomPayload(roomCode.uppercase(), username))
+                sendMessage(MessageTypes.JOIN_ROOM, JoinRoomPayload(cleanCode, cleanName))
             } else {
                 log(LogLevel.INFO, "Not connected, queueing join room action")
-                pendingAction = PendingAction.JoinRoom(roomCode, username)
+                pendingAction = PendingAction.JoinRoom(cleanCode, cleanName)
                 if (_connectionState.value == ConnectionState.DISCONNECTED ||
                     _connectionState.value == ConnectionState.ERROR
                 ) {

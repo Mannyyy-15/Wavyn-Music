@@ -72,12 +72,8 @@ class App : Application(), SingletonImageLoader.Factory {
         try {
             val firebaseApp = FirebaseApp.initializeApp(this)
             if (firebaseApp != null) {
-                // Enable Firebase Crashlytics collection
-                try {
-                    FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(true)
-                } catch (e: Exception) {
-                    Timber.w(e, "Failed to enable Crashlytics")
-                }
+                // Analytics and crash reports follow the user's privacy setting.
+                applyAnalyticsPreference(true)
                 
                 // Set user properties for Firebase Analytics
                 try {
@@ -203,7 +199,29 @@ class App : Application(), SingletonImageLoader.Factory {
         }
     }
 
+    private fun applyAnalyticsPreference(enabled: Boolean) {
+        try {
+            FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(enabled)
+        } catch (e: Exception) {
+            Timber.w(e, "Failed to update Crashlytics setting")
+        }
+        try {
+            FirebaseAnalytics.getInstance(this).setAnalyticsCollectionEnabled(enabled)
+        } catch (e: Exception) {
+            Timber.w(e, "Failed to update Analytics setting")
+        }
+    }
+
     private fun observeSettingsChanges() {
+        applicationScope.launch(Dispatchers.IO) {
+            dataStore.data
+                .map { it[ShareAnalyticsKey] ?: true }
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    applyAnalyticsPreference(enabled)
+                }
+        }
+
         applicationScope.launch(Dispatchers.IO) {
             dataStore.data
                 .map { it[VisitorDataKey] }

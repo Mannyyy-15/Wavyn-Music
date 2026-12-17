@@ -181,8 +181,8 @@ fun NavGraphBuilder.navigationBuilder(
     composable(Screens.Search.route) {
         SearchScreen(navController, onSearchBarClick = onSearchBarClick)
     }
-    composable(Screens.Find.route) {
-        FindSongScreen(navController, onOpenPlayer = onOpenPlayer)
+    composable(Screens.Party.route) {
+        ListenTogetherScreen(navController, isTab = true)
     }
     composable(
         Screens.Library.route,

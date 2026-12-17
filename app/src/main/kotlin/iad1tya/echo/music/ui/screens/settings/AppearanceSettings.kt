@@ -1020,7 +1020,7 @@ fun AppearanceSettings(
                             NavigationTab.HOME -> stringResource(R.string.home)
                             NavigationTab.SEARCH -> stringResource(R.string.search)
                             NavigationTab.LIBRARY -> stringResource(R.string.filter_library)
-                            NavigationTab.FIND -> stringResource(R.string.find_song)
+                            NavigationTab.PARTY -> stringResource(R.string.party)
                         }
                     },
                 )
@@ -1112,17 +1112,6 @@ fun AppearanceSettings(
                     },
                 )
 
-                val (showFindInNavbar, onShowFindInNavbarChange) = rememberPreference(
-                    iad1tya.echo.music.constants.ShowFindInNavbarKey,
-                    defaultValue = true
-                )
-
-                SwitchPreference(
-                    title = { Text(stringResource(R.string.find_song)) },
-                    icon = { Icon(painterResource(R.drawable.graphic_eq), null) },
-                    checked = showFindInNavbar,
-                    onCheckedChange = onShowFindInNavbarChange
-                )
             }
         }
     }
@@ -1212,7 +1201,7 @@ enum class NavigationTab {
     HOME,
     SEARCH,
     LIBRARY,
-    FIND,
+    PARTY,
 }
 
 enum class LyricsPosition {

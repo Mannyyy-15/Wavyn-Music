@@ -46,3 +46,7 @@ release_notes_*.md
 # Build logs
 build_log.txt
 build_log_utf8.txt
+
+# Crash dumps and TypeScript build cache
+core
+*.tsbuildinfo
