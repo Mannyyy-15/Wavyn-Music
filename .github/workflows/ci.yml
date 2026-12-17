@@ -46,19 +46,12 @@ jobs:
           else
             tail -n 80 gradle-ci.log
             python3 - <<'EOF'
-          import re
           lines = open('gradle-ci.log', errors='ignore').read().splitlines()
-          picks = [l for l in lines if re.match(r'^e: ', l) or l.startswith('> Task') and 'FAILED' in l]
+          picks = [l for l in lines if l.startswith('e: ') or l.startswith('w: ') or 'error' in l.lower() or 'FAILED' in l or 'What went wrong' in l or 'Unresolved' in l or 'Caused by' in l or 'Could not' in l or '.kt:' in l]
           if not picks:
-              picks = [l for l in lines if 'error:' in l.lower() or 'FAILURE' in l or 'What went wrong' in l][:10]
-          if not picks:
-              picks = lines[-10:]
-          with open('/tmp/summary.md', 'w') as out:
-              out.write('### Android build errors\n```\n' + '\n'.join(picks[:40]) + '\n```\n')
-          for l in picks[:10]:
-              msg = l.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
-              print('::error::' + msg[:900])
+              picks = lines[-80:]
+          text = '\n'.join(picks[:120])
+          print('::error::' + text[:30000].replace('%', '%25').replace('\r', '').replace('\n', '%0A'))
           EOF
-            cat /tmp/summary.md >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
