@@ -81,7 +81,7 @@ The app checks `https://api.github.com/repos/Mannyyy-15/Wavyn-Music/releases/lat
 
 The release workflow (`.github/workflows/release.yml`) runs on every push to `main` and on `v*` tags. It builds `app-universal-release.apk` and publishes a GitHub release for the version in `app/build.gradle.kts` when that release does not exist yet. Release notes come from `RELEASE_NOTES.md`.
 
-Add these repository secrets (Settings > Secrets and variables > Actions). Use the same key that signed the earlier releases, or in-app updates will be rejected:
+Add these repository secrets (Settings > Secrets and variables > Actions). Use the same key that signed the earlier releases, or in-app updates will be rejected. Release v4.5.7 was signed with the debug certificate `CN=Android Debug` (SHA-256 `19C8:7093:B1A6:D864:9C5E:4D57:2C2B:71E9:9D28:32E1:66A7:56F2:1777:3753:C8E2:0CFD`), so use that same debug keystore (for example the `app/persistent-debug.keystore` file on the build machine):
 
 | Secret | Value |
 | --- | --- |
