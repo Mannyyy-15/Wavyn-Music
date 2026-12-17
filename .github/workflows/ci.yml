@@ -46,26 +46,16 @@ jobs:
           else
             tail -n 80 gradle-ci.log
             python3 - <<'EOF'
-          import re
           lines = open('gradle-ci.log', errors='ignore').read().splitlines()
-          skip = ('WARNING: D8', 'To find compatible kotlin versions')
-          errs = []
-          for l in lines:
-              s = l.strip()
-              if not s or s.startswith('at ') or s.startswith('> Task ') or any(k in s for k in skip):
-                  continue
-              if s.startswith('e: ') or 'Unresolved reference' in s or 'What went wrong' in s or 'Execution failed' in s or ' error:' in s or s.startswith('> ') or 'Could not' in s or re.search(r'\.kt:\d+:\d+', s):
-                  errs.append(s)
-          seen = set()
-          out = []
-          for s in errs:
-              if s not in seen:
-                  seen.add(s)
-                  out.append(s)
-          tail = [l.strip() for l in lines[-15:] if l.strip() and not l.strip().startswith('at ')]
-          msg = '\n'.join(out[:20])[:1200]
-          msg += '\n--- tail ---\n' + '\n'.join(tail)
-          msg = msg[-2400:]
+          errs = [l.strip() for l in lines if l.strip().startswith('e: ')]
+          ww = []
+          for i, l in enumerate(lines):
+              if l.startswith('* What went wrong'):
+                  ww = [x.strip() for x in lines[i + 1:i + 12] if x.strip() and not x.strip().startswith('at ')]
+                  break
+          tail = [l.strip() for l in lines[-5:] if l.strip()]
+          msg = '\n'.join(errs[:25] + ['--- what went wrong ---'] + ww[:8] + ['--- tail ---'] + tail)
+          msg = msg[:2600]
           print('::error::' + msg.replace('%', '%25').replace('\r', '').replace('\n', '%0A'))
           EOF
             exit 1
