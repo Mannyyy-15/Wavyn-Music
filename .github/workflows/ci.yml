@@ -47,11 +47,18 @@ jobs:
             tail -n 80 gradle-ci.log
             python3 - <<'EOF'
           lines = open('gradle-ci.log', errors='ignore').read().splitlines()
-          picks = [l for l in lines if l.startswith('e: ') or l.startswith('w: ') or 'error' in l.lower() or 'FAILED' in l or 'What went wrong' in l or 'Unresolved' in l or 'Caused by' in l or 'Could not' in l or '.kt:' in l]
-          if not picks:
-              picks = lines[-80:]
-          text = '\n'.join(picks[:120])
-          print('::error::' + text[:30000].replace('%', '%25').replace('\r', '').replace('\n', '%0A'))
+          skip = ('WARNING: D8', 'To find compatible kotlin versions', 'at com.', 'at java.', 'at org.', 'at kotlin.', 'at jdk.')
+          errs = []
+          for l in lines:
+              s = l.strip()
+              if not s or any(k in l for k in skip):
+                  continue
+              if l.startswith('e: ') or 'Unresolved reference' in l or 'FAILED' in l or 'What went wrong' in l or 'Execution failed' in l or ' error:' in l or l.startswith('* ') or l.startswith('> '):
+                  errs.append(s)
+          tail = [l for l in lines if l.strip() and not any(k in l for k in skip)][-25:]
+          msg = '\n'.join((errs + ['--- tail ---'] + tail)[:70])
+          msg = msg[-3800:]
+          print('::error::' + msg.replace('%', '%25').replace('\r', '').replace('\n', '%0A'))
           EOF
             exit 1
           fi
