@@ -75,6 +75,23 @@ KEY_ALIAS=your_key_alias
 KEY_PASSWORD=your_key_password
 ```
 
+### 4b. Publish an In-App Update (GitHub Actions)
+
+The app checks `https://api.github.com/repos/Mannyyy-15/Wavyn-Music/releases/latest` for a newer version and installs the APK from that release. The in-app installer rejects an APK if its signing certificate does not match the installed app.
+
+The release workflow (`.github/workflows/release.yml`) runs on every push to `main` and on `v*` tags. It builds `app-universal-release.apk` and publishes a GitHub release for the version in `app/build.gradle.kts` when that release does not exist yet. Release notes come from `RELEASE_NOTES.md`.
+
+Add these repository secrets (Settings > Secrets and variables > Actions). Use the same key that signed the earlier releases, or in-app updates will be rejected:
+
+| Secret | Value |
+| --- | --- |
+| `KEYSTORE_BASE64` | Base64 of the keystore file: `base64 -w0 app/persistent-debug.keystore` |
+| `STORE_PASSWORD` | Keystore password |
+| `KEY_ALIAS` | Key alias |
+| `KEY_PASSWORD` | Key password |
+
+To send an update: bump `versionCode` and `versionName` in `app/build.gradle.kts`, edit `RELEASE_NOTES.md`, commit, and push to `main`. The workflow creates the release. Open the app: Settings > About > Check for updates shows the new version.
+
 ### 5. Build the Project
 
 Open the project in Android Studio or build from the command line:
