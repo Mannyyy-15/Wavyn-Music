@@ -42,7 +42,7 @@ constructor(
     val filter = MutableStateFlow<YouTube.SearchFilter?>(
         when (initialFilterParam) {
             "songs" -> FILTER_SONG
-            "featured_playlists" -> FILTER_FEATURED_PLAYLIST
+            "playlists", "featured_playlists" -> FILTER_FEATURED_PLAYLIST
             "community_playlists" -> FILTER_COMMUNITY_PLAYLIST
             else -> null
         }

@@ -101,7 +101,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -295,7 +295,7 @@ fun BottomSheetPlayer(
     var gradientColors by remember {
         mutableStateOf<List<Color>>(emptyList())
     }
-    val gradientColorsCache = remember { mutableMapOf<String, List<Color>>() }
+    val gradientColorsCache = remember { android.util.LruCache<String, List<Color>>(50) }
     var showAudioRoutingDialog by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
     
@@ -322,7 +322,7 @@ fun BottomSheetPlayer(
                     PlayerBackgroundStyle.FLUID_MESH -> "fluid_${currentMetadata.id}"
                     else -> currentMetadata.id
                 }
-                val cachedColors = gradientColorsCache[cacheKey]
+                val cachedColors = gradientColorsCache.get(cacheKey)
                 if (cachedColors != null) {
                     gradientColors = cachedColors
                     return@LaunchedEffect
@@ -360,7 +360,7 @@ fun BottomSheetPlayer(
                                     fallbackColor = fallbackColor
                                 )
                             }
-                            gradientColorsCache[cacheKey] = extractedColors
+                            gradientColorsCache.put(cacheKey, extractedColors)
                             withContext(Dispatchers.Main) { gradientColors = extractedColors }
                         }
                     }
@@ -751,7 +751,7 @@ fun BottomSheetPlayer(
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .alpha(backgroundAlpha)
-                                            .drawWithCache {
+                                            .drawBehind {
                                                 val w = size.width
                                                 val h = size.height
                                                 val base = Color(0xFF050505)
@@ -761,15 +761,13 @@ fun BottomSheetPlayer(
                                                 val b4 = Brush.radialGradient(listOf(color4.copy(0.7f), color4.copy(0.35f), Color.Transparent), Offset(w*o4x, h*o4y), w*r4)
                                                 val b5 = Brush.radialGradient(listOf(color5.copy(0.65f), color5.copy(0.3f), Color.Transparent), Offset(w*o5x, h*o5y), w*r5)
                                                 val b6 = Brush.radialGradient(listOf(color6.copy(0.6f), color6.copy(0.25f), Color.Transparent), Offset(w*o6x, h*o6y), w*r6)
-                                                onDrawBehind {
-                                                    drawRect(color = base)
-                                                    drawRect(brush = b1)
-                                                    drawRect(brush = b2)
-                                                    drawRect(brush = b3)
-                                                    drawRect(brush = b4)
-                                                    drawRect(brush = b5)
-                                                    drawRect(brush = b6)
-                                                }
+                                                drawRect(color = base)
+                                                drawRect(brush = b1)
+                                                drawRect(brush = b2)
+                                                drawRect(brush = b3)
+                                                drawRect(brush = b4)
+                                                drawRect(brush = b5)
+                                                drawRect(brush = b6)
                                             }
                                     )
                                 }
@@ -843,12 +841,11 @@ fun BottomSheetPlayer(
                     LaunchedEffect(mediaMetadata.thumbnailUrl) {
                         mediaMetadata.thumbnailUrl?.let { thumbnailUrl ->
                             try {
-                                val imageLoader = coil3.ImageLoader.Builder(context).build()
                                 val request = ImageRequest.Builder(context)
                                     .data(thumbnailUrl)
                                     .build()
                                 
-                                val result = imageLoader.execute(request)
+                                val result = context.imageLoader.execute(request)
                                 if (result is coil3.request.SuccessResult) {
                                     val image = result.image
                                     val width = image.width

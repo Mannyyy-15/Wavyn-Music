@@ -163,8 +163,7 @@ fun SettingsScreen(
                     Button(
                         onClick = {
                             val downloadDir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: context.cacheDir
-                            val apkFile = java.io.File(downloadDir, "Wavyn-Music-update.apk")
-
+                            val apkFile = java.io.File(downloadDir, "Wavyn-Music-v$latestVersionName.apk")
                             val launchInstaller: (java.io.File) -> Unit = { file ->
                                 if (!iad1tya.echo.music.utils.UpdateVerifier.verifyApkSignature(context, file)) {
                                     file.delete()
@@ -226,15 +225,15 @@ fun SettingsScreen(
                                         var downloadUrl: String? = null
                                         var apkDigest: String? = null
                                         if (assets != null) {
-                                            for (i in 0 until assets.length()) {
-                                                val asset = assets.getJSONObject(i)
-                                                val name = asset.optString("name", "")
-                                                if (name.endsWith(".apk", ignoreCase = true)) {
-                                                    downloadUrl = asset.optString("browser_download_url")
-                                                    apkDigest = asset.optString("digest").takeIf { it.isNotBlank() }
-                                                    break
-                                                }
-                                            }
+                                            val arch = BuildConfig.ARCHITECTURE
+                                            val apkAssets = (0 until assets.length()).map { assets.getJSONObject(it) }
+                                                .filter { it.optString("name", "").endsWith(".apk", ignoreCase = true) }
+                                            val matched = apkAssets.firstOrNull { it.optString("name", "").contains(arch, ignoreCase = true) }
+                                                ?: apkAssets.firstOrNull { it.optString("name", "").contains("universal", ignoreCase = true) }
+                                                ?: apkAssets.firstOrNull { !it.optString("name", "").contains("arm", ignoreCase = true) && !it.optString("name", "").contains("x86", ignoreCase = true) }
+                                                ?: apkAssets.firstOrNull()
+                                            downloadUrl = matched?.optString("browser_download_url")
+                                            apkDigest = matched?.optString("digest")?.takeIf { it.isNotBlank() }
                                         }
 
                                         if (downloadUrl != null && !iad1tya.echo.music.utils.UpdateVerifier.isAllowedDownloadUrl(downloadUrl)) {
@@ -259,27 +258,26 @@ fun SettingsScreen(
                                                 if (tempFile.exists()) tempFile.delete()
                                                 if (apkFile.exists()) apkFile.delete()
 
-                                                val outputStream = java.io.FileOutputStream(tempFile)
-                                                val buffer = ByteArray(32768)
-                                                var bytesRead: Int
-                                                var totalBytesRead = 0L
+                                                java.io.FileOutputStream(tempFile).use { outputStream ->
+                                                    inputStream.use { input ->
+                                                        val buffer = ByteArray(32768)
+                                                        var bytesRead: Int
+                                                        var totalBytesRead = 0L
 
-                                                while (inputStream.read(buffer).also { bytesRead = it } != -1) {
-                                                    outputStream.write(buffer, 0, bytesRead)
-                                                    totalBytesRead += bytesRead
+                                                        while (input.read(buffer).also { bytesRead = it } != -1) {
+                                                            outputStream.write(buffer, 0, bytesRead)
+                                                            totalBytesRead += bytesRead
 
-                                                    if (contentLength > 0) {
-                                                        val progress = (totalBytesRead.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f)
-                                                        (context as? android.app.Activity)?.runOnUiThread {
-                                                            downloadProgress = progress
+                                                            if (contentLength > 0) {
+                                                                val progress = (totalBytesRead.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f)
+                                                                (context as? android.app.Activity)?.runOnUiThread {
+                                                                    downloadProgress = progress
+                                                                }
+                                                            }
                                                         }
+                                                        outputStream.flush()
                                                     }
                                                 }
-
-                                                outputStream.flush()
-                                                outputStream.close()
-                                                inputStream.close()
-
                                                 if (tempFile.length() < 1024 * 1024) {
                                                     tempFile.delete()
                                                     throw java.io.IOException("File download incomplete")

@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Search as SearchIcon, Play, X, Music2, Disc3, Users, Loader2 } from 'lucide-react';
+import { Search as SearchIcon, Play, X, Disc3, Users, Loader2 } from 'lucide-react';
 import type { Song, Album, Artist, Playlist } from '../types';
 import { LiveMusicService } from '../services/LiveMusicService';
 import { GENRE_CATEGORIES } from '../services/musicData';
 
 interface SearchViewProps {
+  query?: string;
+  onQueryChange?: (q: string) => void;
   onPlaySong: (song: Song, queueList?: Song[]) => void;
   onSelectArtist: (artist: Artist) => void;
   onSelectAlbum: (album: Album) => void;
@@ -12,11 +14,21 @@ interface SearchViewProps {
 }
 
 export const SearchView: React.FC<SearchViewProps> = ({
+  query: controlledQuery,
+  onQueryChange,
   onPlaySong,
   onSelectArtist,
   onSelectAlbum,
 }) => {
-  const [query, setQuery] = useState('');
+  const [localQuery, setLocalQuery] = useState('');
+  const query = controlledQuery !== undefined ? controlledQuery : localQuery;
+  const setQuery = (q: string) => {
+    if (onQueryChange) {
+      onQueryChange(q);
+    } else {
+      setLocalQuery(q);
+    }
+  };
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [searchResults, setSearchResults] = useState<{
@@ -25,29 +37,26 @@ export const SearchView: React.FC<SearchViewProps> = ({
     albums: Album[];
   }>({ songs: [], artists: [], albums: [] });
 
-  const liveService = LiveMusicService.getInstance();
-
   useEffect(() => {
-    const searchTerm = selectedTag || query;
-    if (!searchTerm.trim()) {
-      // Default trending initial load
+    let cancelled = false;
+    const liveService = LiveMusicService.getInstance();
+    const searchTerm = (selectedTag || query).trim();
+    const delayMs = searchTerm ? 300 : 0;
+
+    const timeoutId = setTimeout(async () => {
+      if (cancelled) return;
       setIsLoading(true);
-      liveService.search('Top Hits', 25).then((res) => {
+      const res = await liveService.search(searchTerm || 'Top Hits', searchTerm ? 30 : 25);
+      if (!cancelled) {
         setSearchResults(res);
         setIsLoading(false);
-      });
-      return;
-    }
+      }
+    }, delayMs);
 
-    setIsLoading(true);
-    const timeoutId = setTimeout(() => {
-      liveService.search(searchTerm, 30).then((res) => {
-        setSearchResults(res);
-        setIsLoading(false);
-      });
-    }, 300);
-
-    return () => clearTimeout(timeoutId);
+    return () => {
+      cancelled = true;
+      clearTimeout(timeoutId);
+    };
   }, [query, selectedTag]);
 
   return (

@@ -222,6 +222,28 @@ export const NowPlayingModal: React.FC<NowPlayingModalProps> = ({
               {repeatMode === 'one' ? <Repeat1 className="w-5 h-5" /> : <Repeat className="w-5 h-5" />}
             </button>
           </div>
+
+          {/* Volume Control */}
+          <div className="flex items-center gap-3 w-full max-w-xs mt-1">
+            <button
+              type="button"
+              onClick={() => onVolumeChange(volume > 0 ? 0 : 0.9)}
+              className="text-slate-400 hover:text-white transition-colors"
+              aria-label={volume === 0 ? 'Unmute' : 'Mute'}
+            >
+              {volume === 0 ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value={volume}
+              onChange={(e) => onVolumeChange(parseFloat(e.target.value))}
+              className="w-full h-1 bg-white/20 rounded-lg appearance-none cursor-pointer accent-blue-500"
+              aria-label="Volume"
+            />
+          </div>
         </div>
 
         {/* Right Column: Live Karaoke Synchronized Lyrics */}

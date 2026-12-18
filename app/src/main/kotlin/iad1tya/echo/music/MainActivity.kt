@@ -1032,10 +1032,7 @@ class MainActivity : ComponentActivity() {
                     // Handle back press on search screens - navigate to home instead of search tab
                     val isOnSearchTab = navBackStackEntry?.destination?.route == Screens.Search.route
                     val isOnSearchResults = navBackStackEntry?.destination?.route?.startsWith("search/") == true
-                    BackHandler(enabled = isOnSearchTab || isOnSearchResults) {
-                        if (active) {
-                            onActiveChange(false)
-                        }
+                    BackHandler(enabled = !active && (isOnSearchTab || isOnSearchResults)) {
                         navController.navigate(Screens.Home.route) {
                             popUpTo(navController.graph.id) {
                                 inclusive = true
@@ -1527,6 +1524,7 @@ class MainActivity : ComponentActivity() {
                                                         pureBlack = pureBlack,
                                                         slim = slimNav,
                                                         bottomInsetDp = bottomInset,
+                                                        isSelected = isNavItemSelected,
                                                         modifier = Modifier
                                                             .align(Alignment.BottomCenter)
                                                             .fillMaxWidth()
@@ -1777,7 +1775,8 @@ class MainActivity : ComponentActivity() {
                                             },
                                             onSearchBarClick = {
                                                 onActiveChange(true)
-                                            }
+                                            },
+                                            isSearchOverlayActive = active,
                                         )
                                     }
                                 }

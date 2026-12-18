@@ -1,4 +1,4 @@
-import type { Song, Album, Artist, Playlist } from '../types';
+import type { Song, Album, Artist } from '../types';
 
 export class LiveMusicService {
   private static instance: LiveMusicService;

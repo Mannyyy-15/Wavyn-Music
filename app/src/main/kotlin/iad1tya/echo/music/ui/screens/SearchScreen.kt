@@ -194,10 +194,11 @@ private val MoodAndGenres = listOf(
 @Composable
 fun SearchScreen(
     navController: NavController,
-    onSearchBarClick: () -> Unit
+    onSearchBarClick: () -> Unit,
+    isSearchOverlayActive: Boolean = false,
 ) {
-    // Navigate back to home when pressing back on this screen
-    BackHandler {
+    // Navigate back to home when pressing back on this screen (unless search overlay is open)
+    BackHandler(enabled = !isSearchOverlayActive) {
         navController.navigate(Screens.Home.route) {
             popUpTo(Screens.Home.route) { inclusive = true }
         }

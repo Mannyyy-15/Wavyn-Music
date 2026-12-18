@@ -15,6 +15,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
@@ -22,7 +24,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -42,7 +43,7 @@ constructor(
             query
                 .flatMapLatest { q ->
                     if (q.isEmpty()) {
-                        database.events().map { events ->
+                        database.recentEvents(100).map { events ->
                             val recentSongs = events
                                 .map { it.song }
                                 .distinctBy { it.id }
@@ -53,14 +54,16 @@ constructor(
                         }
                     } else {
                         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
-                        val suggestionResult = withContext(Dispatchers.IO) {
-                            YouTube.searchSuggestions(q).getOrNull()
+                        val (suggestionResult, songSearchResult) = coroutineScope {
+                            val suggestionsDeferred = async(Dispatchers.IO) {
+                                YouTube.searchSuggestions(q).getOrNull()
+                            }
+                            val songsDeferred = async(Dispatchers.IO) {
+                                YouTube.search(q, YouTube.SearchFilter.FILTER_SONG).getOrNull()
+                            }
+                            suggestionsDeferred.await() to songsDeferred.await()
                         }
                         val textSuggestions = suggestionResult?.queries?.take(5).orEmpty()
-
-                        val songSearchResult = withContext(Dispatchers.IO) {
-                            YouTube.search(q, YouTube.SearchFilter.FILTER_SONG).getOrNull()
-                        }
                         val songItems = (songSearchResult?.items ?: suggestionResult?.recommendedItems)
                             .orEmpty()
                             .distinctBy { it.id }

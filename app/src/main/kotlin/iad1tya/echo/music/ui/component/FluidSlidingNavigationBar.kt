@@ -53,10 +53,13 @@ fun FluidSlidingNavigationBar(
     slim: Boolean = false,
     bottomInsetDp: Dp = 0.dp,
     activeAccentColor: Color? = null,
+    isSelected: ((Screens) -> Boolean)? = null,
     onTabSelected: (Screens) -> Unit,
     onTabLongClick: ((Screens) -> Unit)? = null,
 ) {
-    val selectedIndex = items.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
+    val selectedIndex = items.indexOfFirst {
+        isSelected?.invoke(it) ?: (it.route == currentRoute)
+    }.coerceAtLeast(0)
 
     val dockBgColor = if (pureBlack) Color(0xFF000000) else Color(0xF5080A10)
     
@@ -124,13 +127,15 @@ fun FluidSlidingNavigationBar(
                     // Snug 3.5dp gap between pill side edge and scoop wall
                     val sideGapPx = 3.5.dp.toPx()
                     val pillHalf = animatedPillWidth / 2f
-                    val centerX = animatedScoopCenterX
+                    val minCenterX = (pillHalf + sideGapPx + topRadius).coerceAtMost(w / 2f)
+                    val maxCenterX = (w - pillHalf - sideGapPx - topRadius).coerceAtLeast(w / 2f)
+                    val centerX = animatedScoopCenterX.coerceIn(minCenterX, maxCenterX)
 
                     val wallLeft = centerX - pillHalf - sideGapPx
                     val wallRight = centerX + pillHalf + sideGapPx
 
                     val floorLeft = wallLeft + bottomRadius
-                    val floorRight = wallRight - bottomRadius
+                    val floorRight = (wallRight - bottomRadius).coerceAtLeast(floorLeft)
 
                     val leftShoulderStart = wallLeft - topRadius
                     val rightShoulderEnd = wallRight + topRadius

@@ -28,6 +28,7 @@ export class AudioEngine {
   public isShuffle: boolean = false;
 
   private listeners: Set<() => void> = new Set();
+  private onTrackEndedCallback: (() => void) | null = null;
 
   private constructor() {
     this.audio = new Audio();
@@ -164,7 +165,16 @@ export class AudioEngine {
     } else {
       this.isPlaying = false;
       this.notifyListeners();
+      this.onTrackEndedCallback?.();
     }
+  }
+
+  public setOnTrackEnded(callback: (() => void) | null) {
+    this.onTrackEndedCallback = callback;
+  }
+
+  public setRepeatMode(mode: RepeatMode) {
+    this.repeatMode = mode;
   }
 
   public subscribe(listener: () => void) {

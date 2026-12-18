@@ -3,6 +3,7 @@ package iad1tya.echo.music.ui.component
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.os.Build
+import android.util.LruCache
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -21,7 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -35,8 +36,8 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Static cache to avoid re-extracting colors across recompositions
-private val appBackgroundColorsCache = mutableMapOf<String, List<Color>>()
+// Bounded LRU cache to avoid re-extracting colors across recompositions without leaking memory
+private val appBackgroundColorsCache = LruCache<String, List<Color>>(50)
 
 /**
  * Animated dynamic organic liquid water gradient background for Wavyn Music.
@@ -74,14 +75,14 @@ fun AnimatedMeshBackground(
 
     LaunchedEffect(thumbnailUrl) {
         if (!thumbnailUrl.isNullOrBlank()) {
-            val cached = appBackgroundColorsCache[thumbnailUrl]
+            val cached = appBackgroundColorsCache.get(thumbnailUrl)
             if (cached != null && cached.isNotEmpty()) {
                 extractedColors = cached
                 return@LaunchedEffect
             }
             val colors = PlayerColorExtractor.extractFromUrl(context, thumbnailUrl)
             if (colors.isNotEmpty()) {
-                appBackgroundColorsCache[thumbnailUrl] = colors
+                appBackgroundColorsCache.put(thumbnailUrl, colors)
                 extractedColors = colors
             } else {
                 extractedColors = emptyList()
@@ -153,7 +154,7 @@ fun AnimatedMeshBackground(
                     Modifier.blur(65.dp)
                 }
             )
-            .drawWithCache {
+            .drawBehind {
                 val w = size.width
                 val h = size.height
                 val baseDark = Color(0xFF030406)
@@ -187,14 +188,12 @@ fun AnimatedMeshBackground(
                     radius = w * r3
                 )
 
-                onDrawBehind {
-                    // Pure deep velvet dark base canvas (dominates 75%+ of view)
-                    drawRect(baseDark)
-                    // Discrete localized ambient spots
-                    drawRect(b1)
-                    drawRect(b2)
-                    drawRect(b3)
-                }
+                // Pure deep velvet dark base canvas (dominates 75%+ of view)
+                drawRect(baseDark)
+                // Discrete localized ambient spots
+                drawRect(b1)
+                drawRect(b2)
+                drawRect(b3)
             }
     )
 }

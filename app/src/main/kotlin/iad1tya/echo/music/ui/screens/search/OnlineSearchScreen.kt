@@ -82,8 +82,11 @@ fun OnlineSearchScreen(
     }
 
     LaunchedEffect(query) {
-        snapshotFlow { query }.debounce(300L).collectLatest {
-            viewModel.query.value = it
+        if (query.isEmpty()) {
+            viewModel.query.value = ""
+        } else {
+            kotlinx.coroutines.delay(300L)
+            viewModel.query.value = query
         }
     }
 
@@ -98,7 +101,7 @@ fun OnlineSearchScreen(
             if (viewState.recentSongs.isNotEmpty()) {
                 item(key = "recents_header") {
                     NavigationTitle(
-                        title = "Recent Searches",
+                        title = "Recent Songs",
                         modifier = Modifier.padding(top = 8.dp)
                     )
                 }

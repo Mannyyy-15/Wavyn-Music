@@ -18,7 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -165,7 +165,7 @@ fun AnimatedChromaThumbnailBackground(
                 modifier = Modifier
                     .fillMaxSize()
                     .alpha(0.60f)
-                    .drawWithCache {
+                    .drawBehind {
                         val w = size.width
                         val h = size.height
                         val b1 = Brush.radialGradient(
@@ -193,13 +193,11 @@ fun AnimatedChromaThumbnailBackground(
                             center = Offset(w * p5x, h * p5y),
                             radius = w * r5
                         )
-                        onDrawBehind {
-                            drawRect(brush = b1)
-                            drawRect(brush = b2)
-                            drawRect(brush = b3)
-                            drawRect(brush = b4)
-                            drawRect(brush = b5)
-                        }
+                        drawRect(brush = b1)
+                        drawRect(brush = b2)
+                        drawRect(brush = b3)
+                        drawRect(brush = b4)
+                        drawRect(brush = b5)
                     }
             )
         }

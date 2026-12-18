@@ -76,16 +76,21 @@ fun WaveformSeekbar(
         position
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "WaveformAnim")
-    val phase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 6.2831853f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "WaveformPhase"
-    )
+    val phase = if (isPlaying && !isDragging) {
+        val infiniteTransition = rememberInfiniteTransition(label = "WaveformAnim")
+        val animatedPhase by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 6.2831853f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1800, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "WaveformPhase"
+        )
+        animatedPhase
+    } else {
+        0f
+    }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -97,9 +102,11 @@ fun WaveformSeekbar(
                 text = makeTimeString(displayPosition),
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    fontFeatureSettings = "tnum"
                 ),
                 color = textColor,
+                maxLines = 1,
                 modifier = Modifier.padding(end = 8.dp)
             )
         }
@@ -174,12 +181,14 @@ fun WaveformSeekbar(
 
         if (showTimeLabels) {
             Text(
-                text = makeTimeString(duration),
+                text = if (duration > 0L) makeTimeString(duration) else "",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    fontFeatureSettings = "tnum"
                 ),
                 color = textColor,
+                maxLines = 1,
                 modifier = Modifier.padding(start = 8.dp)
             )
         }

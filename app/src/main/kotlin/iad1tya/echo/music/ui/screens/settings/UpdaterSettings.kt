@@ -175,22 +175,23 @@ fun UpdaterScreen(
                 if (tempFile.exists()) tempFile.delete()
                 if (apkFile.exists()) apkFile.delete()
                 
-                val outputStream = java.io.FileOutputStream(tempFile)
-                val buffer = ByteArray(32768)
-                var bytesRead: Int
-                var totalBytesRead = 0L
-                while (inputStream.read(buffer).also { bytesRead = it } != -1) {
-                    outputStream.write(buffer, 0, bytesRead)
-                    totalBytesRead += bytesRead
-                    if (contentLength > 0) {
-                        withContext(Dispatchers.Main) {
-                            downloadProgress = (totalBytesRead.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f)
+                java.io.FileOutputStream(tempFile).use { outputStream ->
+                    inputStream.use { input ->
+                        val buffer = ByteArray(32768)
+                        var bytesRead: Int
+                        var totalBytesRead = 0L
+                        while (input.read(buffer).also { bytesRead = it } != -1) {
+                            outputStream.write(buffer, 0, bytesRead)
+                            totalBytesRead += bytesRead
+                            if (contentLength > 0) {
+                                withContext(Dispatchers.Main) {
+                                    downloadProgress = (totalBytesRead.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f)
+                                }
+                            }
                         }
+                        outputStream.flush()
                     }
                 }
-                outputStream.flush()
-                outputStream.close()
-                inputStream.close()
 
                 if (tempFile.length() < 1024 * 1024) {
                     tempFile.delete()
@@ -234,11 +235,19 @@ fun UpdaterScreen(
                 connection.readTimeout = 10000
                 
                 val responseCode = connection.responseCode
-                if (responseCode == 404 || responseCode != 200) {
+                if (responseCode == 404) {
                     connection.disconnect()
                     withContext(Dispatchers.Main) {
                         isChecking = false
                         Toast.makeText(context, "You're on the latest version (v${BuildConfig.VERSION_NAME})", Toast.LENGTH_SHORT).show()
+                    }
+                    return@launch
+                }
+                if (responseCode != 200) {
+                    connection.disconnect()
+                    withContext(Dispatchers.Main) {
+                        isChecking = false
+                        Toast.makeText(context, "Unable to check for updates (HTTP $responseCode)", Toast.LENGTH_SHORT).show()
                     }
                     return@launch
                 }
@@ -254,15 +263,15 @@ fun UpdaterScreen(
                 var apkDownloadUrl: String? = null
                 var apkAssetDigest: String? = null
                 if (assets != null) {
-                    for (i in 0 until assets.length()) {
-                        val asset = assets.getJSONObject(i)
-                        val name = asset.optString("name", "")
-                        if (name.endsWith(".apk", ignoreCase = true)) {
-                            apkDownloadUrl = asset.optString("browser_download_url")
-                            apkAssetDigest = asset.optString("digest").takeIf { it.isNotBlank() }
-                            break
-                        }
-                    }
+                    val arch = BuildConfig.ARCHITECTURE
+                    val apkAssets = (0 until assets.length()).map { assets.getJSONObject(it) }
+                        .filter { it.optString("name", "").endsWith(".apk", ignoreCase = true) }
+                    val matched = apkAssets.firstOrNull { it.optString("name", "").contains(arch, ignoreCase = true) }
+                        ?: apkAssets.firstOrNull { it.optString("name", "").contains("universal", ignoreCase = true) }
+                        ?: apkAssets.firstOrNull { !it.optString("name", "").contains("arm", ignoreCase = true) && !it.optString("name", "").contains("x86", ignoreCase = true) }
+                        ?: apkAssets.firstOrNull()
+                    apkDownloadUrl = matched?.optString("browser_download_url")
+                    apkAssetDigest = matched?.optString("digest")?.takeIf { it.isNotBlank() }
                 }
                 if (apkDownloadUrl != null && !UpdateVerifier.isAllowedDownloadUrl(apkDownloadUrl)) {
                     apkDownloadUrl = null
@@ -313,7 +322,7 @@ fun UpdaterScreen(
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     isChecking = false
-                    Toast.makeText(context, "You're on the latest version (v${BuildConfig.VERSION_NAME})", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Unable to check for updates: ${e.message ?: "Network error"}", Toast.LENGTH_SHORT).show()
                 }
             }
         }

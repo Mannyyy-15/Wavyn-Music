@@ -4,7 +4,6 @@ import {
   Heart,
   Clock,
   ArrowLeft,
-  Disc3,
   MoreHorizontal
 } from 'lucide-react';
 import type { Song, Album } from '../types';

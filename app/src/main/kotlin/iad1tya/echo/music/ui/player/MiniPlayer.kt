@@ -186,35 +186,43 @@ private fun DynamicEqualizerBars(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "DynamicIslandEqualizer")
-
-    val bar1Phase by infiniteTransition.animateFloat(
-        initialValue = 0.20f,
-        targetValue = 1.00f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(420, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "eq_bar1"
-    )
-    val bar2Phase by infiniteTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.95f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(330, easing = LinearOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "eq_bar2"
-    )
-    val bar3Phase by infiniteTransition.animateFloat(
-        initialValue = 0.15f,
-        targetValue = 0.85f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(480, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "eq_bar3"
-    )
+    val bar1Phase: Float
+    val bar2Phase: Float
+    val bar3Phase: Float
+    if (isPlaying) {
+        val infiniteTransition = rememberInfiniteTransition(label = "DynamicIslandEqualizer")
+        bar1Phase = infiniteTransition.animateFloat(
+            initialValue = 0.20f,
+            targetValue = 1.00f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(420, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "eq_bar1"
+        ).value
+        bar2Phase = infiniteTransition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 0.95f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(330, easing = LinearOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "eq_bar2"
+        ).value
+        bar3Phase = infiniteTransition.animateFloat(
+            initialValue = 0.15f,
+            targetValue = 0.85f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(480, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "eq_bar3"
+        ).value
+    } else {
+        bar1Phase = 0.22f
+        bar2Phase = 0.22f
+        bar3Phase = 0.22f
+    }
 
     val h1 by animateFloatAsState(
         targetValue = if (isPlaying) bar1Phase else 0.22f,

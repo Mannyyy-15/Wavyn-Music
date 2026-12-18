@@ -110,7 +110,7 @@ fun TopSearch(
 
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .then(if (active) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
             .padding(top = topInset)
     ) {
         Surface(

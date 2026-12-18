@@ -98,12 +98,14 @@ import coil3.toBitmap
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.DarkModeKey
 import iad1tya.echo.music.constants.PlayerBackgroundStyle
 import iad1tya.echo.music.constants.PlayerBackgroundStyleKey
 import iad1tya.echo.music.constants.PlayerHorizontalPadding
 import iad1tya.echo.music.constants.SliderStyle
 import iad1tya.echo.music.constants.SliderStyleKey
 import iad1tya.echo.music.constants.UseLyricsV2Key
+import iad1tya.echo.music.ui.screens.settings.DarkMode
 import iad1tya.echo.music.db.entities.LyricsEntity
 import iad1tya.echo.music.extensions.togglePlayPause
 import iad1tya.echo.music.extensions.toggleRepeatMode
@@ -210,10 +212,13 @@ fun LyricsScreen(
 
     val playerBackground by rememberEnumPreference(PlayerBackgroundStyleKey, PlayerBackgroundStyle.FLUID_MESH)
     val isSystemInDarkTheme = isSystemInDarkTheme()
-    val useDarkTheme = isSystemInDarkTheme
+    val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
+    val useDarkTheme = remember(isSystemInDarkTheme, darkTheme) {
+        if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON
+    }
 
     var gradientColors by remember { mutableStateOf<List<Color>>(emptyList()) }
-    val gradientColorsCache = remember { mutableMapOf<String, List<Color>>() }
+    val gradientColorsCache = remember { android.util.LruCache<String, List<Color>>(50) }
     val defaultGradientColors = listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surfaceVariant)
     val fallbackColor = MaterialTheme.colorScheme.surface.toArgb()
 
@@ -224,7 +229,7 @@ fun LyricsScreen(
                 PlayerBackgroundStyle.FLUID_MESH -> "fluid_${mediaMetadata.id}"
                 else -> mediaMetadata.id
             }
-            val cachedColors = gradientColorsCache[cacheKey]
+            val cachedColors = gradientColorsCache.get(cacheKey)
             if (cachedColors != null) {
                 gradientColors = cachedColors
                 return@LaunchedEffect
@@ -260,7 +265,7 @@ fun LyricsScreen(
                             fallbackColor = fallbackColor
                         )
                     }
-                    gradientColorsCache[cacheKey] = extractedColors
+                    gradientColorsCache.put(cacheKey, extractedColors)
                     withContext(Dispatchers.Main) { gradientColors = extractedColors }
                 }
             }

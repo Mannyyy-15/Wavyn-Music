@@ -124,7 +124,7 @@ class HomeViewModel @Inject constructor(
                 quickPicks.value = pool.shuffled(Random(daySeed)).take(20)
             }
             QuickPicks.LAST_LISTEN -> {
-                val song = database.events().first().firstOrNull()?.song
+                val song = database.recentEvents(1).first().firstOrNull()?.song
                 if (song != null && database.hasRelatedSongs(song.id)) {
                     val related = database.getRelatedSongs(song.id).first().distinctBy { it.id }
                     val fresh = related.filter { it.id !in recentIds }

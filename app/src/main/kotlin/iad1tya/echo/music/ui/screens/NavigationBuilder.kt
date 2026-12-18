@@ -168,6 +168,7 @@ fun NavGraphBuilder.navigationBuilder(
     latestVersionName: String,
     onOpenPlayer: () -> Unit,
     onSearchBarClick: () -> Unit = {},
+    isSearchOverlayActive: Boolean = false,
 ) {
     composable(
         Screens.Home.route,
@@ -179,7 +180,11 @@ fun NavGraphBuilder.navigationBuilder(
         HomeScreen(navController)
     }
     composable(Screens.Search.route) {
-        SearchScreen(navController, onSearchBarClick = onSearchBarClick)
+        SearchScreen(
+            navController = navController,
+            onSearchBarClick = onSearchBarClick,
+            isSearchOverlayActive = isSearchOverlayActive,
+        )
     }
     composable(Screens.Party.route) {
         ListenTogetherScreen(navController, isTab = true)

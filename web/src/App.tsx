@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { LeftSidebar } from './components/LeftSidebar';
 import { RightPanel } from './components/RightPanel';
 import { NowPlayingModal } from './components/NowPlayingModal';
@@ -12,13 +12,14 @@ import { AlbumsView } from './views/AlbumsView';
 import { SongsView } from './views/SongsView';
 import { ArtistsView } from './views/ArtistsView';
 import { SearchView } from './views/SearchView';
+import { SettingsView } from './views/SettingsView';
 import { PlaylistDetailView } from './views/PlaylistDetailView';
 import { ArtistDetailView } from './views/ArtistDetailView';
 import { AlbumDetailView } from './views/AlbumDetailView';
 import { AudioEngine } from './services/audioEngine';
-import { StorageService } from './services/storage';
+import { StorageService, type UserSettings } from './services/storage';
 import { LiveMusicService } from './services/LiveMusicService';
-import { ALL_SONGS, ALL_ALBUMS, FEATURED_PLAYLISTS, TOP_ARTISTS } from './services/musicData';
+import { ALL_SONGS, FEATURED_PLAYLISTS, TOP_ARTISTS } from './services/musicData';
 import type { Song, Album, Artist, Playlist, TabType, RepeatMode, VisualizerMode, LyricLine } from './types';
 
 export const App: React.FC = () => {
@@ -26,9 +27,7 @@ export const App: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [likedSongs, setLikedSongs] = useState<Song[]>(StorageService.getLikedSongs());
   const [customPlaylists, setCustomPlaylists] = useState<Playlist[]>(StorageService.getCustomPlaylists());
-
-  // Dynamic Live Songs from API
-  const [liveTrendingSongs, setLiveTrendingSongs] = useState<Song[]>(ALL_SONGS);
+  const [userSettings, setUserSettings] = useState<UserSettings>(StorageService.getSettings());
 
   // Navigation Selection State
   const [selectedPlaylist, setSelectedPlaylist] = useState<Playlist | null>(null);
@@ -55,25 +54,31 @@ export const App: React.FC = () => {
   const [toastText, setToastText] = useState<string | null>(null);
 
   const engine = AudioEngine.getInstance();
-  const liveService = LiveMusicService.getInstance();
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showToast = (text: string) => {
+  const showToast = useCallback((text: string) => {
     setToastText(text);
-    setTimeout(() => setToastText(null), 3000);
-  };
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = setTimeout(() => setToastText(null), 3000);
+  }, []);
 
   // Load real trending tracks from API on mount
   useEffect(() => {
+    let cancelled = false;
+    const liveService = LiveMusicService.getInstance();
     liveService.getTopTrendingTracks().then((tracks) => {
-      if (tracks && tracks.length > 0) {
-        setLiveTrendingSongs(tracks);
-        setQueue(tracks);
-        if (!isPlaying && tracks[0]) {
-          setCurrentSong(tracks[0]);
-          setDuration(tracks[0].duration);
-        }
+      if (cancelled || !tracks || tracks.length === 0) return;
+      setQueue(tracks);
+      if (!AudioEngine.getInstance().isPlaying && tracks[0]) {
+        setCurrentSong(tracks[0]);
+        setDuration(tracks[0].duration);
       }
     });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -84,6 +89,83 @@ export const App: React.FC = () => {
     });
     return () => unsubscribe();
   }, [engine]);
+
+  // Play Song Handler with real audio streaming & lyrics
+  const handlePlaySong = useCallback(async (song: Song, newQueue?: Song[]) => {
+    if (newQueue) {
+      setQueue(newQueue);
+      const index = newQueue.findIndex((s) => s.id === song.id);
+      setCurrentIndex(index >= 0 ? index : 0);
+    } else {
+      setQueue((prev) => {
+        const existingIdx = prev.findIndex((s) => s.id === song.id);
+        if (existingIdx >= 0) {
+          setCurrentIndex(existingIdx);
+          return prev;
+        }
+        setCurrentIndex(prev.length);
+        return [...prev, song];
+      });
+    }
+
+    setCurrentSong(song);
+
+    // Parse immediate or fetch lyrics from LRCLIB
+    if (song.lyrics) {
+      setLyrics(engine.parseLrcLyrics(song.lyrics));
+    } else {
+      setLyrics([]);
+      LiveMusicService.getInstance().fetchLyrics(song.title, song.artist).then((lrc) => {
+        if (lrc) {
+          setLyrics(engine.parseLrcLyrics(lrc));
+        }
+      });
+    }
+
+    engine.loadSong(song, true);
+    StorageService.addRecentlyPlayed(song);
+  }, [engine]);
+
+  // Next / Previous Handlers
+  const handleNext = useCallback(() => {
+    if (queue.length === 0) return;
+    let nextIdx = currentIndex + 1;
+    if (isShuffle) {
+      nextIdx = Math.floor(Math.random() * queue.length);
+    } else if (nextIdx >= queue.length) {
+      if (repeatMode === 'all' || userSettings.autoPlaySimilar) {
+        nextIdx = 0;
+      } else {
+        return;
+      }
+    }
+    setCurrentIndex(nextIdx);
+    const nextSong = queue[nextIdx];
+    handlePlaySong(nextSong, queue);
+  }, [queue, currentIndex, isShuffle, repeatMode, userSettings.autoPlaySimilar, handlePlaySong]);
+
+  const handlePrev = useCallback(() => {
+    if (currentTime > 3) {
+      engine.seek(0);
+      return;
+    }
+    if (queue.length === 0) return;
+    let prevIdx = currentIndex - 1;
+    if (prevIdx < 0) {
+      prevIdx = queue.length - 1;
+    }
+    setCurrentIndex(prevIdx);
+    const prevSong = queue[prevIdx];
+    handlePlaySong(prevSong, queue);
+  }, [currentTime, queue, currentIndex, engine, handlePlaySong]);
+
+  // Auto-advance queue when track ends
+  useEffect(() => {
+    engine.setOnTrackEnded(() => {
+      handleNext();
+    });
+    return () => engine.setOnTrackEnded(null);
+  }, [engine, handleNext]);
 
   // Media Session API Support (Lock-screen and system media controls)
   useEffect(() => {
@@ -100,68 +182,7 @@ export const App: React.FC = () => {
       navigator.mediaSession.setActionHandler('previoustrack', () => handlePrev());
       navigator.mediaSession.setActionHandler('nexttrack', () => handleNext());
     }
-  }, [currentSong]);
-
-  // Play Song Handler with real audio streaming & lyrics
-  const handlePlaySong = async (song: Song, newQueue?: Song[]) => {
-    if (newQueue) {
-      setQueue(newQueue);
-      const index = newQueue.findIndex((s) => s.id === song.id);
-      setCurrentIndex(index >= 0 ? index : 0);
-    } else if (!queue.some((s) => s.id === song.id)) {
-      setQueue((prev) => [...prev, song]);
-      setCurrentIndex(queue.length);
-    }
-
-    setCurrentSong(song);
-    
-    // Parse immediate or fetch lyrics from LRCLIB
-    if (song.lyrics) {
-      setLyrics(engine.parseLrcLyrics(song.lyrics));
-    } else {
-      liveService.fetchLyrics(song.title, song.artist).then((lrc) => {
-        if (lrc) {
-          setLyrics(engine.parseLrcLyrics(lrc));
-        }
-      });
-    }
-
-    engine.loadSong(song, true);
-    StorageService.addRecentlyPlayed(song);
-  };
-
-  // Next / Previous Handlers
-  const handleNext = useCallback(() => {
-    if (queue.length === 0) return;
-    let nextIdx = currentIndex + 1;
-    if (isShuffle) {
-      nextIdx = Math.floor(Math.random() * queue.length);
-    } else if (nextIdx >= queue.length) {
-      if (repeatMode === 'all') {
-        nextIdx = 0;
-      } else {
-        return;
-      }
-    }
-    setCurrentIndex(nextIdx);
-    const nextSong = queue[nextIdx];
-    handlePlaySong(nextSong, queue);
-  }, [queue, currentIndex, isShuffle, repeatMode]);
-
-  const handlePrev = useCallback(() => {
-    if (currentTime > 3) {
-      engine.seek(0);
-      return;
-    }
-    if (queue.length === 0) return;
-    let prevIdx = currentIndex - 1;
-    if (prevIdx < 0) {
-      prevIdx = queue.length - 1;
-    }
-    setCurrentIndex(prevIdx);
-    const prevSong = queue[prevIdx];
-    handlePlaySong(prevSong, queue);
-  }, [currentTime, queue, currentIndex]);
+  }, [currentSong, engine, handlePrev, handleNext]);
 
   // Global Keyboard Shortcuts (Space for Play/Pause)
   useEffect(() => {
@@ -186,7 +207,7 @@ export const App: React.FC = () => {
     const modes: RepeatMode[] = ['off', 'all', 'one'];
     const nextMode = modes[(modes.indexOf(repeatMode) + 1) % modes.length];
     setRepeatMode(nextMode);
-    engine.repeatMode = nextMode;
+    engine.setRepeatMode(nextMode);
   };
 
   const handleCreatePlaylistSubmit = (e: React.FormEvent) => {
@@ -217,7 +238,7 @@ export const App: React.FC = () => {
   return (
     <div className="relative flex h-screen w-screen overflow-hidden bg-black font-sans text-[#F9F9F9] selection:bg-[#E85002] selection:text-white">
       {/* Ambient Animated Mesh Background */}
-      <AnimatedMeshBackground />
+      {!userSettings.pureBlack && <AnimatedMeshBackground />}
 
       {/* 1. Left Sidebar */}
       <LeftSidebar
@@ -260,6 +281,8 @@ export const App: React.FC = () => {
 
         {currentTab === 'search' && (
           <SearchView
+            query={searchQuery}
+            onQueryChange={setSearchQuery}
             onPlaySong={handlePlaySong}
             onSelectArtist={(artist) => {
               setSelectedArtist(artist);
@@ -276,6 +299,13 @@ export const App: React.FC = () => {
           />
         )}
 
+        {currentTab === 'settings' && (
+          <SettingsView
+            settings={userSettings}
+            onUpdateSettings={setUserSettings}
+          />
+        )}
+
         {currentTab === 'discover' && (
           <DiscoverView
             onPlaySong={handlePlaySong}
@@ -289,7 +319,7 @@ export const App: React.FC = () => {
         {currentTab === 'radio' && <RadioView onPlaySong={handlePlaySong} />}
         {currentTab === 'podcast' && <PodcastView onPlaySong={handlePlaySong} />}
         {currentTab === 'albums' && <AlbumsView onPlaySong={handlePlaySong} />}
-        {currentTab === 'songs' && (
+        {(currentTab === 'songs' || currentTab === 'library') && (
           <SongsView
             onPlaySong={handlePlaySong}
             likedSongs={likedSongs}
@@ -360,6 +390,7 @@ export const App: React.FC = () => {
           setSelectedArtist(artist);
           setCurrentTab('artist-detail');
         }}
+        onSeeAllArtists={() => setCurrentTab('artists')}
         onOpenFullPlayer={() => setIsFullPlayerOpen(true)}
       />
 

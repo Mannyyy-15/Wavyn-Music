@@ -28,6 +28,7 @@ interface RightPanelProps {
   onRepeatToggle: () => void;
   onShuffleToggle: () => void;
   onArtistClick: (artist: Artist) => void;
+  onSeeAllArtists?: () => void;
   onOpenFullPlayer: () => void;
 }
 
@@ -46,6 +47,7 @@ export const RightPanel: React.FC<RightPanelProps> = ({
   onRepeatToggle,
   onShuffleToggle,
   onArtistClick,
+  onSeeAllArtists,
   onOpenFullPlayer,
 }) => {
   const formatTime = (secs: number) => {
@@ -97,7 +99,11 @@ export const RightPanel: React.FC<RightPanelProps> = ({
             <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Top</span>
             <h3 className="text-base font-extrabold text-white">Artist</h3>
           </div>
-          <button className="text-xs font-semibold text-slate-400 hover:text-purple-400 transition-colors">
+          <button
+            type="button"
+            onClick={onSeeAllArtists}
+            className="text-xs font-semibold text-slate-400 hover:text-purple-400 transition-colors"
+          >
             See all
           </button>
         </div>

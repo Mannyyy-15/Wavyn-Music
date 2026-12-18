@@ -51,7 +51,7 @@ fun ReleaseNotesCard() {
             Spacer(modifier = Modifier.height(8.dp))
             releaseNotes.forEach { note ->
                 Text(
-                    text = "â€¢ $note",
+                    text = "\u2022 $note",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(vertical = 2.dp)
                 )
