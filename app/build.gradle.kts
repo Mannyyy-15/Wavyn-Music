@@ -98,6 +98,7 @@ android {
             }
             enableV1Signing = true
             enableV2Signing = true
+            enableV3Signing = true
         }
         getByName("debug") {
             keyAlias = "androiddebugkey"
@@ -106,6 +107,7 @@ android {
             storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
             enableV1Signing = true
             enableV2Signing = true
+            enableV3Signing = true
         }
     }
 
