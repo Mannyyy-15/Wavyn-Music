@@ -30,7 +30,7 @@ object UpdateVerifier {
 
     fun normalizeDigest(raw: String?): String? {
         if (raw.isNullOrBlank()) return null
-        val value = raw.trim().removePrefix("sha256:").lowercase()
+        val value = raw.trim().lowercase().removePrefix("sha256:")
         return value.takeIf { digest ->
             digest.length == 64 && digest.all { it in '0'..'9' || it in 'a'..'f' }
         }

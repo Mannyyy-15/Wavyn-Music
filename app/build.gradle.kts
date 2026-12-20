@@ -302,4 +302,6 @@ dependencies {
 
     implementation(libs.mlkit.language.id)
     implementation(libs.mlkit.translate)
+
+    testImplementation(libs.junit)
 }

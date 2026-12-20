@@ -44,6 +44,13 @@
   - [x] `OnlineSearchScreen.kt`: Added subtle loading indicator while fetching, clean empty state when no recent songs / no matching results, and `contentDescription` on overflow menu icon.
   - [x] `MainActivity.kt:723`: Switched search navigation encoding from `URLEncoder.encode` (`+`) to `android.net.Uri.encode` (`%20`).
   - [x] `YTPlayerUtils.kt:444, 515`: Reduced `validateStatus()` sequential HTTP probes from 2–3 to a single `bytes=0-0` probe for ~2–3x faster track startup, and fixed `AudioQuality.AUTO` metered branch to use `AudioQuality.LOW`.
+- [x] **Updater stale-APK pruning + real JUnit tests (verified locally):**
+  - [x] `UpdateManager.kt`: Added `pruneOldApks(downloadDir, keepFile)`, called from `downloadApk()` before downloading — deletes only stale `Wavyn-Music-*.apk` / `Wavyn-Music-*.apk.tmp` files, never the target APK or unrelated files.
+  - [x] `UpdateManagerTest.kt` (5 tests): covers `isNewerVersion` (major/minor/patch, equal/older, differing segment lengths/suffixes), `parseReleaseNotes` markdown stripping, and `pruneOldApks` keeping the target/unrelated files.
+  - [x] `UpdateVerifierTest.kt` (3 tests): covers GitHub-HTTPS-only download URLs, SHA-256 digest normalization, and hash match/mismatch verification.
+  - [x] `app/build.gradle.kts`: Added `testImplementation(libs.junit)` (tests previously failed to compile with `Unresolved reference 'junit'`).
+  - [x] Fixed latent failures surfaced by the new tests: `UpdateVerifier.normalizeDigest` now lowercases before stripping the `sha256:` prefix (uppercase prefixes accepted), and `parseReleaseNotes` drops bare `-`/`*` bullet lines.
+  - [x] Verified: `:app:testUniversalDebugUnitTest` — **BUILD SUCCESSFUL, 8 tests, 0 failures/errors/skipped.**
 
 ---
 
@@ -103,7 +110,8 @@
   - Verify resulting APK with `apksigner` (`v2: true, v3: true`), `zipalign -P 16`, **and an actual device install test over `v4.5.8`**.
 - [ ] **P2.4 — Strengthen CI & Firebase config**
   - [x] `.github/workflows/ci.yml`: added `gradle/actions/setup-gradle@v4` caching.
-  - [ ] Add unit tests & lint checks to `ci.yml`, and make Firebase deps optional when `google-services.json` is absent.
+  - [x] Added real JUnit unit tests (`UpdateManagerTest`, `UpdateVerifierTest`) and wired `testUniversalDebugUnitTest` into `ci.yml` as a "Run unit tests" step before the debug APK build; verified locally (8 tests, 0 failures). Firebase plugins are already applied only when `google-services.json` exists (`app/build.gradle.kts:13-18`).
+  - [ ] Add lint checks (`lintUniversalDebug`) to `ci.yml`.
 - [ ] **P2.5 — Incremental God-class decomposition**
   - Split `MusicService.kt` (extract queue persistence, audio effects, SponsorBlock controller), `Player.kt` (extract background layers & controls), and `ListenTogetherManager.kt` (extract drift sync & state machine).
 
@@ -126,8 +134,9 @@
    ```powershell
    Set-Location web; npm run lint; npm run build
    ```
-2. **Android Build:**
+2. **Android Unit Tests & Build:**
    ```powershell
+   .\gradlew.bat :app:testUniversalDebugUnitTest --console=plain
    .\gradlew.bat :app:assembleUniversalRelease --console=plain
    ```
    *(Skip `-x uploadCrashlyticsMappingFileUniversalRelease` locally if Firebase returns HTTP 400.)*

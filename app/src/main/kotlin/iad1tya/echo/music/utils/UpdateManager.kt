@@ -125,7 +125,7 @@ object UpdateManager {
         }
     }
 
-    private fun parseReleaseNotes(body: String): List<String> {
+    internal fun parseReleaseNotes(body: String): List<String> {
         return body.split("\n")
             .map { it.trim() }
             .filter { it.isNotEmpty() && !it.startsWith("#") }
@@ -135,7 +135,7 @@ object UpdateManager {
                     .replace(Regex("\\*(.*?)\\*"), "$1")
                     .replace(Regex("`(.*?)`"), "$1")
             }
-            .filter { it.isNotEmpty() }
+            .filter { it.isNotEmpty() && it != "-" && it != "*" }
     }
 
     fun isNewerVersion(current: String, latest: String): Boolean {
@@ -160,6 +160,17 @@ object UpdateManager {
         }
     }
 
+    internal fun pruneOldApks(downloadDir: File?, keepFile: File) {
+        downloadDir?.listFiles { file ->
+            file.isFile &&
+                file.name.startsWith("Wavyn-Music-") &&
+                (file.name.endsWith(".apk") || file.name.endsWith(".apk.tmp")) &&
+                file.absolutePath != keepFile.absolutePath
+        }?.forEach { stale ->
+            runCatching { stale.delete() }
+        }
+    }
+
     suspend fun downloadApk(
         context: Context,
         apkUrl: String,
@@ -175,6 +186,7 @@ object UpdateManager {
 
         val apkFile = getApkFile(context, versionName)
         val tempFile = File(apkFile.parentFile, "${apkFile.name}.tmp")
+        pruneOldApks(apkFile.parentFile, apkFile)
 
         try {
             val request = Request.Builder()

@@ -47,6 +47,8 @@ jobs:
           fi
       - name: Make gradlew executable
         run: chmod +x ./gradlew
+      - name: Run unit tests
+        run: ./gradlew testUniversalDebugUnitTest --no-daemon --stacktrace
       - name: Build universal debug APK
         shell: bash
         run: |
