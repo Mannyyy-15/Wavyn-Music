@@ -74,8 +74,6 @@ import iad1tya.echo.music.ui.screens.settings.RomanizationSettings
 import iad1tya.echo.music.ui.screens.settings.SettingsScreen
 import iad1tya.echo.music.ui.screens.settings.StorageSettings
 import iad1tya.echo.music.ui.screens.settings.SupporterScreen
-import iad1tya.echo.music.ui.screens.settings.SupporterScreen
-import iad1tya.echo.music.ui.screens.settings.SupporterScreen
 import iad1tya.echo.music.ui.screens.settings.UpdaterScreen
 import iad1tya.echo.music.ui.screens.settings.AiSettings
 import iad1tya.echo.music.ui.screens.settings.DiscordLoginScreen
@@ -84,7 +82,6 @@ import iad1tya.echo.music.ui.screens.settings.DiscordSettings
 import iad1tya.echo.music.ui.screens.settings.LastFMSettings
 import iad1tya.echo.music.ui.screens.settings.NetworkTroubleshootSettings
 import iad1tya.echo.music.ui.utils.ShowMediaInfo
-import iad1tya.echo.music.ui.player.VideoPlayerScreen
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberPreference
 

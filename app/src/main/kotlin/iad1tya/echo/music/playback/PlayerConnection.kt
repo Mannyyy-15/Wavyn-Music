@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -238,9 +239,10 @@ class PlayerConnection(
     }
 
     private fun updateCanSkipPreviousAndNext() {
-        if (!player.currentTimeline.isEmpty) {
+        val currentIndex = player.currentMediaItemIndex
+        if (!player.currentTimeline.isEmpty && currentIndex != C.INDEX_UNSET && currentIndex in 0 until player.currentTimeline.windowCount) {
             val window =
-                player.currentTimeline.getWindow(player.currentMediaItemIndex, Timeline.Window())
+                player.currentTimeline.getWindow(currentIndex, Timeline.Window())
             canSkipPrevious.value = player.isCommandAvailable(COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) ||
                     !window.isLive ||
                     player.isCommandAvailable(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)

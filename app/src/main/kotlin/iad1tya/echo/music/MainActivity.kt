@@ -357,7 +357,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        listenTogetherManager.setPlayerConnection(null)
         super.onStop()
     }
 
@@ -658,6 +657,7 @@ class MainActivity : ComponentActivity() {
                             Screens.Home.route,
                             Screens.Search.route,
                             Screens.Library.route,
+                            Screens.Party.route,
                             "settings",
                         )
                     }
@@ -720,7 +720,7 @@ class MainActivity : ComponentActivity() {
                             if (searchQuery.isNotEmpty()) {
                                 onActiveChange(false)
                                 // Navigate to search results and pop Search tab from back stack
-                                navController.navigate("search/${URLEncoder.encode(searchQuery, "UTF-8")}") {
+                                navController.navigate("search/${android.net.Uri.encode(searchQuery)}") {
                                     popUpTo(Screens.Home.route)
                                 }
 
@@ -845,9 +845,19 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    val shouldShowTopBar = remember(active, navBackStackEntry, topLevelScreens) {
+                        val route = navBackStackEntry?.destination?.route
+                        !active &&
+                            route in topLevelScreens &&
+                            route != "settings" &&
+                            route != Screens.Search.route &&
+                            route != Screens.Party.route
+                    }
+
                     val playerAwareWindowInsets = remember(
                         bottomInset,
                         shouldShowNavigationBar,
+                        shouldShowTopBar,
                         playerBottomSheetState.isDismissed,
                         showRail,
                         shouldShowMiniPlayer,
@@ -862,7 +872,7 @@ class MainActivity : ComponentActivity() {
                         }
                         windowsInsets
                             .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
-                            .add(WindowInsets(top = AppBarHeight, bottom = bottom))
+                            .add(WindowInsets(top = if (shouldShowTopBar) AppBarHeight else 0.dp, bottom = bottom))
                     }
 
                     appBarScrollBehavior(
@@ -978,13 +988,6 @@ class MainActivity : ComponentActivity() {
                         onDispose {
                             player.removeListener(listener)
                         }
-                    }
-
-                    var shouldShowTopBar by rememberSaveable { mutableStateOf(false) }
-
-                    LaunchedEffect(navBackStackEntry) {
-                        shouldShowTopBar =
-                            !active && navBackStackEntry?.destination?.route in topLevelScreens && navBackStackEntry?.destination?.route != "settings" && navBackStackEntry?.destination?.route != Screens.Search.route
                     }
 
                     val coroutineScope = rememberCoroutineScope()

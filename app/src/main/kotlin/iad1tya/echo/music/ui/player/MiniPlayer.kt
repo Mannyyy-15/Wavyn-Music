@@ -348,6 +348,10 @@ private fun NewMiniPlayer(
     val autoSwipeThreshold = calculateAutoSwipeThreshold(swipeSensitivity)
 
     val isEffectivelyPureBlack = pureBlack || pureBlackMiniPlayer
+    val surfaceColor = if (isEffectivelyPureBlack) Color(0xFF07080B) else MaterialTheme.colorScheme.surfaceContainerHigh
+    val onSurfaceColor = if (isEffectivelyPureBlack) Color.White else MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariantColor = if (isEffectivelyPureBlack) Color.White.copy(alpha = 0.65f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val borderColor = if (isEffectivelyPureBlack) Color.White else MaterialTheme.colorScheme.outlineVariant
 
     Box(
         modifier = modifier
@@ -448,26 +452,26 @@ private fun NewMiniPlayer(
                     width = 0.8.dp,
                     brush = Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = if (isEffectivelyPureBlack) 0.16f else 0.22f),
-                            Color.White.copy(alpha = if (isEffectivelyPureBlack) 0.04f else 0.06f)
+                            borderColor.copy(alpha = if (isEffectivelyPureBlack) 0.16f else 0.45f),
+                            borderColor.copy(alpha = if (isEffectivelyPureBlack) 0.04f else 0.15f)
                         )
                     ),
                     shape = RoundedCornerShape(14.dp)
                 )
                 .then(
                     if (isEffectivelyPureBlack) {
-                        Modifier.background(Color(0xFF07080B))
+                        Modifier.background(surfaceColor)
                     } else {
                         Modifier
-                            .background(Color(0xFF13151B))
+                            .background(surfaceColor)
                             .then(
                                 if (gradientColors.isNotEmpty()) {
                                     Modifier.background(
                                         Brush.horizontalGradient(
                                             listOf(
-                                                Color(0xFF13151B),
-                                                gradientColors.first().copy(alpha = 0.28f),
-                                                Color(0xFF13151B)
+                                                surfaceColor,
+                                                gradientColors.first().copy(alpha = 0.24f),
+                                                surfaceColor
                                             )
                                         )
                                     )
@@ -492,14 +496,14 @@ private fun NewMiniPlayer(
                         .clip(RoundedCornerShape(8.dp))
                         .border(
                             width = 0.6.dp,
-                            color = Color.White.copy(alpha = 0.20f),
+                            color = borderColor.copy(alpha = 0.30f),
                             shape = RoundedCornerShape(8.dp)
                         )
                 ) {
                     mediaMetadata?.let { metadata ->
                         AsyncImage(
                             model = metadata.thumbnailUrl,
-                            contentDescription = null,
+                            contentDescription = metadata.title,
                             contentScale = ContentScale.Crop,
                             error = painterResource(R.drawable.wavyn_logo),
                             modifier = Modifier
@@ -526,7 +530,7 @@ private fun NewMiniPlayer(
                         ) { title ->
                             Text(
                                 text = title,
-                                color = Color.White,
+                                color = onSurfaceColor,
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -559,7 +563,7 @@ private fun NewMiniPlayer(
                                 ) { artists ->
                                     Text(
                                         text = artists,
-                                        color = Color.White.copy(alpha = 0.65f),
+                                        color = onSurfaceVariantColor,
                                         fontSize = 11.5.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -608,11 +612,11 @@ private fun NewMiniPlayer(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.skip_previous),
-                            contentDescription = null,
+                            contentDescription = "Skip previous",
                             tint = if (canSkipPrevious)
-                                Color.White.copy(alpha = 0.85f)
+                                onSurfaceColor.copy(alpha = 0.85f)
                             else
-                                Color.White.copy(alpha = 0.25f),
+                                onSurfaceColor.copy(alpha = 0.28f),
                             modifier = Modifier.size(19.dp)
                         )
                     }
@@ -640,12 +644,12 @@ private fun NewMiniPlayer(
                             .clip(CircleShape)
                             .border(
                                 width = 1.dp,
-                                color = Color.White.copy(alpha = 0.35f),
+                                color = borderColor.copy(alpha = if (isEffectivelyPureBlack) 0.35f else 0.55f),
                                 shape = CircleShape
                             )
                             .background(
                                 color = if (gradientColors.isNotEmpty())
-                                    Color.White.copy(alpha = 0.18f)
+                                    onSurfaceColor.copy(alpha = 0.14f)
                                 else
                                     MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
                                 shape = CircleShape
@@ -674,8 +678,12 @@ private fun NewMiniPlayer(
                                     R.drawable.play
                                 }
                             ),
-                            contentDescription = null,
-                            tint = Color.White,
+                            contentDescription = when {
+                                playbackState == Player.STATE_ENDED -> "Replay"
+                                isPlaying -> "Pause"
+                                else -> "Play"
+                            },
+                            tint = onSurfaceColor,
                             modifier = Modifier.size(17.dp)
                         )
                     }
@@ -693,11 +701,11 @@ private fun NewMiniPlayer(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.skip_next),
-                            contentDescription = null,
+                            contentDescription = "Skip next",
                             tint = if (canSkipNext)
-                                Color.White.copy(alpha = 0.85f)
+                                onSurfaceColor.copy(alpha = 0.85f)
                             else
-                                Color.White.copy(alpha = 0.25f),
+                                onSurfaceColor.copy(alpha = 0.28f),
                             modifier = Modifier.size(19.dp)
                         )
                     }
@@ -712,7 +720,7 @@ private fun NewMiniPlayer(
                         .fillMaxWidth()
                         .height(2.5.dp)
                         .align(Alignment.BottomCenter)
-                        .background(Color.White.copy(alpha = 0.08f))
+                        .background(onSurfaceColor.copy(alpha = 0.10f))
                 ) {
                     Box(
                         modifier = Modifier
@@ -723,12 +731,12 @@ private fun NewMiniPlayer(
                                     if (gradientColors.isNotEmpty()) {
                                         listOf(
                                             gradientColors.first(),
-                                            Color.White.copy(alpha = 0.90f)
+                                            onSurfaceColor.copy(alpha = 0.90f)
                                         )
                                     } else {
                                         listOf(
                                             MaterialTheme.colorScheme.primary,
-                                            Color.White.copy(alpha = 0.90f)
+                                            onSurfaceColor.copy(alpha = 0.90f)
                                         )
                                     }
                                 )
@@ -948,7 +956,7 @@ private fun LegacyMiniPlayer(
             ) {
                 Icon(
                     painter = painterResource(R.drawable.skip_previous),
-                    contentDescription = null,
+                    contentDescription = "Skip previous",
                     tint = if (gradientColors.isNotEmpty()) Color.White else MaterialTheme.colorScheme.onSurface
                 )
             }
@@ -974,7 +982,11 @@ private fun LegacyMiniPlayer(
                             R.drawable.play
                         },
                     ),
-                    contentDescription = null,
+                    contentDescription = when {
+                        playbackState == Player.STATE_ENDED -> "Replay"
+                        isPlaying -> "Pause"
+                        else -> "Play"
+                    },
                     tint = if (gradientColors.isNotEmpty()) Color.White else MaterialTheme.colorScheme.onSurface
                 )
             }
@@ -986,7 +998,7 @@ private fun LegacyMiniPlayer(
             ) {
                 Icon(
                     painter = painterResource(R.drawable.skip_next),
-                    contentDescription = null,
+                    contentDescription = "Skip next",
                     tint = if (gradientColors.isNotEmpty()) Color.White else MaterialTheme.colorScheme.onSurface
                 )
             }
@@ -1042,7 +1054,7 @@ private fun LegacyMiniMediaInfo(
             // Main thumbnail
             AsyncImage(
                 model = mediaMetadata.thumbnailUrl,
-                contentDescription = null,
+                contentDescription = mediaMetadata.title,
                 contentScale = ContentScale.Fit,
                 error = painterResource(R.drawable.wavyn_logo),
                 modifier = Modifier

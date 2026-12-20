@@ -14,6 +14,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.constants.AppBackgroundStyle
@@ -51,11 +53,14 @@ fun AnimatedMeshBackground(
     modifier: Modifier = Modifier,
     pureBlack: Boolean = false,
 ) {
+    val themeBackground = MaterialTheme.colorScheme.background
+    val isLightBackground = themeBackground.luminance() > 0.5f
+
     if (pureBlack || appBackgroundStyle == AppBackgroundStyle.SOLID_DARK) {
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(Color(0xFF040507))
+                .background(if (pureBlack) Color(0xFF040507) else themeBackground)
         )
         return
     }
@@ -138,17 +143,26 @@ fun AnimatedMeshBackground(
     val p3y = cosWave(0.78f, 1.02f, 0.70f, 0.60f)
     val r3 = wave(0.28f, 0.48f, 0.55f, 0.60f)
 
+    val blurEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val radiusPx = 95f
+        remember(radiusPx) {
+            RenderEffect.createBlurEffect(
+                radiusPx,
+                radiusPx,
+                Shader.TileMode.CLAMP
+            ).asComposeRenderEffect()
+        }
+    } else {
+        null
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .then(
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (blurEffect != null) {
                     Modifier.graphicsLayer {
-                        renderEffect = RenderEffect.createBlurEffect(
-                            95f,
-                            95f,
-                            Shader.TileMode.CLAMP
-                        ).asComposeRenderEffect()
+                        renderEffect = blurEffect
                     }
                 } else {
                     Modifier.blur(65.dp)
@@ -157,13 +171,14 @@ fun AnimatedMeshBackground(
             .drawBehind {
                 val w = size.width
                 val h = size.height
-                val baseDark = Color(0xFF030406)
+                val baseCanvasColor = themeBackground
+                val alphaScale = if (isLightBackground) 0.42f else 1f
 
                 // Localized radial glow spots with sharp outer falloff
                 val b1 = Brush.radialGradient(
                     colors = listOf(
-                        animColor0.copy(alpha = 0.46f),
-                        animColor0.copy(alpha = 0.12f),
+                        animColor0.copy(alpha = 0.46f * alphaScale),
+                        animColor0.copy(alpha = 0.12f * alphaScale),
                         Color.Transparent
                     ),
                     center = Offset(w * p1x, h * p1y),
@@ -171,8 +186,8 @@ fun AnimatedMeshBackground(
                 )
                 val b2 = Brush.radialGradient(
                     colors = listOf(
-                        animColor1.copy(alpha = 0.38f),
-                        animColor1.copy(alpha = 0.09f),
+                        animColor1.copy(alpha = 0.38f * alphaScale),
+                        animColor1.copy(alpha = 0.09f * alphaScale),
                         Color.Transparent
                     ),
                     center = Offset(w * p2x, h * p2y),
@@ -180,16 +195,16 @@ fun AnimatedMeshBackground(
                 )
                 val b3 = Brush.radialGradient(
                     colors = listOf(
-                        animColor2.copy(alpha = 0.28f),
-                        animColor2.copy(alpha = 0.06f),
+                        animColor2.copy(alpha = 0.28f * alphaScale),
+                        animColor2.copy(alpha = 0.06f * alphaScale),
                         Color.Transparent
                     ),
                     center = Offset(w * p3x, h * p3y),
                     radius = w * r3
                 )
 
-                // Pure deep velvet dark base canvas (dominates 75%+ of view)
-                drawRect(baseDark)
+                // Theme-adaptive base canvas
+                drawRect(baseCanvasColor)
                 // Discrete localized ambient spots
                 drawRect(b1)
                 drawRect(b2)

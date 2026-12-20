@@ -13,8 +13,10 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import android.net.Uri
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,7 +33,6 @@ import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
-import java.net.URLEncoder
 
 data class SearchCategory(
     val title: String,
@@ -204,6 +205,7 @@ fun SearchScreen(
         }
     }
 
+    val colorScheme = MaterialTheme.colorScheme
     val playerAwareInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
 
     LazyVerticalGrid(
@@ -229,15 +231,15 @@ fun SearchScreen(
                     .shadow(
                         elevation = 6.dp,
                         shape = RoundedCornerShape(26.dp),
-                        ambientColor = Color.Black.copy(alpha = 0.40f)
+                        ambientColor = Color.Black.copy(alpha = 0.25f)
                     )
                     .clip(RoundedCornerShape(26.dp))
                     .border(
                         width = 0.9.dp,
-                        color = Color.White.copy(alpha = 0.12f),
+                        color = colorScheme.outlineVariant.copy(alpha = 0.55f),
                         shape = RoundedCornerShape(26.dp)
                     )
-                    .background(Color(0xFF141720))
+                    .background(colorScheme.surfaceContainerHigh)
                     .clickable(onClick = onSearchBarClick)
                     .padding(horizontal = 20.dp),
                 contentAlignment = Alignment.CenterStart
@@ -249,14 +251,14 @@ fun SearchScreen(
                 ) {
                     Text(
                         text = "Search for a song, artist or playlist",
-                        color = Color.White.copy(alpha = 0.55f),
+                        color = colorScheme.onSurfaceVariant,
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.Normal
                     )
                     Icon(
                         painter = painterResource(R.drawable.search),
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.75f),
+                        contentDescription = "Search",
+                        tint = colorScheme.onSurface.copy(alpha = 0.8f),
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -267,7 +269,7 @@ fun SearchScreen(
         item(span = { GridItemSpan(2) }) {
             Text(
                 text = "Explore Your Wavyn",
-                color = Color.White,
+                color = colorScheme.onBackground,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 18.dp, bottom = 2.dp)
@@ -299,7 +301,7 @@ fun SearchScreen(
                             )
                             .background(Color(0xFF151922))
                             .clickable {
-                                navController.navigate("search/${URLEncoder.encode(featured.query, "UTF-8")}?filter=playlists")
+                                navController.navigate("search/${Uri.encode(featured.query)}?filter=playlists")
                             }
                     ) {
                         // Background Cover Image
@@ -344,7 +346,7 @@ fun SearchScreen(
         item(span = { GridItemSpan(2) }) {
             Text(
                 text = "Mood & Genres",
-                color = Color.White,
+                color = colorScheme.onBackground,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 18.dp, bottom = 4.dp)
@@ -379,11 +381,12 @@ fun SearchScreen(
                         )
                     )
                     .clickable {
-                        val encodedTitle = URLEncoder.encode(category.title, "UTF-8")
+                        val encodedTitle = Uri.encode(category.title)
                         if (!category.params.isNullOrEmpty()) {
-                            navController.navigate("youtube_browse/${category.browseId}?params=${category.params}&title=$encodedTitle")
+                            val encodedParams = Uri.encode(category.params)
+                            navController.navigate("youtube_browse/${Uri.encode(category.browseId)}?params=$encodedParams&title=$encodedTitle")
                         } else {
-                            navController.navigate("search/${URLEncoder.encode(category.searchQuery, "UTF-8")}?filter=playlists")
+                            navController.navigate("search/${Uri.encode(category.searchQuery)}?filter=playlists")
                         }
                     }
             ) {

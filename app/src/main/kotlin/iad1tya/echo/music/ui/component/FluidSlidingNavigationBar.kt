@@ -61,15 +61,28 @@ fun FluidSlidingNavigationBar(
         isSelected?.invoke(it) ?: (it.route == currentRoute)
     }.coerceAtLeast(0)
 
-    val dockBgColor = if (pureBlack) Color(0xFF000000) else Color(0xF5080A10)
-    
+    val dockBgColor = if (pureBlack) {
+        Color.Black
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f)
+    }
+
     // Adaptive glassmorphic pill colors harmonized with theme / active track
     val baseAccent = activeAccentColor ?: MaterialTheme.colorScheme.primary
-    val pillColorStart = baseAccent.copy(alpha = 0.32f)
-    val pillColorEnd = baseAccent.copy(alpha = 0.16f)
-    val activeContentColor = Color.White
-    val inactiveIconColor = Color.White.copy(alpha = 0.50f)
-    val highlightBorder = Color.White.copy(alpha = 0.09f)
+    val pillColorStart = baseAccent.copy(alpha = 0.28f)
+    val pillColorEnd = baseAccent.copy(alpha = 0.14f)
+    val activeContentColor = if (pureBlack) Color.White else MaterialTheme.colorScheme.onSurface
+    val inactiveIconColor = if (pureBlack) {
+        Color.White.copy(alpha = 0.50f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+    }
+    val highlightBorder = if (pureBlack) {
+        Color.White.copy(alpha = 0.09f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f)
+    }
+    val pillBorderColor = if (pureBlack) Color.White else MaterialTheme.colorScheme.onSurface
 
     // Root dock coordinates for pixel-perfect relative positioning
     var dockCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -292,7 +305,10 @@ fun FluidSlidingNavigationBar(
                                     .border(
                                         width = 1.dp,
                                         brush = Brush.verticalGradient(
-                                            listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f))
+                                            listOf(
+                                                pillBorderColor.copy(alpha = 0.22f),
+                                                pillBorderColor.copy(alpha = 0.08f)
+                                            )
                                         ),
                                         shape = RoundedCornerShape(24.dp)
                                     )

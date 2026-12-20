@@ -41,6 +41,7 @@ fastlane/test_output
 
 # APK outputs & release notes
 *.apk
+*.idsig
 release_notes_*.md
 
 # Build logs

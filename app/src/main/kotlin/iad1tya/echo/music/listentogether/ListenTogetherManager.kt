@@ -6,6 +6,7 @@
 package iad1tya.echo.music.listentogether
 
 import android.content.Context
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import com.echo.innertube.YouTube
@@ -1802,21 +1803,34 @@ class ListenTogetherManager @Inject constructor(
         driftCorrectionJob = scope.launch {
             while (true) {
                 delay(500) // Check every 500ms
+                if (isSyncing) continue
                 val player = playerConnection?.player ?: continue
                 if (!player.isPlaying) continue
                 
-                val expectedPosition = anchorPosition + (System.currentTimeMillis() - anchorTime)
+                val rawExpectedPosition = anchorPosition + (System.currentTimeMillis() - anchorTime)
+                val duration = player.duration
+                val expectedPosition = if (duration > 0 && duration != C.TIME_UNSET) {
+                    rawExpectedPosition.coerceIn(0L, duration)
+                } else {
+                    rawExpectedPosition.coerceAtLeast(0L)
+                }
                 val currentPosition = player.currentPosition
                 val drift = currentPosition - expectedPosition
                 
                 // Drift thresholds - adjust playback speed for smooth syncing
                 when {
                     kotlin.math.abs(drift) > 2000 -> {
+                        if (isSyncing) continue
                         // Major drift (> 2s): Hard seek instead of speed adjustment
                         Timber.tag(TAG).d("[DRIFT] Major drift ($drift ms), seeking to $expectedPosition")
-                        player.seekTo(expectedPosition)
-                        anchorPosition = expectedPosition
-                        anchorTime = System.currentTimeMillis()
+                        isSyncing = true
+                        try {
+                            player.seekTo(expectedPosition)
+                            anchorPosition = expectedPosition
+                            anchorTime = System.currentTimeMillis()
+                        } finally {
+                            isSyncing = false
+                        }
                     }
                     drift < -40 -> {
                         // Behind by > 40ms: Speed up slightly (1.05x)

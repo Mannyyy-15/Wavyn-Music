@@ -365,15 +365,16 @@ fun PlayerSettings(
             onCheckedChange = onAudioOffloadChange
         )
 
-        EnumListPreference(
+        ListPreference(
             title = { Text("Audio engine") },
             icon = { Icon(painterResource(R.drawable.graphic_eq), null) },
             selectedValue = audioEngineMode,
+            values = listOf(AudioEngineMode.STANDARD),
             onValueSelected = onAudioEngineModeChange,
             valueText = {
                 when (it) {
                     AudioEngineMode.STANDARD -> "Standard"
-                    AudioEngineMode.HIFI_EXPERIMENTAL -> "Hi-Fi Experimental"
+                    AudioEngineMode.HIFI_EXPERIMENTAL -> "Hi-Fi Experimental (Coming soon)"
                 }
             }
         )
@@ -464,28 +465,12 @@ fun PlayerSettings(
 
         SwitchPreference(
             title = { Text("Crossfade") },
-            description = "Smooth crossfade between tracks",
+            description = "Not yet implemented",
             icon = { Icon(painterResource(R.drawable.waves), null) },
-            checked = crossfadeEnabled,
-            onCheckedChange = onCrossfadeEnabledChange
+            checked = false,
+            onCheckedChange = {},
+            isEnabled = false
         )
-
-        if (crossfadeEnabled) {
-            SliderPreference(
-                title = { Text("Crossfade duration") },
-                icon = { Icon(rememberVectorPainter(Icons.Rounded.Timer), null) },
-                value = crossfadeDuration,
-                onValueChange = onCrossfadeDurationChange,
-            )
-
-            SwitchPreference(
-                title = { Text("Skip crossfade for same album") },
-                description = "Gapless playback for consecutive tracks in the same album",
-                icon = { Icon(rememberVectorPainter(Icons.Rounded.Album), null) },
-                checked = crossfadeGapless,
-                onCheckedChange = onCrossfadeGaplessChange
-            )
-        }
 
         SwitchPreference(
             title = { Text("Resume on Bluetooth connect") },

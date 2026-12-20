@@ -76,9 +76,9 @@ fun WaveformSeekbar(
         position
     }
 
-    val phase = if (isPlaying && !isDragging) {
+    val phaseState = if (isPlaying && !isDragging) {
         val infiniteTransition = rememberInfiniteTransition(label = "WaveformAnim")
-        val animatedPhase by infiniteTransition.animateFloat(
+        infiniteTransition.animateFloat(
             initialValue = 0f,
             targetValue = 6.2831853f,
             animationSpec = infiniteRepeatable(
@@ -87,9 +87,8 @@ fun WaveformSeekbar(
             ),
             label = "WaveformPhase"
         )
-        animatedPhase
     } else {
-        0f
+        null
     }
 
     Row(
@@ -142,6 +141,7 @@ fun WaveformSeekbar(
                 }
         ) {
             Canvas(modifier = Modifier.fillMaxWidth().height(34.dp)) {
+                val phase = phaseState?.value ?: 0f
                 val canvasWidth = size.width
                 val canvasHeight = size.height
                 val totalBars = barCount

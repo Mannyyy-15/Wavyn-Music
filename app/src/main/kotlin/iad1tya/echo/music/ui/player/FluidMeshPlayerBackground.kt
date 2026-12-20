@@ -12,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -147,11 +148,39 @@ fun AnimatedChromaThumbnailBackground(
         }
     }
 
+    val baseColor = MaterialTheme.colorScheme.background
+
+    val blurEffectLayer1 = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val radiusPx = 85f
+        remember(radiusPx) {
+            RenderEffect.createBlurEffect(
+                radiusPx,
+                radiusPx,
+                Shader.TileMode.CLAMP
+            ).asComposeRenderEffect()
+        }
+    } else {
+        null
+    }
+
+    val blurEffectLayer2 = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val radiusPx = 110f
+        remember(radiusPx) {
+            RenderEffect.createBlurEffect(
+                radiusPx,
+                radiusPx,
+                Shader.TileMode.CLAMP
+            ).asComposeRenderEffect()
+        }
+    } else {
+        null
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .alpha(alpha)
-            .background(Color(0xFF07080C))
+            .background(baseColor)
     ) {
         // Underlay: Dynamic Multi-Node Flowing Liquid Color Swells
         if (colors.isNotEmpty()) {
@@ -221,12 +250,8 @@ fun AnimatedChromaThumbnailBackground(
                         translationY = shiftY1 * density
                         rotationZ = rot1
                         colorFilter = ColorFilter.colorMatrix(saturationMatrix)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            renderEffect = RenderEffect.createBlurEffect(
-                                85f,
-                                85f,
-                                Shader.TileMode.CLAMP
-                            ).asComposeRenderEffect()
+                        if (blurEffectLayer1 != null) {
+                            renderEffect = blurEffectLayer1
                         }
                     }
                     .then(
@@ -256,12 +281,8 @@ fun AnimatedChromaThumbnailBackground(
                         translationX = shiftX2 * density
                         translationY = shiftY2 * density
                         rotationZ = rot2
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            renderEffect = RenderEffect.createBlurEffect(
-                                110f,
-                                110f,
-                                Shader.TileMode.CLAMP
-                            ).asComposeRenderEffect()
+                        if (blurEffectLayer2 != null) {
+                            renderEffect = blurEffectLayer2
                         }
                     }
                     .then(

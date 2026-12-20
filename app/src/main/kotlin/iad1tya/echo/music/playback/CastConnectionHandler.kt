@@ -243,7 +243,9 @@ class CastConnectionHandler(
                     if (itemsToAdd.isNotEmpty()) {
                         Timber.d("Appending ${itemsToAdd.size} items to Cast queue")
                         withContext(Dispatchers.Main) {
-                            client.queueAppendItem(itemsToAdd.first(), null)
+                            itemsToAdd.forEach { item ->
+                                client.queueAppendItem(item, null)
+                            }
                         }
                     }
                 }
@@ -484,9 +486,24 @@ class CastConnectionHandler(
             }
         }
         
+        val contentType = runCatching {
+            val uri = Uri.parse(streamUrl)
+            uri.getQueryParameter("mime")?.takeIf { it.isNotBlank() }
+                ?: when (uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase()) {
+                    "webm" -> "audio/webm"
+                    "mp3" -> "audio/mpeg"
+                    "ogg", "opus" -> "audio/ogg"
+                    "flac" -> "audio/flac"
+                    "wav" -> "audio/wav"
+                    "aac" -> "audio/aac"
+                    "m4a", "mp4" -> "audio/mp4"
+                    else -> "audio/mp4"
+                }
+        }.getOrDefault("audio/mp4")
+
         return MediaInfo.Builder(streamUrl)
             .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
-            .setContentType("audio/mp4")
+            .setContentType(contentType)
             .setMetadata(castMetadata)
             .setCustomData(org.json.JSONObject().put("mediaId", metadata.id))
             .build()

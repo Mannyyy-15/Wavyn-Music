@@ -37,6 +37,7 @@ import iad1tya.echo.music.constants.SuggestionItemHeight
 import iad1tya.echo.music.extensions.togglePlayPause
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.playback.queues.YouTubeQueue
+import iad1tya.echo.music.ui.component.EmptyPlaceholder
 import iad1tya.echo.music.ui.component.LocalMenuState
 import iad1tya.echo.music.ui.component.NavigationTitle
 import iad1tya.echo.music.ui.component.SearchBarIconOffsetX
@@ -98,7 +99,15 @@ fun OnlineSearchScreen(
             .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.background)
     ) {
         if (query.isEmpty()) {
-            if (viewState.recentSongs.isNotEmpty()) {
+            if (viewState.recentSongs.isEmpty()) {
+                item(key = "empty_recents") {
+                    EmptyPlaceholder(
+                        icon = R.drawable.search,
+                        text = stringResource(R.string.search_yt_music),
+                        modifier = Modifier.padding(top = 48.dp)
+                    )
+                }
+            } else {
                 item(key = "recents_header") {
                     NavigationTitle(
                         title = "Recent Songs",
@@ -129,7 +138,7 @@ fun OnlineSearchScreen(
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.more_vert),
-                                    contentDescription = null
+                                    contentDescription = "More options"
                                 )
                             }
                         },
@@ -162,6 +171,16 @@ fun OnlineSearchScreen(
                 }
             }
         } else {
+            if (viewState.isLoading) {
+                item(key = "search_loading") {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
             // Text Search Suggestions (up to 5)
             items(viewState.suggestions, key = { "suggestion_$it" }) { suggestionQuery ->
                 SuggestionItem(
@@ -177,6 +196,16 @@ fun OnlineSearchScreen(
                     modifier = Modifier.animateItem().focusable(),
                     pureBlack = pureBlack
                 )
+            }
+
+            if (!viewState.isLoading && viewState.suggestions.isEmpty() && viewState.items.isEmpty()) {
+                item(key = "empty_search_results") {
+                    EmptyPlaceholder(
+                        icon = R.drawable.search,
+                        text = stringResource(R.string.no_results_found),
+                        modifier = Modifier.padding(top = 48.dp)
+                    )
+                }
             }
 
             // Direct Matching Song Results (up to 10)

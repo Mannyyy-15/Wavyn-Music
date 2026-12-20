@@ -53,6 +53,7 @@ constructor(
                             )
                         }
                     } else {
+                        _viewState.value = _viewState.value.copy(isLoading = true)
                         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
                         val (suggestionResult, songSearchResult) = coroutineScope {
                             val suggestionsDeferred = async(Dispatchers.IO) {
@@ -63,7 +64,10 @@ constructor(
                             }
                             suggestionsDeferred.await() to songsDeferred.await()
                         }
-                        val textSuggestions = suggestionResult?.queries?.take(5).orEmpty()
+                        val textSuggestions = suggestionResult?.queries
+                            .orEmpty()
+                            .distinct()
+                            .take(5)
                         val songItems = (songSearchResult?.items ?: suggestionResult?.recommendedItems)
                             .orEmpty()
                             .distinctBy { it.id }
@@ -74,6 +78,7 @@ constructor(
                             SearchSuggestionViewState(
                                 suggestions = textSuggestions,
                                 items = songItems,
+                                isLoading = false,
                             )
                         )
                     }
@@ -90,4 +95,5 @@ data class SearchSuggestionViewState(
     val recentSongs: List<Song> = emptyList(),
     val suggestions: List<String> = emptyList(),
     val items: List<YTItem> = emptyList(),
+    val isLoading: Boolean = false,
 )

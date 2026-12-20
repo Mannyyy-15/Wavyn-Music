@@ -249,7 +249,6 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.media3.okhttp)
     implementation(libs.media3.ui)
-    implementation(libs.media3.cast)
     implementation(libs.media3.transformer)
     implementation(libs.media3.hls)
     implementation(libs.mediarouter)
@@ -275,7 +274,6 @@ dependencies {
     implementation(project(":kizzy"))
     implementation(project(":kugou"))
     implementation(project(":lastfm"))
-    implementation(project(":lrclib"))
 
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.okhttp)
@@ -298,11 +296,9 @@ dependencies {
     implementation(libs.firebase.crashlytics)
     
     // Music Recognition
-    implementation("com.github.f4b6a3:uuid-creator:6.1.1")
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
     implementation("com.google.code.gson:gson:2.11.0")
-    implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
 
     implementation(libs.mlkit.language.id)
     implementation(libs.mlkit.translate)

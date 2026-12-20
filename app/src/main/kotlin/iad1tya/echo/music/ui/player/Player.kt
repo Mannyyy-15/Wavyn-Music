@@ -306,8 +306,10 @@ fun BottomSheetPlayer(
         initialAnchor = 1
     )
 
-    if (!canSkipNext && automix.isNotEmpty()) {
-        playerConnection.service.addToQueueAutomix(automix[0], 0)
+    LaunchedEffect(canSkipNext, automix) {
+        if (!canSkipNext && automix.isNotEmpty()) {
+            playerConnection.service.addToQueueAutomix(automix[0], 0)
+        }
     }
 
     val defaultGradientColors = listOf(Color(0xFF1C1B1F), Color(0xFF2B2930))
@@ -594,32 +596,35 @@ fun BottomSheetPlayer(
                     .fillMaxSize()
                     .background(bottomSheetBackgroundColor)
             ) {
+                val isSheetVisible = !state.isDismissed && state.progress > 0.01f
                 if (canvasBackgroundFullscreen && fullscreenCanvasArtwork != null && (fullscreenCanvasArtwork?.animated != null || fullscreenCanvasArtwork?.videoUrl != null)) {
-                    val isPlayingCanvas by playerConnection.isPlaying.collectAsState()
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .alpha(backgroundAlpha)
-                    ) {
-                        CanvasArtworkPlayer(
-                            primaryUrl = fullscreenCanvasArtwork?.animated,
-                            fallbackUrl = fullscreenCanvasArtwork?.videoUrl,
-                            isPlaying = isPlayingCanvas,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                    if (isSheetVisible) {
+                        val isPlayingCanvas by playerConnection.isPlaying.collectAsState()
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(
-                                            Color.Black.copy(alpha = 0.40f),
-                                            Color.Black.copy(alpha = 0.25f),
-                                            Color.Black.copy(alpha = 0.70f)
+                                .alpha(backgroundAlpha)
+                        ) {
+                            CanvasArtworkPlayer(
+                                primaryUrl = fullscreenCanvasArtwork?.animated,
+                                fallbackUrl = fullscreenCanvasArtwork?.videoUrl,
+                                isPlaying = isPlayingCanvas,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                Color.Black.copy(alpha = 0.40f),
+                                                Color.Black.copy(alpha = 0.25f),
+                                                Color.Black.copy(alpha = 0.70f)
+                                            )
                                         )
                                     )
-                                )
-                        )
+                            )
+                        }
                     }
                 } else {
                     when (playerBackground) {
@@ -686,7 +691,8 @@ fun BottomSheetPlayer(
                             }
                         }
                         PlayerBackgroundStyle.GLOW_ANIMATED -> {
-                            AnimatedContent(
+                            if (isSheetVisible) {
+                                AnimatedContent(
                                 targetState = gradientColors,
                                 transitionSpec = { fadeIn(tween(1200)) togetherWith fadeOut(tween(1200)) },
                                 label = "GlowAnimatedContent"
@@ -770,6 +776,7 @@ fun BottomSheetPlayer(
                                                 drawRect(brush = b6)
                                             }
                                     )
+                                }
                                 }
                             }
                         }
