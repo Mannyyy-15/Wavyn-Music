@@ -1,20 +1,20 @@
-# Wavyn Music v4.5.8
+# Wavyn Music v4.5.9
 
 ### What's New
 
-- **Party tab**: the bottom navigation bar now has a Party tab for listening together. Create a room or join with a code, and everyone hears the same song and playlist in sync.
-- **Better party join**: saved username, auto-approved join requests by default, and pending requests shown to the host.
-- **Removed voice search and Find**: the microphone button in search and the song recognition feature are gone.
-- **Security & updater fixes**: HTTPS host/SHA-256/signing certificate verification in `UpdateVerifier`, architecture-matched APK asset selection and resource cleanup in updaters, safer database migrations, and backup rules no longer include private app data.
+- **Redesigned Party Page**: completely refreshed Listen Together experience with a compact live status pill in the top bar, clean **Start party | Join party** switcher, large one-tap copyable room code hero card, grouped participants list, inline waiting-for-approval banner, and full Light & Dark theme support.
+- **Faster Music Loading**: cut sequential stream validation probes from 2–3 HTTP requests down to a single `bytes=0-0` probe, forwarded PO-token/visitor data params properly, scoped client backoff per video, pruned expired URL cache entries, and fixed metered `AUTO` audio quality.
+- **Top Spacing & Search Page Fixes**: removed the extra `64dp` blank gap at the top of screens without the global top bar, fixed Light/Dark theme colors on Search, switched search navigation URL encoding to `%20`, added duplicate-key crash protection, and added loading/empty states.
 
-### Bug Fixes & Performance Improvements
+### Bug Fixes, Performance & Stability
 
-- **Search & navigation**: fixed `?filter=playlists` handling in online search, fixed Back press dismissing active search overlay instead of jumping to Home, fixed collapsed `TopSearch` width sizing, and kept `FluidSlidingNavigationBar` highlights synced across nested Library/Home routes.
-- **Faster search**: parallelized search suggestions and song search queries (`OnlineSearchSuggestionViewModel`), added bounded `recentEvents` history queries, and reset immediately to Recent Songs when clearing the query.
-- **Player & rendering**: fixed an `ImageLoader` leak in `BottomSheetPlayer`, paused background animations in `WaveformSeekbar` and `MiniPlayer` when playback stops, replaced unbounded color maps with `LruCache` and moved per-frame mesh shaders to `drawBehind`, respected the `DarkMode` preference in `LyricsScreen`, guarded null albums in Home recommendations, and fixed UTF-8 bullet encoding in Release Notes.
-- **Web player**: real audio analyser data, queue auto-advance and repeat-mode wiring, connected sidebar search input and `"See all"` artists navigation, added `Settings` & mobile `Library` route handling, and wired the Full Player volume slider.
+- **Playback & Sync**: kept Party sync connected when backgrounded, eliminated `0.95x`/`1.05x` drift speed warping, fixed Android Auto resumption hang, guarded queue/shuffle/`C.INDEX_UNSET` crashers, removed `&range=` download truncation and unsafe `codecs=`/`contentLength!!` crashes, moved `saveQueueToDisk()` and `setupProAudioEffects()` off the main thread, narrowed `volumeObserver`, added network check & exponential backoff in `onPlayerError`, replaced `Process.killProcess` with graceful `stopSelf()`, and cancelled `MusicService.scope` in `onDestroy()`.
+- **Honest Settings**: disabled non-functional Crossfade controls and restricted `AudioEngineMode` to `STANDARD` until real implementations land.
+- **Light Mode, Accessibility & Smoothness**: theme-native colors and TalkBack labels across `MiniPlayer`, `FluidSlidingNavigationBar`, and backgrounds; cached `RenderEffect` blurs; moved `WaveformSeekbar` animation into draw scope; paused offscreen player backgrounds when collapsed; removed duplicate nested clicks in `AppNavigation`.
+- **Shared `UpdateManager` & Permissions**: unified in-app updater code across Settings & Updater screens (fixing a mojibake bullet too) and removed unnecessary cold-start `RECORD_AUDIO`, Location, Bluetooth, and Nearby WiFi permission prompts.
+- **Repo & Build Cleanup**: removed unused `:lrclib` module, orphaned `shazam.so/` binaries, duplicate `app/schemas/assets/`, 13 dead Kotlin files, unused dependencies, and added Gradle caching to CI.
 
 ### Notes
 
-- Party uses the public Meowery server. All listeners need a stable internet connection.
-- Update in the app: Settings > About > Check for updates.
+- Update in the app: **Settings > About > Check for updates**, or download `Wavyn-Music-v4.5.9-universal.apk` below.
+- Signed with **APK Signature Scheme v2 + v3** using the same certificate as `v4.5.6–v4.5.8` for clean in-place upgrades.
