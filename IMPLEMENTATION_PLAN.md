@@ -66,8 +66,9 @@
   - In `DownloadUtil.kt`: switched `songUrlCache` to `ConcurrentHashMap`, guarded `codecs=` parsing, removed `contentLength!!`, fixed `&range=` truncation.
 - [x] **P0.6 — Fix `MusicService.kt` queue crashes, main-thread I/O & scope leak**
   - Guarded `codecs=` parsing, `playQueue` `subList` indices, `shuffledIndices.indexOf != -1`, `ConcurrentHashMap` retry counts, moved `saveQueueToDisk()` writes to `Dispatchers.IO`, called `scope.cancel()` in `onDestroy()`.
-  - Fixed `CastConnectionHandler.kt` (append all `itemsToAdd`, derive MIME type from URL/format) and `PlayerConnection.kt` (`C.INDEX_UNSET` guard).
-  - **Still open in P0.6:** Replace deprecated `isBluetoothA2dpOn`/`isSpeakerphoneOn` routing with API 31+ `MediaRouter2`, migrate `ObjectOutputStream` to JSON/Proto, narrow `volumeObserver` URI, and read `setupProAudioEffects()` DataStore settings asynchronously.
+  - Fixed `CastConnectionHandler.kt` (append all `itemsToAdd`, derive MIME type from URL/format, tracked `syncResetJob`) and `PlayerConnection.kt` (`C.INDEX_UNSET` guard).
+  - Moved `setupProAudioEffects()` DataStore reads to `Dispatchers.IO`, narrowed `volumeObserver` URI + cached `PauseOnMute` off main thread, added `isNetworkConnected` + exponential backoff in `onPlayerError`, replaced `Process.killProcess` with graceful `stopSelf()`, and removed `0.95x`/`1.05x` speed warping in `ListenTogetherManager`.
+  - **Still open (larger refactors):** Replace deprecated `isBluetoothA2dpOn`/`isSpeakerphoneOn` routing with API 31+ `MediaRouter2`, migrate `ObjectOutputStream` queue persistence to JSON/Proto.
 
 ---
 
@@ -79,11 +80,11 @@
   - Removed `:lrclib` from `settings.gradle.kts`, `app/build.gradle.kts`, and deleted `lrclib/`.
 - [x] **P1.3 — Delete verified dead Kotlin files**
   - Deleted 13 verified dead files: `ExploreScreen.kt`, `LocalMediaSettings.kt`, `ConnectivityStatusBar.kt` (+ empty `ui/components/`), `SplashScreen.kt`, `IntegrationScreen.kt`, `SearchLandingScreen.kt`, `CastButton.kt`, `ImportantNoticeDialog.kt`, `NavigationTile.kt`, `PipedResponse.kt`, `IconUtils.kt`, `SpotifyImportHelper.kt`, `PoTokenGenerator.kt`. (`LyricsV2.kt` did not exist.)
-- [ ] **P1.4 — Remove unused dependencies & deduplicate updater**
+- [x] **P1.4 — Remove unused dependencies & deduplicate updater**
   - [x] Removed `uuid-creator`, `logging-interceptor`, `libs.media3.cast`, `libs.annotation`, `libs.multidex`, unused `navigation` version ref, `canvas-confetti`, `@types/canvas-confetti`, and unused `web/src/assets/{hero.png,react.svg,vite.svg}`.
-  - [x] Cleaned duplicate imports in `NavigationBuilder.kt`.
-  - [ ] Extract shared `UpdateManager` helper used by both `UpdaterSettings.kt` and `SettingsScreen.kt`.
-  - [ ] Run `npm install` in `web/` to sync `package-lock.json` after removing `canvas-confetti`.
+  - [x] Cleaned duplicate imports in `NavigationBuilder.kt`, deleted duplicate `local.properties.example`, removed stale InnerTune/Echo/OuterTune comments in `strings.xml` and `Thumbnail.kt`, and freed ~1.21 GB of old local root APKs.
+  - [x] Extracted shared `UpdateManager.kt` helper used by both `UpdaterSettings.kt` and `SettingsScreen.kt` (and fixed mojibake bullet in `SettingsScreen.kt`).
+  - [x] Synced `web/package-lock.json` (`canvas-confetti` removed).
 
 ---
 
@@ -93,16 +94,16 @@
   - Cached `RenderEffect.createBlurEffect(...)` via `remember(radiusPx)` in `AnimatedMeshBackground.kt` and `FluidMeshPlayerBackground.kt`.
   - Moved `addToQueueAutomix(...)` into `LaunchedEffect` and guarded offscreen `CanvasArtworkPlayer` / `GLOW_ANIMATED` in `Player.kt`.
   - Moved `animatedPhase` read into `Canvas` draw scope in `WaveformSeekbar.kt`.
-- [ ] **P2.2 — Fix Light Mode & Accessibility across core chrome**
+- [x] **P2.2 — Fix Light Mode & Accessibility across core chrome**
   - [x] Replaced hardcoded dark colors with `MaterialTheme.colorScheme` tokens in `FluidSlidingNavigationBar.kt`, `MiniPlayer.kt`, `AnimatedMeshBackground.kt`, `FluidMeshPlayerBackground.kt`, and `SearchScreen.kt`.
   - [x] Added `contentDescription` on `MiniPlayer.kt` artwork and playback controls, and removed duplicate nested click handler in `AppNavigation.kt`.
-  - [ ] Move runtime permission prompts (`RECORD_AUDIO`, Bluetooth, Location, Nearby WiFi) out of cold start into contextual triggers with rationale.
+  - [x] Removed cold-start `RECORD_AUDIO`, Location, Bluetooth, and Nearby WiFi prompts from `MainActivity.kt` (kept `POST_NOTIFICATIONS` on Android 13+).
 - [ ] **P2.3 — Upgrade Kotlin/AGP/R8 alignment & shrink APK size**
   - Align AGP/R8 version with Kotlin `2.3.0` metadata emitted by transitive deps (or pin transitive deps cleanly), then re-enable `isMinifyEnabled = true` and `isShrinkResources = true` with tested ProGuard keep rules.
   - Verify resulting APK with `apksigner` (`v2: true, v3: true`), `zipalign -P 16`, **and an actual device install test over `v4.5.8`**.
 - [ ] **P2.4 — Strengthen CI & Firebase config**
-  - `.github/workflows/ci.yml`: add `gradle/actions/setup-gradle` caching, run `./gradlew test`, and run lint checks.
-  - Make `firebase-bom`, `firebase-analytics`, and `firebase-crashlytics` optional when `google-services.json` is absent.
+  - [x] `.github/workflows/ci.yml`: added `gradle/actions/setup-gradle@v4` caching.
+  - [ ] Add unit tests & lint checks to `ci.yml`, and make Firebase deps optional when `google-services.json` is absent.
 - [ ] **P2.5 — Incremental God-class decomposition**
   - Split `MusicService.kt` (extract queue persistence, audio effects, SponsorBlock controller), `Player.kt` (extract background layers & controls), and `ListenTogetherManager.kt` (extract drift sync & state machine).
 

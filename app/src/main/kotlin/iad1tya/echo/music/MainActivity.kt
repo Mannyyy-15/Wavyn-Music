@@ -421,59 +421,6 @@ class MainActivity : ComponentActivity() {
             val playerConnection = playerConnectionSnapshot
 
             val checkForUpdates by rememberPreference(CheckForUpdatesKey, defaultValue = true)
-            
-            // Request all runtime permissions at app startup
-            val permissionsLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.RequestMultiplePermissions()
-            ) { permissions ->
-
-            }
-            
-            LaunchedEffect(Unit) {
-                val permissionsToRequest = mutableListOf<String>()
-                
-                // Notification permission (Android 13+)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                        permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
-                    }
-                }
-                
-                // Bluetooth permissions (Android 12+)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-                        permissionsToRequest.add(Manifest.permission.BLUETOOTH_CONNECT)
-                    }
-                    if (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
-                        permissionsToRequest.add(Manifest.permission.BLUETOOTH_SCAN)
-                    }
-                }
-                
-                // Location permissions for Cast device discovery (all Android versions)
-                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                    permissionsToRequest.add(Manifest.permission.ACCESS_FINE_LOCATION)
-                }
-                if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                    permissionsToRequest.add(Manifest.permission.ACCESS_COARSE_LOCATION)
-                }
-                
-                // Nearby WiFi devices (Android 13+)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    if (checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
-                        permissionsToRequest.add(Manifest.permission.NEARBY_WIFI_DEVICES)
-                    }
-                }
-
-                // Audio recording permission for Visualizer
-                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                    permissionsToRequest.add(Manifest.permission.RECORD_AUDIO)
-                }
-                
-                // Request all permissions at once
-                if (permissionsToRequest.isNotEmpty()) {
-                    permissionsLauncher.launch(permissionsToRequest.toTypedArray())
-                }
-            }
 
             // Keep screen on while playing
             val keepScreenOn by rememberPreference(KeepScreenOn, defaultValue = false)

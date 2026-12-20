@@ -356,6 +356,8 @@ class MusicService :
     private var failedSongsClearJob: Job? = null
 
     // Pause on mute state
+    @Volatile
+    private var pauseOnMuteEnabled = false
     private var wasPlayingBeforeVolumeMute = false
     private var isPausedByVolumeMute = false
     private var volumeObserver: ContentObserver? = null
@@ -372,6 +374,7 @@ class MusicService :
     private var musicHapticsEnabled = false
     private var premiumVisualizerEnabled = false
     private var proAudioRetryJob: Job? = null
+    private var proAudioSetupJob: Job? = null
 
     // Bluetooth resume callback
     private val audioDeviceCallback = object : AudioDeviceCallback() {
@@ -503,7 +506,7 @@ class MusicService :
         // Player.Listener.onDeviceVolumeChanged which only fires for ExoPlayer API calls.
         volumeObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
-                if (!dataStore.get(PauseOnMute, false)) return
+                if (!pauseOnMuteEnabled) return
                 val streamVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
                 val isMuted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     audioManager.isStreamMute(AudioManager.STREAM_MUSIC) || streamVol == 0
@@ -525,11 +528,20 @@ class MusicService :
                 }
             }
         }
-        contentResolver.registerContentObserver(
-            Settings.System.CONTENT_URI,
-            true,
-            volumeObserver!!
-        )
+        val musicVolumeUri = Settings.System.getUriFor("volume_music_speaker")
+        if (musicVolumeUri != null) {
+            contentResolver.registerContentObserver(
+                musicVolumeUri,
+                false,
+                volumeObserver!!
+            )
+        } else {
+            contentResolver.registerContentObserver(
+                Settings.System.CONTENT_URI,
+                true,
+                volumeObserver!!
+            )
+        }
         
         // Initialize Google Cast handler
         castConnectionHandler = CastConnectionHandler(this, scope, this)
@@ -735,6 +747,13 @@ class MusicService :
                 }
             }
         }
+
+        dataStore.data
+            .map { it[PauseOnMute] ?: false }
+            .distinctUntilChanged()
+            .collectLatest(scope) {
+                pauseOnMuteEnabled = it
+            }
 
         dataStore.data
             .map { it[SkipSilenceKey] ?: false }
@@ -1616,109 +1635,130 @@ class MusicService :
 
         proAudioRetryJob?.cancel()
         proAudioRetryJob = null
+        proAudioSetupJob?.cancel()
 
-        val proEqEnabled = dataStore.get(EqualizerEnabledKey, false) || dataStore.get(ProEqEnabledKey, false)
-        val preampDb = dataStore.get(ProEqGainDbKey, 0f).coerceIn(-8f, 8f)
-        val bandLevels = decodeBandLevelsMb(dataStore.get(EqualizerBandLevelsMbKey, ""))
-        val bassBoostEnabled = dataStore.get(EqualizerBassBoostEnabledKey, false)
-        val bassBoostStrength = dataStore.get(EqualizerBassBoostStrengthKey, 0).coerceIn(0, 1000)
-        val virtualizerEnabled = dataStore.get(EqualizerVirtualizerEnabledKey, false)
-        val virtualizerStrength = dataStore.get(EqualizerVirtualizerStrengthKey, 0).coerceIn(0, 1000)
-        
-        // Standard spatial audio
-        val spatialEnabled = dataStore.get(SpatialAudioEnabledKey, false)
-        val spatialStrength = dataStore.get(SpatialAudioStrengthKey, 500).coerceIn(0, 1000)
-        
-        // Audio AR (Augmented Reality) - advanced spatial audio with device rotation tracking
-        val audioArEnabled = dataStore.get(AudioArEnabledKey, false)
+        proAudioSetupJob = scope.launch {
+            data class ProAudioSettings(
+                val proEqEnabled: Boolean,
+                val preampDb: Float,
+                val bandLevels: List<Int>,
+                val bassBoostEnabled: Boolean,
+                val bassBoostStrength: Int,
+                val virtualizerEnabled: Boolean,
+                val virtualizerStrength: Int,
+                val spatialEnabled: Boolean,
+                val spatialStrength: Int,
+                val audioArEnabled: Boolean,
+            )
 
-        try {
-            if (equalizer == null) {
-                equalizer = Equalizer(0, sessionId)
+            val settings = withContext(Dispatchers.IO) {
+                ProAudioSettings(
+                    proEqEnabled = dataStore.get(EqualizerEnabledKey, false) || dataStore.get(ProEqEnabledKey, false),
+                    preampDb = dataStore.get(ProEqGainDbKey, 0f).coerceIn(-8f, 8f),
+                    bandLevels = decodeBandLevelsMb(dataStore.get(EqualizerBandLevelsMbKey, "")),
+                    bassBoostEnabled = dataStore.get(EqualizerBassBoostEnabledKey, false),
+                    bassBoostStrength = dataStore.get(EqualizerBassBoostStrengthKey, 0).coerceIn(0, 1000),
+                    virtualizerEnabled = dataStore.get(EqualizerVirtualizerEnabledKey, false),
+                    virtualizerStrength = dataStore.get(EqualizerVirtualizerStrengthKey, 0).coerceIn(0, 1000),
+                    spatialEnabled = dataStore.get(SpatialAudioEnabledKey, false),
+                    spatialStrength = dataStore.get(SpatialAudioStrengthKey, 500).coerceIn(0, 1000),
+                    audioArEnabled = dataStore.get(AudioArEnabledKey, false),
+                )
             }
-            if (bassBoost == null) {
-                bassBoost = BassBoost(0, sessionId)
-            }
 
-            val eq = equalizer
-            if (eq != null) {
-                val bands = eq.numberOfBands.toInt().coerceAtLeast(0)
-                val range = runCatching { eq.bandLevelRange }.getOrNull()
-                val minMb = range?.getOrNull(0)?.toInt() ?: -1500
-                val maxMb = range?.getOrNull(1)?.toInt() ?: 1500
-                val levels = resampleLevelsByIndex(bandLevels, bands)
-                val gainMb = (preampDb * 100).toInt().coerceIn(-1000, 1000)
+            withContext(Dispatchers.Main) {
+                val activeSessionId = player.audioSessionId
+                if (activeSessionId == C.AUDIO_SESSION_ID_UNSET || activeSessionId <= 0) return@withContext
 
-                eqCapabilities.value =
-                    EqCapabilities(
-                        bandCount = bands,
-                        minBandLevelMb = minMb,
-                        maxBandLevelMb = maxMb,
-                        centerFreqHz = (0 until bands).map { band ->
-                            (runCatching { eq.getCenterFreq(band.toShort()) }.getOrNull() ?: 0) / 1000
-                        },
-                        systemPresets = (0 until eq.numberOfPresets.toInt()).map { idx ->
-                            runCatching { eq.getPresetName(idx.toShort()).toString() }.getOrNull() ?: "Preset ${idx + 1}"
-                        },
-                    )
+                try {
+                    if (equalizer == null) {
+                        equalizer = Equalizer(0, activeSessionId)
+                    }
+                    if (bassBoost == null) {
+                        bassBoost = BassBoost(0, activeSessionId)
+                    }
 
-                if (proEqEnabled) {
-                    eq.enabled = true
-                    for (i in 0 until bands) {
-                        val bandLevelMb = levels.getOrNull(i)?.coerceIn(minMb, maxMb) ?: (gainMb)
-                        eq.setBandLevel(i.toShort(), (bandLevelMb + gainMb).coerceIn(minMb, maxMb).toShort())
+                    val eq = equalizer
+                    if (eq != null) {
+                        val bands = eq.numberOfBands.toInt().coerceAtLeast(0)
+                        val range = runCatching { eq.bandLevelRange }.getOrNull()
+                        val minMb = range?.getOrNull(0)?.toInt() ?: -1500
+                        val maxMb = range?.getOrNull(1)?.toInt() ?: 1500
+                        val levels = resampleLevelsByIndex(settings.bandLevels, bands)
+                        val gainMb = (settings.preampDb * 100).toInt().coerceIn(-1000, 1000)
+
+                        eqCapabilities.value =
+                            EqCapabilities(
+                                bandCount = bands,
+                                minBandLevelMb = minMb,
+                                maxBandLevelMb = maxMb,
+                                centerFreqHz = (0 until bands).map { band ->
+                                    (runCatching { eq.getCenterFreq(band.toShort()) }.getOrNull() ?: 0) / 1000
+                                },
+                                systemPresets = (0 until eq.numberOfPresets.toInt()).map { idx ->
+                                    runCatching { eq.getPresetName(idx.toShort()).toString() }.getOrNull() ?: "Preset ${idx + 1}"
+                                },
+                            )
+
+                        if (settings.proEqEnabled) {
+                            eq.enabled = true
+                            for (i in 0 until bands) {
+                                val bandLevelMb = levels.getOrNull(i)?.coerceIn(minMb, maxMb) ?: (gainMb)
+                                eq.setBandLevel(i.toShort(), (bandLevelMb + gainMb).coerceIn(minMb, maxMb).toShort())
+                            }
+                        } else {
+                            eq.enabled = false
+                        }
+                    }
+
+                    bassBoost?.let { bb ->
+                        runCatching { bb.enabled = settings.bassBoostEnabled }
+                        runCatching { bb.setStrength(settings.bassBoostStrength.toShort()) }
+                    }
+
+                    virtualizer?.let { v ->
+                        runCatching { v.enabled = settings.virtualizerEnabled }
+                        runCatching { v.setStrength(settings.virtualizerStrength.toShort()) }
+                    }
+                } catch (e: Exception) {
+                    reportException(e)
+                    eqCapabilities.value = null
+                }
+
+                // Apply spatial audio effects (standard + Audio AR)
+                if (settings.spatialEnabled || settings.audioArEnabled) {
+                    try {
+                        if (virtualizer == null) {
+                            virtualizer = Virtualizer(0, activeSessionId)
+                        }
+                        virtualizer?.strengthSupported?.let { supported ->
+                            if (supported) {
+                                var effectiveStrength = settings.spatialStrength
+
+                                // Enhance strength with Audio AR if enabled
+                                if (settings.audioArEnabled && spatialAudioManager != null) {
+                                    // Modulate strength based on soundstage rotation and depth
+                                    val rotationInfluence = Math.abs(spatialAudioManager?.currentSoundstageRotation ?: 0f) / 180f
+                                    val depthInfluence = spatialAudioManager?.currentSoundstageDepth ?: 1f
+                                    val audioArBoost = (1f + rotationInfluence * 0.3f) * depthInfluence
+                                    effectiveStrength = (settings.spatialStrength * audioArBoost).toInt().coerceIn(0, 1000)
+                                }
+
+                                virtualizer?.setStrength(effectiveStrength.toShort())
+                            }
+                        }
+                        virtualizer?.enabled = true
+
+                        if (settings.audioArEnabled) {
+                            Log.d("MusicService", "Pro Audio: Spatial Audio AR enabled - Rotation: ${spatialAudioManager?.currentSoundstageRotation}°, Depth: ${spatialAudioManager?.currentSoundstageDepth}x")
+                        }
+                    } catch (e: Exception) {
+                        reportException(e)
                     }
                 } else {
-                    eq.enabled = false
+                    virtualizer?.enabled = false
                 }
             }
-
-            bassBoost?.let { bb ->
-                runCatching { bb.enabled = bassBoostEnabled }
-                runCatching { bb.setStrength(bassBoostStrength.toShort()) }
-            }
-
-            virtualizer?.let { v ->
-                runCatching { v.enabled = virtualizerEnabled }
-                runCatching { v.setStrength(virtualizerStrength.toShort()) }
-            }
-        } catch (e: Exception) {
-            reportException(e)
-            eqCapabilities.value = null
-        }
-
-        // Apply spatial audio effects (standard + Audio AR)
-        if (spatialEnabled || audioArEnabled) {
-            try {
-                if (virtualizer == null) {
-                    virtualizer = Virtualizer(0, sessionId)
-                }
-                virtualizer?.strengthSupported?.let { supported ->
-                    if (supported) {
-                        var effectiveStrength = spatialStrength
-                        
-                        // Enhance strength with Audio AR if enabled
-                        if (audioArEnabled && spatialAudioManager != null) {
-                            // Modulate strength based on soundstage rotation and depth
-                            val rotationInfluence = Math.abs(spatialAudioManager?.currentSoundstageRotation ?: 0f) / 180f
-                            val depthInfluence = spatialAudioManager?.currentSoundstageDepth ?: 1f
-                            val audioArBoost = (1f + rotationInfluence * 0.3f) * depthInfluence
-                            effectiveStrength = (spatialStrength * audioArBoost).toInt().coerceIn(0, 1000)
-                        }
-                        
-                        virtualizer?.setStrength(effectiveStrength.toShort())
-                    }
-                }
-                virtualizer?.enabled = true
-                
-                if (audioArEnabled) {
-                    Log.d("MusicService", "Pro Audio: Spatial Audio AR enabled - Rotation: ${spatialAudioManager?.currentSoundstageRotation}°, Depth: ${spatialAudioManager?.currentSoundstageDepth}x")
-                }
-            } catch (e: Exception) {
-                reportException(e)
-            }
-        } else {
-            virtualizer?.enabled = false
         }
     }
 
@@ -2215,10 +2255,12 @@ class MusicService :
             httpStatusCode in setOf(403, 404, 410, 416, 429, 500, 502, 503)
         )
 
-        // Silent instant recovery for recoverable stream errors without flashing error to UI
-        if (isStreamError && currentId != null && !hasExceededRetryLimit(currentId)) {
+        // Silent recovery for recoverable stream errors without flashing error to UI
+        if (isStreamError && currentId != null && isNetworkConnected.value && !hasExceededRetryLimit(currentId)) {
+            val attempt = (currentMediaIdRetryCount[currentId] ?: 0)
             incrementRetryCount(currentId)
-            Log.w("MusicService", "Recovering stream silently for $currentId (http=$httpStatusCode, code=${error.errorCode})")
+            val backoffMs = (RETRY_DELAY_MS * (1L shl attempt.coerceAtMost(3))).coerceAtMost(8000L)
+            Log.w("MusicService", "Recovering stream silently for $currentId (http=$httpStatusCode, code=${error.errorCode}, backoff=${backoffMs}ms)")
             songUrlCache.remove(currentId)
             try {
                 playerCache.removeResource(currentId)
@@ -2227,8 +2269,14 @@ class MusicService :
             } catch (e: Exception) {
                 Log.e("MusicService", "Failed to clear client cache", e)
             }
-            player.prepare()
-            player.playWhenReady = true
+            retryJob?.cancel()
+            retryJob = scope.launch {
+                delay(backoffMs)
+                if (isNetworkConnected.value && player.currentMediaItem?.mediaId == currentId) {
+                    player.prepare()
+                    player.playWhenReady = true
+                }
+            }
             return
         }
 
@@ -2937,6 +2985,7 @@ class MusicService :
             castConnectionHandler.release()
         }
         proAudioRetryJob?.cancel()
+        proAudioSetupJob?.cancel()
         retryJob?.cancel()
         failedSongsClearJob?.cancel()
         
@@ -3000,13 +3049,7 @@ class MusicService :
             player.pause()
             player.stop()
             player.clearMediaItems()
-            
-            if (forceStop) {
-                stopSelf()
-                android.os.Process.killProcess(android.os.Process.myPid())
-            } else {
-                stopSelf()
-            }
+            stopSelf()
         }
     }
 

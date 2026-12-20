@@ -720,8 +720,9 @@ class CastConnectionHandler(
         client.queueJumpToItem(targetItem.itemId, org.json.JSONObject())
         currentMediaId = mediaId
         
-        // Reset sync flag after a short delay
-        scope.launch {
+        // Reset sync flag after a short delay (cancel any prior reset to avoid clearing early)
+        syncResetJob?.cancel()
+        syncResetJob = scope.launch {
             delay(300)
             isSyncingFromCast = false
         }

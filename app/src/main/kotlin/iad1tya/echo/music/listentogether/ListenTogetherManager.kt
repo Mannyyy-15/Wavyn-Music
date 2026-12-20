@@ -1796,8 +1796,8 @@ class ListenTogetherManager @Inject constructor(
      */
     fun getSessionAge(): Long = client.getSessionAge()
 
-    // Drift Correction Functions (from SuvMusic)
-    // Gradually syncs playback speed to prevent jarring audio interruptions
+    // Drift Correction Functions
+    // Seeks only when drift exceeds threshold to avoid audible pitch/tempo wobble
     private fun startDriftCorrectionJob() {
         driftCorrectionJob?.cancel()
         driftCorrectionJob = scope.launch {
@@ -1807,6 +1807,10 @@ class ListenTogetherManager @Inject constructor(
                 val player = playerConnection?.player ?: continue
                 if (!player.isPlaying) continue
                 
+                if (player.playbackParameters.speed != 1.0f) {
+                    player.playbackParameters = androidx.media3.common.PlaybackParameters(1.0f)
+                }
+
                 val rawExpectedPosition = anchorPosition + (System.currentTimeMillis() - anchorTime)
                 val duration = player.duration
                 val expectedPosition = if (duration > 0 && duration != C.TIME_UNSET) {
@@ -1817,34 +1821,17 @@ class ListenTogetherManager @Inject constructor(
                 val currentPosition = player.currentPosition
                 val drift = currentPosition - expectedPosition
                 
-                // Drift thresholds - adjust playback speed for smooth syncing
-                when {
-                    kotlin.math.abs(drift) > 2000 -> {
-                        if (isSyncing) continue
-                        // Major drift (> 2s): Hard seek instead of speed adjustment
-                        Timber.tag(TAG).d("[DRIFT] Major drift ($drift ms), seeking to $expectedPosition")
-                        isSyncing = true
-                        try {
-                            player.seekTo(expectedPosition)
-                            anchorPosition = expectedPosition
-                            anchorTime = System.currentTimeMillis()
-                        } finally {
-                            isSyncing = false
-                        }
-                    }
-                    drift < -40 -> {
-                        // Behind by > 40ms: Speed up slightly (1.05x)
-                        player.playbackParameters = androidx.media3.common.PlaybackParameters(1.05f)
-                    }
-                    drift > 40 -> {
-                        // Ahead by > 40ms: Slow down slightly (0.95x)
-                        player.playbackParameters = androidx.media3.common.PlaybackParameters(0.95f)
-                    }
-                    kotlin.math.abs(drift) < 20 -> {
-                        // Within 20ms: Sync is good, reset to normal speed
-                        if (player.playbackParameters.speed != 1.0f) {
-                            player.playbackParameters = androidx.media3.common.PlaybackParameters(1.0f)
-                        }
+                // Drift threshold (> 2s): Hard seek instead of warping playback speed
+                if (kotlin.math.abs(drift) > 2000) {
+                    if (isSyncing) continue
+                    Timber.tag(TAG).d("[DRIFT] Major drift ($drift ms), seeking to $expectedPosition")
+                    isSyncing = true
+                    try {
+                        player.seekTo(expectedPosition)
+                        anchorPosition = expectedPosition
+                        anchorTime = System.currentTimeMillis()
+                    } finally {
+                        isSyncing = false
                     }
                 }
             }

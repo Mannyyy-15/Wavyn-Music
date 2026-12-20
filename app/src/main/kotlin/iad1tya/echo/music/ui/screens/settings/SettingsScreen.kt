@@ -35,7 +35,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,8 +63,8 @@ import iad1tya.echo.music.constants.MaterialYouKey
 import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.ui.component.Material3SettingsGroup
 import iad1tya.echo.music.ui.component.Material3SettingsItem
-import iad1tya.echo.music.ui.component.fetchReleaseNotesText
 import iad1tya.echo.music.ui.utils.backToMain
+import iad1tya.echo.music.utils.UpdateManager
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -102,11 +101,13 @@ fun SettingsScreen(
             val coroutineScope = rememberCoroutineScope()
             var releaseNotes by remember { mutableStateOf<List<String>>(emptyList()) }
             var downloadProgress by remember { mutableStateOf<Float?>(null) }
-            var downloadedApkUri by remember { mutableStateOf<android.net.Uri?>(null) }
+            var isApkDownloaded by remember { mutableStateOf(false) }
             var isDownloading by remember { mutableStateOf(false) }
 
             LaunchedEffect(Unit) {
-                releaseNotes = fetchReleaseNotesText()
+                UpdateManager.fetchLatestRelease().onSuccess { release ->
+                    releaseNotes = release.releaseNotes
+                }
             }
 
             Card(
@@ -162,147 +163,54 @@ fun SettingsScreen(
 
                     Button(
                         onClick = {
-                            val downloadDir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: context.cacheDir
-                            val apkFile = java.io.File(downloadDir, "Wavyn-Music-v$latestVersionName.apk")
-                            val launchInstaller: (java.io.File) -> Unit = { file ->
-                                if (!iad1tya.echo.music.utils.UpdateVerifier.verifyApkSignature(context, file)) {
-                                    file.delete()
-                                    android.widget.Toast.makeText(context, "Update file signature does not match this app. Download was rejected.", android.widget.Toast.LENGTH_LONG).show()
-                                } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
-                                    android.widget.Toast.makeText(context, "Please allow 'Install unknown apps' to install update", android.widget.Toast.LENGTH_LONG).show()
-                                    val permIntent = android.content.Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
-                                        data = android.net.Uri.parse("package:${context.packageName}")
-                                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    }
-                                    context.startActivity(permIntent)
-                                } else {
-                                    val apkUri = androidx.core.content.FileProvider.getUriForFile(
-                                        context,
-                                        "${context.packageName}.FileProvider",
-                                        file
-                                    )
-                                    downloadedApkUri = apkUri
-                                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                                        setDataAndType(apkUri, "application/vnd.android.package-archive")
-                                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    val resolveList = context.packageManager.queryIntentActivities(intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
-                                    for (resolveInfo in resolveList) {
-                                        context.grantUriPermission(resolveInfo.activityInfo.packageName, apkUri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    try {
-                                        context.startActivity(intent)
-                                    } catch (e: Exception) {
-                                        android.widget.Toast.makeText(context, "Error opening installer: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
-                                    }
-                                }
-                            }
-
-                            if (apkFile.exists() && apkFile.length() > 1024 * 1024) {
-                                launchInstaller(apkFile)
+                            val apkFile = UpdateManager.getApkFile(context, latestVersionName)
+                            if (apkFile.exists() && apkFile.length() >= UpdateManager.MIN_VALID_APK_BYTES) {
+                                UpdateManager.installApk(context, apkFile)
                             } else if (!isDownloading) {
-                                // Start download
                                 isDownloading = true
-                                coroutineScope.launch(Dispatchers.IO) {
-                                    try {
-                                        // Fetch latest release info
-                                        val client = okhttp3.OkHttpClient.Builder()
-                                            .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
-                                            .readTimeout(10, java.util.concurrent.TimeUnit.MINUTES)
-                                            .followRedirects(true)
-                                            .followSslRedirects(true)
-                                            .build()
-                                        val request = okhttp3.Request.Builder()
-                                            .url("https://api.github.com/repos/Mannyyy-15/Wavyn-Music/releases/latest")
-                                            .header("User-Agent", "Wavyn-Music-App")
-                                            .build()
-
-                                        val response = client.newCall(request).execute()
-                                        val json = org.json.JSONObject(response.body?.string() ?: "{}")
-                                        val assets = json.optJSONArray("assets")
-
-                                        var downloadUrl: String? = null
-                                        var apkDigest: String? = null
-                                        if (assets != null) {
-                                            val arch = BuildConfig.ARCHITECTURE
-                                            val apkAssets = (0 until assets.length()).map { assets.getJSONObject(it) }
-                                                .filter { it.optString("name", "").endsWith(".apk", ignoreCase = true) }
-                                            val matched = apkAssets.firstOrNull { it.optString("name", "").contains(arch, ignoreCase = true) }
-                                                ?: apkAssets.firstOrNull { it.optString("name", "").contains("universal", ignoreCase = true) }
-                                                ?: apkAssets.firstOrNull { !it.optString("name", "").contains("arm", ignoreCase = true) && !it.optString("name", "").contains("x86", ignoreCase = true) }
-                                                ?: apkAssets.firstOrNull()
-                                            downloadUrl = matched?.optString("browser_download_url")
-                                            apkDigest = matched?.optString("digest")?.takeIf { it.isNotBlank() }
-                                        }
-
-                                        if (downloadUrl != null && !iad1tya.echo.music.utils.UpdateVerifier.isAllowedDownloadUrl(downloadUrl)) {
-                                            downloadUrl = null
-                                            apkDigest = null
-                                        }
-
-                                        if (downloadUrl != null) {
-                                            // Download APK
-                                            val apkRequest = okhttp3.Request.Builder().url(downloadUrl).header("User-Agent", "Wavyn-Music-App").build()
-                                            val apkResponse = client.newCall(apkRequest).execute()
-                                            if (!apkResponse.isSuccessful) {
-                                                throw java.io.IOException("HTTP download error: ${apkResponse.code}")
-                                            }
-                                            val body = apkResponse.body
-
-                                            if (body != null) {
-                                                val contentLength = body.contentLength()
-                                                val inputStream = body.byteStream()
-
-                                                val tempFile = java.io.File(downloadDir, "Wavyn-Music-update.apk.tmp")
-                                                if (tempFile.exists()) tempFile.delete()
-                                                if (apkFile.exists()) apkFile.delete()
-
-                                                java.io.FileOutputStream(tempFile).use { outputStream ->
-                                                    inputStream.use { input ->
-                                                        val buffer = ByteArray(32768)
-                                                        var bytesRead: Int
-                                                        var totalBytesRead = 0L
-
-                                                        while (input.read(buffer).also { bytesRead = it } != -1) {
-                                                            outputStream.write(buffer, 0, bytesRead)
-                                                            totalBytesRead += bytesRead
-
-                                                            if (contentLength > 0) {
-                                                                val progress = (totalBytesRead.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f)
-                                                                (context as? android.app.Activity)?.runOnUiThread {
-                                                                    downloadProgress = progress
-                                                                }
-                                                            }
-                                                        }
-                                                        outputStream.flush()
-                                                    }
-                                                }
-                                                if (tempFile.length() < 1024 * 1024) {
-                                                    tempFile.delete()
-                                                    throw java.io.IOException("File download incomplete")
-                                                }
-                                                if (!iad1tya.echo.music.utils.UpdateVerifier.verifyHash(tempFile, apkDigest)) {
-                                                    tempFile.delete()
-                                                    throw java.io.IOException("Update file hash does not match the release. Download was rejected.")
-                                                }
-                                                if (!tempFile.renameTo(apkFile)) {
-                                                    tempFile.delete()
-                                                    throw java.io.IOException("Could not save update file")
-                                                }
-
-                                                (context as? android.app.Activity)?.runOnUiThread {
-                                                    isDownloading = false
-                                                    launchInstaller(apkFile)
-                                                }
-                                            }
-                                        }
-                                    } catch (e: Exception) {
-                                        (context as? android.app.Activity)?.runOnUiThread {
-                                            isDownloading = false
-                                            downloadProgress = null
-                                            android.widget.Toast.makeText(context, "Download error: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
-                                        }
+                                downloadProgress = 0f
+                                coroutineScope.launch {
+                                    val releaseResult = UpdateManager.fetchLatestRelease()
+                                    val release = releaseResult.getOrNull()
+                                    val apkUrl = release?.downloadUrl
+                                    if (release == null) {
+                                        isDownloading = false
+                                        downloadProgress = null
+                                        Toast.makeText(
+                                            context,
+                                            "Download error: ${releaseResult.exceptionOrNull()?.message ?: "Failed to fetch release"}",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                        return@launch
+                                    }
+                                    if (apkUrl == null) {
+                                        isDownloading = false
+                                        downloadProgress = null
+                                        Toast.makeText(
+                                            context,
+                                            "No valid APK found for this release.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                        return@launch
+                                    }
+                                    val downloadResult = UpdateManager.downloadApk(
+                                        context = context,
+                                        apkUrl = apkUrl,
+                                        versionName = latestVersionName,
+                                        expectedDigest = release.digest,
+                                        onProgress = { progress -> downloadProgress = progress },
+                                    )
+                                    isDownloading = false
+                                    downloadResult.onSuccess { file ->
+                                        isApkDownloaded = true
+                                        UpdateManager.installApk(context, file)
+                                    }.onFailure { e ->
+                                        downloadProgress = null
+                                        Toast.makeText(
+                                            context,
+                                            "Download error: ${e.message}",
+                                            Toast.LENGTH_LONG
+                                        ).show()
                                     }
                                 }
                             }
@@ -313,7 +221,7 @@ fun SettingsScreen(
                         Text(
                             when {
                                 isDownloading -> "Downloading... ${(downloadProgress?.let { (it * 100).toInt() } ?: 0)}%"
-                                downloadedApkUri != null -> "Install Update"
+                                isApkDownloaded -> "Install Update"
                                 else -> stringResource(R.string.download_update)
                             }
                         )
@@ -322,8 +230,8 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     androidx.compose.material3.OutlinedButton(
                         onClick = {
-                            val browserIntent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/Mannyyy-15/Wavyn-Music/releases/latest")).apply {
-                                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            val browserIntent = Intent(Intent.ACTION_VIEW, UpdateManager.RELEASES_PAGE_URL.toUri()).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             }
                             context.startActivity(browserIntent)
                         },
@@ -347,7 +255,7 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         releaseNotes.forEach { note ->
                             Text(
-                                text = "â€¢ $note",
+                                text = "• $note",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                                 modifier = Modifier.padding(vertical = 2.dp)
