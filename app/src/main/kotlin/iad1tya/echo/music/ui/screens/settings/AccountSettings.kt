@@ -418,18 +418,6 @@ fun AccountSettings(
                 }
             }
 
-            if (!isLoggedIn) {
-                CardDivider()
-                DrawerActionRow(
-                    icon = rememberVectorPainter(Icons.Rounded.MusicNote),
-                    title = "Connect YouTube Music",
-                    subtitle = "Sync YTM playlists & likes",
-                    onClick = {
-                        onClose()
-                        navController.navigate("login")
-                    },
-                )
-            }
             if (!isSpotifyLoggedIn) {
                 AccountSwitcherDropdown(
                     expanded = showAccountSwitcher,

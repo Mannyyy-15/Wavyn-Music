@@ -84,9 +84,9 @@ object WavynFirebaseAuthManager {
             } else {
                 Result.failure(IllegalStateException("Unsupported credential type returned"))
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Google Credential Manager sign-in failed: ${e.message}", e)
-            Result.failure(e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Google Credential Manager sign-in failed: ${t.message}", t)
+            Result.failure(if (t is Exception) t else RuntimeException(t.message ?: "Sign-in error", t))
         }
     }
 
@@ -186,8 +186,8 @@ object WavynFirebaseAuthManager {
                 .document(user.uid)
                 .set(data, SetOptions.merge())
                 .await()
-        } catch (e: Exception) {
-            Log.w(TAG, "Firestore user profile sync failed: ${e.message}")
+        } catch (t: Throwable) {
+            Log.w(TAG, "Firestore user profile sync failed: ${t.message}")
         }
     }
 
