@@ -292,6 +292,7 @@
             android:directBootAware="false"
             android:enabled="true"
             android:exported="true"
+            tools:replace="android:enabled"
             tools:targetApi="n" />
     </application>
 
