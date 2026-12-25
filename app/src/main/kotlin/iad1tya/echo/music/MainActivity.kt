@@ -357,6 +357,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        listenTogetherManager.setPlayerConnection(null)
         super.onStop()
     }
 
@@ -421,6 +422,59 @@ class MainActivity : ComponentActivity() {
             val playerConnection = playerConnectionSnapshot
 
             val checkForUpdates by rememberPreference(CheckForUpdatesKey, defaultValue = true)
+            
+            // Request all runtime permissions at app startup
+            val permissionsLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestMultiplePermissions()
+            ) { permissions ->
+
+            }
+            
+            LaunchedEffect(Unit) {
+                val permissionsToRequest = mutableListOf<String>()
+                
+                // Notification permission (Android 13+)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+                
+                // Bluetooth permissions (Android 12+)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                        permissionsToRequest.add(Manifest.permission.BLUETOOTH_CONNECT)
+                    }
+                    if (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
+                        permissionsToRequest.add(Manifest.permission.BLUETOOTH_SCAN)
+                    }
+                }
+                
+                // Location permissions for Cast device discovery (all Android versions)
+                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                    permissionsToRequest.add(Manifest.permission.ACCESS_FINE_LOCATION)
+                }
+                if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                    permissionsToRequest.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                }
+                
+                // Nearby WiFi devices (Android 13+)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    if (checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
+                        permissionsToRequest.add(Manifest.permission.NEARBY_WIFI_DEVICES)
+                    }
+                }
+
+                // Audio recording permission for Visualizer
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    permissionsToRequest.add(Manifest.permission.RECORD_AUDIO)
+                }
+                
+                // Request all permissions at once
+                if (permissionsToRequest.isNotEmpty()) {
+                    permissionsLauncher.launch(permissionsToRequest.toTypedArray())
+                }
+            }
 
             // Keep screen on while playing
             val keepScreenOn by rememberPreference(KeepScreenOn, defaultValue = false)
@@ -604,7 +658,6 @@ class MainActivity : ComponentActivity() {
                             Screens.Home.route,
                             Screens.Search.route,
                             Screens.Library.route,
-                            Screens.Party.route,
                             "settings",
                         )
                     }
@@ -792,19 +845,25 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    val shouldShowTopBar = remember(active, navBackStackEntry, topLevelScreens) {
-                        val route = navBackStackEntry?.destination?.route
-                        !active &&
-                            route in topLevelScreens &&
-                            route != "settings" &&
-                            route != Screens.Search.route &&
-                            route != Screens.Party.route
+                    val usesTopBarInset = remember(
+                        navBackStackEntry,
+                        isAmbientMode,
+                        isWrappedScreen,
+                        isLoginScreen,
+                    ) {
+                        val route = navBackStackEntry?.destination?.route.orEmpty()
+                        route != Screens.Search.route &&
+                            route != Screens.Party.route &&
+                            !route.startsWith("youtube_browse/") &&
+                            !isAmbientMode &&
+                            !isWrappedScreen &&
+                            !isLoginScreen
                     }
 
                     val playerAwareWindowInsets = remember(
                         bottomInset,
                         shouldShowNavigationBar,
-                        shouldShowTopBar,
+                        usesTopBarInset,
                         playerBottomSheetState.isDismissed,
                         showRail,
                         shouldShowMiniPlayer,
@@ -819,7 +878,7 @@ class MainActivity : ComponentActivity() {
                         }
                         windowsInsets
                             .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
-                            .add(WindowInsets(top = if (shouldShowTopBar) AppBarHeight else 0.dp, bottom = bottom))
+                            .add(WindowInsets(top = if (usesTopBarInset) AppBarHeight else 0.dp, bottom = bottom))
                     }
 
                     appBarScrollBehavior(
@@ -935,6 +994,13 @@ class MainActivity : ComponentActivity() {
                         onDispose {
                             player.removeListener(listener)
                         }
+                    }
+
+                    var shouldShowTopBar by rememberSaveable { mutableStateOf(false) }
+
+                    LaunchedEffect(navBackStackEntry) {
+                        shouldShowTopBar =
+                            !active && navBackStackEntry?.destination?.route in topLevelScreens && navBackStackEntry?.destination?.route != "settings" && navBackStackEntry?.destination?.route != Screens.Search.route
                     }
 
                     val coroutineScope = rememberCoroutineScope()
