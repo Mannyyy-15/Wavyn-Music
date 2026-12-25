@@ -65,6 +65,19 @@ fun SpotifyLoginScreen(
         webViewInstance?.goBack()
     }
 
+    // Auto-launch fast Chrome Custom Tabs OAuth PKCE login once on open
+    var oauthLaunched by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!oauthLaunched) {
+            oauthLaunched = true
+            try {
+                iad1tya.echo.music.spotify.SpotifyOAuthHelper.launchLogin(context)
+            } catch (_: Exception) {
+                // Fallback gracefully to the embedded WebView below
+            }
+        }
+    }
+
     // Enable WebView debugging only in debug builds. Never in release builds.
     LaunchedEffect(Unit) {
         if (BuildConfig.DEBUG) {
@@ -152,14 +165,13 @@ fun SpotifyLoginScreen(
                     }
                 },
                 actions = {
-                    // Open in External Browser (Chrome / Firefox / Brave)
+                    // Fast Login with Spotify OAuth PKCE (Chrome Custom Tabs)
                     IconButton(
                         onClick = {
                             try {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SPOTIFY_LOGIN_URL))
-                                context.startActivity(intent)
+                                iad1tya.echo.music.spotify.SpotifyOAuthHelper.launchLogin(context)
                             } catch (e: Exception) {
-                                Toast.makeText(context, "Could not open browser: ${e.message}", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Could not open Chrome: ${e.message}", Toast.LENGTH_SHORT).show()
                             }
                         }
                     ) {

@@ -63,6 +63,7 @@ object SpotifyAuthManager {
         try {
             val prefs = context.dataStore.data.first()
             val spDc = prefs[SpotifySpDcKey]
+            val oauthRefresh = prefs[SpotifyOAuthRefreshTokenKey]
             var userId = prefs[SpotifyUserIdKey]
             var userName = prefs[SpotifyUserNameKey]
             val userEmail = prefs[SpotifyUserEmailKey]
@@ -79,7 +80,7 @@ object SpotifyAuthManager {
                 userId = null
             }
 
-            if (!spDc.isNullOrBlank()) {
+            if (!spDc.isNullOrBlank() || !oauthRefresh.isNullOrBlank()) {
                 _isLoggedIn.value = true
                 if (!userId.isNullOrBlank() && !userName.isNullOrBlank()) {
                     _currentUser.value = SpotifyUser(
@@ -104,6 +105,43 @@ object SpotifyAuthManager {
             Log.e(TAG, "Error loading Spotify session: ${e.message}", e)
         }
     }
+
+    /**
+     * Saves a new session obtained via Spotify OAuth 2.0 PKCE (Chrome Custom Tabs).
+     */
+    suspend fun saveOAuthSession(tokenResult: SpotifyOAuthHelper.TokenResult): Result<SpotifyUser> =
+        withContext(Dispatchers.IO) {
+            try {
+                val user = SpotifyApiService.getMe(tokenResult.accessToken) ?: SpotifyUser(
+                    id = "spotify_user",
+                    displayName = "Spotify",
+                    email = null,
+                    avatarUrl = null,
+                    product = "connected"
+                )
+
+                context.dataStore.edit { prefs ->
+                    prefs[SpotifyAccessTokenKey] = tokenResult.accessToken
+                    prefs[SpotifyTokenExpirationKey] = tokenResult.expiresAtMs
+                    tokenResult.refreshToken?.let { prefs[SpotifyOAuthRefreshTokenKey] = it }
+                    if (!user.displayName.equals("Micael Widell", ignoreCase = true) && user.id != "me" && user.id != "micaelwidell") {
+                        prefs[SpotifyUserIdKey] = user.id
+                        prefs[SpotifyUserNameKey] = user.displayName
+                        user.email?.let { prefs[SpotifyUserEmailKey] = it }
+                        user.avatarUrl?.let { prefs[SpotifyUserAvatarKey] = it }
+                        user.product?.let { prefs[SpotifyUserProductKey] = it }
+                        _currentUser.value = user
+                    }
+                }
+
+                _isLoggedIn.value = true
+                scope.launch { syncLibrary() }
+                Result.success(user)
+            } catch (e: Exception) {
+                Log.e(TAG, "saveOAuthSession error: ${e.message}", e)
+                Result.failure(e)
+            }
+        }
 
     /**
      * Saves a new session using the sp_dc (and optional sp_key) cookie obtained from login.
@@ -189,8 +227,9 @@ object SpotifyAuthManager {
     suspend fun getValidAccessToken(): String? = withContext(Dispatchers.IO) {
         try {
             val prefs = context.dataStore.data.first()
-            val spDc = prefs[SpotifySpDcKey] ?: return@withContext null
+            val spDc = prefs[SpotifySpDcKey]
             val spKey = prefs[SpotifySpKeyKey] ?: ""
+            val oauthRefresh = prefs[SpotifyOAuthRefreshTokenKey]
             val cachedToken = prefs[SpotifyAccessTokenKey]
             val expiration = prefs[SpotifyTokenExpirationKey] ?: 0L
 
@@ -199,6 +238,21 @@ object SpotifyAuthManager {
             if (!cachedToken.isNullOrBlank() && expiration > (now + 60_000L)) {
                 return@withContext cachedToken
             }
+
+            // Prefer OAuth PKCE refresh token if present
+            if (!oauthRefresh.isNullOrBlank()) {
+                val refreshedOAuth = SpotifyOAuthHelper.refreshToken(oauthRefresh)
+                if (refreshedOAuth != null) {
+                    context.dataStore.edit { editPrefs ->
+                        editPrefs[SpotifyAccessTokenKey] = refreshedOAuth.accessToken
+                        editPrefs[SpotifyTokenExpirationKey] = refreshedOAuth.expiresAtMs
+                        refreshedOAuth.refreshToken?.let { editPrefs[SpotifyOAuthRefreshTokenKey] = it }
+                    }
+                    return@withContext refreshedOAuth.accessToken
+                }
+            }
+
+            if (spDc.isNullOrBlank()) return@withContext null
 
             // Otherwise refresh token using sp_dc + TOTP
             val refreshed = requestTokenWithSpDc(spDc, spKey) ?: return@withContext null
@@ -362,6 +416,7 @@ object SpotifyAuthManager {
                 prefs.remove(SpotifySpDcKey)
                 prefs.remove(SpotifySpKeyKey)
                 prefs.remove(SpotifyAccessTokenKey)
+                prefs.remove(SpotifyOAuthRefreshTokenKey)
                 prefs.remove(SpotifyTokenExpirationKey)
                 prefs.remove(SpotifyUserIdKey)
                 prefs.remove(SpotifyUserNameKey)

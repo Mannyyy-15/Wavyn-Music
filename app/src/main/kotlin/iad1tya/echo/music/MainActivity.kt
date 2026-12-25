@@ -1941,6 +1941,25 @@ class MainActivity : ComponentActivity() {
         
         val coroutineScope = lifecycleScope
 
+        if (iad1tya.echo.music.spotify.SpotifyOAuthHelper.isCallbackUri(uri)) {
+            coroutineScope.launch {
+                val tokenResult = iad1tya.echo.music.spotify.SpotifyOAuthHelper.handleCallback(this@MainActivity, uri)
+                tokenResult.onSuccess { tokens ->
+                    iad1tya.echo.music.spotify.SpotifyAuthManager.saveOAuthSession(tokens)
+                        .onSuccess {
+                            Toast.makeText(this@MainActivity, "Spotify connected!", Toast.LENGTH_SHORT).show()
+                            navController.navigate("spotify_hub")
+                        }
+                        .onFailure { err ->
+                            Toast.makeText(this@MainActivity, "Spotify login failed: ${err.message}", Toast.LENGTH_LONG).show()
+                        }
+                }.onFailure { err ->
+                    Toast.makeText(this@MainActivity, err.message ?: "Spotify login failed", Toast.LENGTH_LONG).show()
+                }
+            }
+            return
+        }
+
         when (val path = uri.pathSegments.firstOrNull()) {
             "playlist" -> uri.getQueryParameter("list")?.let { playlistId ->
                 if (playlistId.startsWith("OLAK5uy_")) {

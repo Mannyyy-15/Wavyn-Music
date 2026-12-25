@@ -28,7 +28,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "iad1tya.echo.music"
+        applicationId = "com.manthan.wavyn.music"
         minSdk = 26
         targetSdk = 35
         versionCode = 462
@@ -303,6 +303,7 @@ dependencies {
     implementation(libs.mlkit.language.id)
     implementation(libs.mlkit.translate)
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("androidx.browser:browser:1.8.0")
 
     testImplementation(libs.junit)
 }
