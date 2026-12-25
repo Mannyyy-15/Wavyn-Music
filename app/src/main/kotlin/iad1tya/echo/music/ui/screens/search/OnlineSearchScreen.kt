@@ -99,7 +99,7 @@ fun OnlineSearchScreen(
             .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.background)
     ) {
         if (query.isEmpty()) {
-            if (viewState.recentSongs.isEmpty()) {
+            if (viewState.history.isEmpty()) {
                 item(key = "empty_recents") {
                     EmptyPlaceholder(
                         icon = R.drawable.search,
@@ -109,64 +109,49 @@ fun OnlineSearchScreen(
                 }
             } else {
                 item(key = "recents_header") {
-                    NavigationTitle(
-                        title = "Recent Songs",
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "Recent Searches",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        TextButton(onClick = { viewModel.clearHistory() }) {
+                            Text("Clear")
+                        }
+                    }
                 }
 
                 items(
-                    items = viewState.recentSongs,
-                    key = { "recent_song_${it.id}" }
-                ) { song ->
-                    SongListItem(
-                        song = song,
-                        isActive = song.id == mediaMetadata?.id,
-                        isPlaying = isPlaying,
-                        showLikedIcon = true,
-                        trailingContent = {
-                            IconButton(
-                                onClick = {
-                                    menuState.show {
-                                        SongMenu(
-                                            originalSong = song,
-                                            navController = navController,
-                                            onDismiss = menuState::dismiss
-                                        )
-                                    }
-                                }
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.more_vert),
-                                    contentDescription = "More options"
-                                )
-                            }
+                    items = viewState.history,
+                    key = { "history_${it.id}" }
+                ) { historyItem ->
+                    SuggestionItem(
+                        query = historyItem.query,
+                        online = false,
+                        onClick = {
+                            onSearch(historyItem.query)
+                            onDismiss()
                         },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .combinedClickable(
-                                onClick = {
-                                    if (song.id == mediaMetadata?.id) {
-                                        playerConnection.player.togglePlayPause()
-                                    } else {
-                                        playerConnection.playQueue(
-                                            YouTubeQueue.radio(song.toMediaMetadata())
-                                        )
-                                    }
-                                    onDismiss()
-                                },
-                                onLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    menuState.show {
-                                        SongMenu(
-                                            originalSong = song,
-                                            navController = navController,
-                                            onDismiss = menuState::dismiss
-                                        )
-                                    }
-                                }
+                        onDelete = {
+                            viewModel.deleteHistory(historyItem)
+                        },
+                        onFillTextField = {
+                            onQueryChange(
+                                TextFieldValue(
+                                    historyItem.query,
+                                    TextRange(historyItem.query.length),
+                                )
                             )
-                            .animateItem()
+                        },
+                        modifier = Modifier.animateItem(),
+                        pureBlack = pureBlack,
                     )
                 }
             }
@@ -208,11 +193,11 @@ fun OnlineSearchScreen(
                 }
             }
 
-            // Direct Matching Song Results (up to 10)
+            // Direct Matching Song & Album Results (no videos or artists)
             if (viewState.items.isNotEmpty()) {
                 item(key = "songs_header") {
                     NavigationTitle(
-                        title = "Songs",
+                        title = "Songs & Albums",
                         modifier = Modifier.padding(top = if (viewState.suggestions.isNotEmpty()) 8.dp else 4.dp)
                     )
                 }
