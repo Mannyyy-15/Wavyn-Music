@@ -31,8 +31,8 @@ android {
         applicationId = "com.manthan.wavyn.music"
         minSdk = 26
         targetSdk = 35
-        versionCode = 462
-        versionName = "4.6.2"
+        versionCode = 500
+        versionName = "5.0.0"
 
         val lastFmKey = localProperties.getProperty("LASTFM_API_KEY") ?: System.getenv("LASTFM_API_KEY") ?: ""
         val lastFmSecret = localProperties.getProperty("LASTFM_SECRET") ?: System.getenv("LASTFM_SECRET") ?: ""
@@ -294,6 +294,13 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.analytics)
     implementation(libs.firebase.crashlytics)
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
+
+    // Android Credential Manager (Native Google Sign-In account picker)
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     
     // Music Recognition
     implementation("com.squareup.retrofit2:retrofit:2.11.0")

@@ -70,7 +70,10 @@ import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import com.echo.innertube.YouTube
 import com.echo.innertube.utils.parseCookieString
+import android.widget.Toast
 import iad1tya.echo.music.BuildConfig
+import iad1tya.echo.music.auth.WavynAuthDialog
+import iad1tya.echo.music.auth.WavynFirebaseAuthManager
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.AccountChannelHandleKey
 import iad1tya.echo.music.constants.AccountEmailKey
@@ -128,9 +131,11 @@ fun AccountSettings(
 
     val isSpotifyLoggedIn by SpotifyAuthManager.isLoggedIn.collectAsState()
     val currentSpotifyUser by SpotifyAuthManager.currentUser.collectAsState()
+    val firebaseUser by WavynFirebaseAuthManager.currentUser.collectAsState()
 
     var showTokenEditor by remember { mutableStateOf(false) }
     var showAccountSwitcher by remember { mutableStateOf(false) }
+    var showWavynAuthDialog by remember { mutableStateOf(false) }
     val hasUpdate = latestVersionName != BuildConfig.VERSION_NAME
 
     Column(
@@ -186,6 +191,7 @@ fun AccountSettings(
             ) {
                 Column {
                     val resolvedAvatarUrl = when {
+                        firebaseUser?.photoUrl != null -> firebaseUser?.photoUrl.toString()
                         isSpotifyLoggedIn && !currentSpotifyUser?.avatarUrl.isNullOrBlank() ->
                             currentSpotifyUser?.avatarUrl
                         isLoggedIn && !accountImageUrl.isNullOrBlank() -> accountImageUrl
@@ -193,6 +199,9 @@ fun AccountSettings(
                     }
                     val accentColor = if (isSpotifyLoggedIn) SpotifyGreen else colorScheme.primary
                     val headerName = when {
+                        !firebaseUser?.displayName.isNullOrBlank() -> firebaseUser?.displayName!!
+                        !firebaseUser?.email.isNullOrBlank() -> firebaseUser?.email!!.substringBefore("@")
+                        !firebaseUser?.phoneNumber.isNullOrBlank() -> firebaseUser?.phoneNumber!!
                         isSpotifyLoggedIn &&
                             !currentSpotifyUser?.displayName.isNullOrBlank() &&
                             !currentSpotifyUser?.displayName.equals("Spotify User", ignoreCase = true) ->
@@ -202,11 +211,14 @@ fun AccountSettings(
                         else -> "Sign in to Wavyn"
                     }
                     val headerSubtitle = when {
+                        firebaseUser != null -> firebaseUser?.email
+                            ?: firebaseUser?.phoneNumber
+                            ?: "Wavyn account connected"
                         isSpotifyLoggedIn -> "Connected with Spotify"
                         isLoggedIn && allAccounts.size > 1 ->
                             stringResource(R.string.accounts_count, allAccounts.size)
                         isLoggedIn -> accountEmail.ifBlank { "Google account connected" }
-                        else -> "Sync your library & playlists"
+                        else -> "Choose your phone account or Email/Phone"
                     }
 
                     Row(
@@ -347,16 +359,58 @@ fun AccountSettings(
                                     )
                                 }
                             }
+                            firebaseUser != null -> {
+                                OutlinedButton(
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            WavynFirebaseAuthManager.signOut(context)
+                                            Toast.makeText(context, "Signed out", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        stringResource(R.string.action_logout),
+                                        color = colorScheme.error,
+                                    )
+                                }
+                            }
                             else -> {
                                 Button(
                                     onClick = {
-                                        onClose()
-                                        navController.navigate("login")
+                                        coroutineScope.launch {
+                                            WavynFirebaseAuthManager.signInWithGoogle(context)
+                                                .onSuccess { user ->
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Welcome, ${user.displayName ?: user.email ?: "Listener"}!",
+                                                        Toast.LENGTH_SHORT,
+                                                    ).show()
+                                                }
+                                                .onFailure { err ->
+                                                    Toast.makeText(
+                                                        context,
+                                                        err.message ?: "Google sign-in cancelled",
+                                                        Toast.LENGTH_LONG,
+                                                    ).show()
+                                                }
+                                        }
                                     },
                                     shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.fillMaxWidth(),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier.weight(1f),
                                 ) {
-                                    Text("Sign in with Google", fontWeight = FontWeight.SemiBold)
+                                    Text("Google", fontWeight = FontWeight.SemiBold)
+                                }
+                                OutlinedButton(
+                                    onClick = { showWavynAuthDialog = true },
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("Email / Phone")
                                 }
                             }
                         }
@@ -364,6 +418,18 @@ fun AccountSettings(
                 }
             }
 
+            if (!isLoggedIn) {
+                CardDivider()
+                DrawerActionRow(
+                    icon = rememberVectorPainter(Icons.Rounded.MusicNote),
+                    title = "Connect YouTube Music",
+                    subtitle = "Sync YTM playlists & likes",
+                    onClick = {
+                        onClose()
+                        navController.navigate("login")
+                    },
+                )
+            }
             if (!isSpotifyLoggedIn) {
                 AccountSwitcherDropdown(
                     expanded = showAccountSwitcher,
@@ -411,6 +477,18 @@ fun AccountSettings(
                     navController.navigate("stats")
                 },
             )
+            if (!isLoggedIn) {
+                CardDivider()
+                DrawerActionRow(
+                    icon = rememberVectorPainter(Icons.Rounded.MusicNote),
+                    title = "Connect YouTube Music",
+                    subtitle = "Sync YTM playlists & likes",
+                    onClick = {
+                        onClose()
+                        navController.navigate("login")
+                    },
+                )
+            }
             if (!isSpotifyLoggedIn) {
                 CardDivider()
                 DrawerActionRow(
@@ -508,6 +586,13 @@ fun AccountSettings(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 4.dp, bottom = 12.dp),
+        )
+    }
+
+    if (showWavynAuthDialog) {
+        WavynAuthDialog(
+            onDismiss = { showWavynAuthDialog = false },
+            onSuccess = { showWavynAuthDialog = false },
         )
     }
 

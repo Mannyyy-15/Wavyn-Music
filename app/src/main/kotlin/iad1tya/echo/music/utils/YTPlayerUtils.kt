@@ -47,6 +47,9 @@ object YTPlayerUtils {
         val client = OkHttpClient.Builder()
             .dns(CloudflareDnsResolver)
             .proxy(current)
+            .connectTimeout(4, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(4, java.util.concurrent.TimeUnit.SECONDS)
+            .callTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
             .build()
         streamClientPair = current to client
         return client
@@ -62,14 +65,15 @@ object YTPlayerUtils {
      * Clients used for fallback streams in case the streams of the main client do not work.
      */
     private val STREAM_FALLBACK_CLIENTS: Array<YouTubeClient> = arrayOf(
-        MOBILE,
         ANDROID_MUSIC,
-        ANDROID_VR_NO_AUTH,
         IOS,
         IOS_MUSIC,
         TVHTML5_SIMPLY_EMBEDDED_PLAYER,
+        ANDROID_VR_NO_AUTH,
         ANDROID_VR_1_61_48,
         ANDROID_VR_1_43_32,
+        WEB_REMIX,
+        MOBILE,
         ANDROID_CREATOR,
         ANDROID_TESTSUITE,
         ANDROID_UNPLUGGED,
@@ -77,8 +81,7 @@ object YTPlayerUtils {
         VISIONOS,
         TVHTML5,
         WEB,
-        WEB_CREATOR,
-        WEB_REMIX
+        WEB_CREATOR
     )
 
     private data class CachedStreamUrl(
@@ -94,19 +97,11 @@ object YTPlayerUtils {
         streamUrlCache.keys.removeIf { it.startsWith(prefix) }
     }
 
-    private fun failedClientCacheKey(videoId: String, clientKey: String): String {
-        return "$videoId:$clientKey"
-    }
-
-    private fun pruneExpiredStreamUrls(nowMs: Long = System.currentTimeMillis()) {
-        streamUrlCache.entries.removeIf { it.value.expiresAtMs <= nowMs }
-    }
-
     fun markStreamClientFailed(videoId: String, clientKey: String?, httpStatusCode: Int?) {
         if (httpStatusCode != 403 && httpStatusCode != 429) return
         val normalizedClientKey = normalizeStreamClientKey(clientKey)
         if (normalizedClientKey.isEmpty()) return
-        failedStreamClientsUntil[failedClientCacheKey(videoId, normalizedClientKey)] =
+        failedStreamClientsUntil[normalizedClientKey] =
             System.currentTimeMillis() + FAILED_CLIENT_BACKOFF_MS
     }
 
@@ -114,10 +109,9 @@ object YTPlayerUtils {
         val normalizedClientKey = normalizeStreamClientKey(clientKey)
         if (normalizedClientKey.isEmpty()) return false
 
-        val cacheKey = failedClientCacheKey(videoId, normalizedClientKey)
-        val until = failedStreamClientsUntil[cacheKey] ?: return false
+        val until = failedStreamClientsUntil[normalizedClientKey] ?: return false
         if (until <= System.currentTimeMillis()) {
-            failedStreamClientsUntil.remove(cacheKey)
+            failedStreamClientsUntil.remove(normalizedClientKey)
             return false
         }
         return true
@@ -171,10 +165,6 @@ object YTPlayerUtils {
                         audioQuality = attempt,
                         connectivityManager = connectivityManager,
                         preferredStreamClient = preferredStreamClient,
-                        webClientPoTokenEnabled = webClientPoTokenEnabled,
-                        useVisitorData = useVisitorData,
-                        manualGvsPoToken = manualGvsPoToken,
-                        manualPlayerPoToken = manualPlayerPoToken,
                     )
                 }
             if (attemptResult.isSuccess) return@runCatching attemptResult.getOrThrow()
@@ -189,10 +179,6 @@ object YTPlayerUtils {
         audioQuality: AudioQuality,
         connectivityManager: ConnectivityManager,
         preferredStreamClient: PlayerStreamClient,
-        webClientPoTokenEnabled: Boolean = false,
-        useVisitorData: Boolean = false,
-        manualGvsPoToken: String? = null,
-        manualPlayerPoToken: String? = null,
     ): PlaybackData {
         Timber.tag(logTag).i("Fetching player response for videoId: $videoId, playlistId: $playlistId")
         val isUploadedTrack = playlistId == "MLPT" || playlistId?.startsWith("MLPT") == true
@@ -206,8 +192,7 @@ object YTPlayerUtils {
         Timber.tag(logTag).v("Signature timestamp: $signatureTimestamp")
 
         val isLoggedIn = YouTube.cookie != null
-        val sessionId = if (isLoggedIn) YouTube.dataSyncId else if (useVisitorData) YouTube.visitorData else YouTube.visitorData
-        val playerPoToken = if (webClientPoTokenEnabled) manualPlayerPoToken?.takeIf { it.isNotBlank() } else null
+        val sessionId = if (isLoggedIn) YouTube.dataSyncId else YouTube.visitorData
         Timber.tag(logTag).v("Session authentication status: ${if (isLoggedIn) "Logged in" else "Not logged in"} (sessionId=${sessionId.orEmpty()})")
 
         var format: PlayerResponse.StreamingData.Format? = null
@@ -237,9 +222,8 @@ object YTPlayerUtils {
             preferredYouTubeClient.takeIf { preferredStreamClient == PlayerStreamClient.ANDROID_VR } ?: MAIN_CLIENT
 
         Timber.tag(logTag).i("Fetching metadata response using client: ${metadataClient.clientName}")
-        val metadataPoToken = playerPoToken?.takeIf { metadataClient.clientName.startsWith("WEB", ignoreCase = true) }
         val metadataPlayerResponse = runCatching {
-            YouTube.player(videoId, apiPlaylistId, metadataClient, signatureTimestamp, metadataPoToken).getOrThrow()
+            YouTube.player(videoId, apiPlaylistId, metadataClient, signatureTimestamp).getOrThrow()
         }.getOrNull()
         val audioConfig = metadataPlayerResponse?.playerConfig?.audioConfig
         val videoDetails = metadataPlayerResponse?.videoDetails
@@ -281,8 +265,7 @@ object YTPlayerUtils {
                     metadataPlayerResponse
                 } else {
                     Timber.tag(logTag).i("Fetching player response for fallback client: ${client.clientName}")
-                    val clientPoToken = playerPoToken?.takeIf { client.clientName.startsWith("WEB", ignoreCase = true) }
-                    YouTube.player(videoId, apiPlaylistId, client, signatureTimestamp, clientPoToken).getOrNull()
+                    YouTube.player(videoId, apiPlaylistId, client, signatureTimestamp).getOrNull()
                 }
 
             if (streamPlayerResponse == null) continue
@@ -295,11 +278,8 @@ object YTPlayerUtils {
                 )
                 if (isBotDetection) {
                     botDetectedClients.add(client.clientName)
-                    val normalizedClientKey = normalizeStreamClientKey(client.clientName)
-                    if (normalizedClientKey.isNotEmpty()) {
-                        failedStreamClientsUntil[failedClientCacheKey(videoId, normalizedClientKey)] =
-                            System.currentTimeMillis() + FAILED_CLIENT_BACKOFF_MS
-                    }
+                    failedStreamClientsUntil[normalizeStreamClientKey(client.clientName)] =
+                        System.currentTimeMillis() + FAILED_CLIENT_BACKOFF_MS
                 }
                 continue
             }
@@ -317,7 +297,6 @@ object YTPlayerUtils {
             var selectedFormat: PlayerResponse.StreamingData.Format? = null
             var selectedUrl: String? = null
 
-            pruneExpiredStreamUrls()
             for (candidate in candidates.asSequence().take(6)) {
                 if (isLoggedIn && expectedDurationMs != null && isLikelyPreview(candidate, expectedDurationMs)) continue
                 val cacheKey = buildCacheKey(videoId, candidate.itag)
@@ -326,7 +305,6 @@ object YTPlayerUtils {
                     if (cached != null && cached.expiresAtMs > System.currentTimeMillis()) {
                         cached.url
                     } else {
-                        if (cached != null) streamUrlCache.remove(cacheKey)
                         findUrlOrNull(candidate, videoId, client)
                     } ?: continue
                 selectedFormat = candidate
@@ -409,12 +387,10 @@ object YTPlayerUtils {
 
         Timber.tag(logTag).i("Successfully obtained playback data with format: ${format.mimeType}, bitrate: ${format.bitrate}")
 
-        val nowMs = System.currentTimeMillis()
-        pruneExpiredStreamUrls(nowMs)
         streamUrlCache[buildCacheKey(videoId, format.itag)] =
             CachedStreamUrl(
                 url = streamUrl,
-                expiresAtMs = nowMs + (streamExpiresInSeconds * 1000L),
+                expiresAtMs = System.currentTimeMillis() + (streamExpiresInSeconds * 1000L),
             )
 
         if (!isUploadedTrack) {
@@ -468,7 +444,7 @@ object YTPlayerUtils {
 
         val effectiveQuality =
             when (audioQuality) {
-                AudioQuality.AUTO -> if (networkMetered) AudioQuality.LOW else AudioQuality.HIGH
+                AudioQuality.AUTO -> AudioQuality.HIGH
                 else -> audioQuality
             }
 

@@ -1,0 +1,146 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Project: wavyn-music (Wavyn Music Android app)
+//
+// Collection: users
+// Document ID: {userId} (matches Firebase Auth request.auth.uid)
+// Access: Strictly private; read, create, update, and delete are
+//         allowed only for the authenticated document owner.
+// Fields:
+//   - uid: string (required, immutable, must equal userId, 1-128 chars)
+//          Firebase Auth UID of the profile owner.
+//   - displayName: string (required, 1-100 chars)
+//          User's display name.
+//   - email: string (optional, valid email format, 1-254 chars)
+//          User's email address (PII - owner-only access).
+//   - photoUrl: string (optional, http/https URL, 1-2048 chars)
+//          URL to the user's profile avatar image.
+//   - phoneNumber: string (optional, 1-32 chars)
+//          User's phone number (PII - owner-only access).
+//   - updatedAt: timestamp | int (required, non-negative int or timestamp
+//          not more than 5 minutes in the future)
+//          Last profile update time (serverTimestamp or epoch millis).
+//
+// All other collections, documents, and subcollections are denied
+// by default.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the resource path
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Validate that all required fields exist on the incoming document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the incoming document contains only allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Ensure specified fields cannot be modified during an update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate URL format (must start with https:// or http://)
+    function isValidUrl(url) {
+      return url is string &&
+             (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    // Validate email format
+    function isValidEmail(email) {
+      return email is string &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    // Validate user profile schema, types, size limits, and formats.
+    // Must be called in BOTH create and update rules.
+    function isValidUser(data, userId) {
+      return hasRequiredFields(['uid', 'displayName', 'updatedAt']) &&
+             hasOnlyAllowedFields([
+               'uid',
+               'displayName',
+               'email',
+               'photoUrl',
+               'phoneNumber',
+               'updatedAt'
+             ]) &&
+             // uid: required, must match document ID (and auth UID via isOwner)
+             data.uid is string &&
+             data.uid == userId &&
+             data.uid.size() >= 1 &&
+             data.uid.size() <= 128 &&
+             // displayName: required string, max 100 chars
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 100 &&
+             // email: optional string, valid format, max 254 chars
+             (!('email' in data) ||
+               (data.email is string &&
+                data.email.size() >= 1 &&
+                data.email.size() <= 254 &&
+                isValidEmail(data.email))) &&
+             // photoUrl: optional string, http/https URL, max 2048 chars
+             (!('photoUrl' in data) ||
+               (data.photoUrl is string &&
+                data.photoUrl.size() >= 1 &&
+                data.photoUrl.size() <= 2048 &&
+                isValidUrl(data.photoUrl))) &&
+             // phoneNumber: optional string, max 32 chars
+             (!('phoneNumber' in data) ||
+               (data.phoneNumber is string &&
+                data.phoneNumber.size() >= 1 &&
+                data.phoneNumber.size() <= 32)) &&
+             // updatedAt: required timestamp (bounded against far future) or non-negative int
+             ((data.updatedAt is timestamp &&
+               data.updatedAt <= request.time + duration.value(5, 'm')) ||
+              (data.updatedAt is int &&
+               data.updatedAt >= 0));
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Private user profile documents (strictly owner-only due to PII)
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidUser(request.resource.data, userId);
+      allow update: if isOwner(userId) &&
+                       isValidUser(request.resource.data, userId) &&
+                       areImmutableFieldsUnchanged(['uid']);
+      allow delete: if isOwner(userId);
+    }
+
+    // Default deny all other paths and subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
