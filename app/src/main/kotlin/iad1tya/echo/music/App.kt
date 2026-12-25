@@ -33,6 +33,7 @@ import iad1tya.echo.music.extensions.toEnum
 import iad1tya.echo.music.extensions.toInetSocketAddress
 import iad1tya.echo.music.utils.CrashHandler
 import iad1tya.echo.music.utils.DiagnosticsLogTree
+import iad1tya.echo.music.utils.UpdateCheckWorker
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
 import iad1tya.echo.music.utils.reportException
@@ -65,6 +66,7 @@ class App : Application(), SingletonImageLoader.Factory {
         WavynCanvas.initialize(BuildConfig.CANVAS_BEARER_TOKEN)
         AppContextHolder.initialize(this)
         Thread.setDefaultUncaughtExceptionHandler(CrashHandler(applicationContext))
+        UpdateCheckWorker.schedule(this)
         Timber.plant(Timber.DebugTree())
         Timber.plant(DiagnosticsLogTree())
 
