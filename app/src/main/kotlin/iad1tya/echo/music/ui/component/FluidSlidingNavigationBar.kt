@@ -298,6 +298,10 @@ fun FluidSlidingNavigationBar(
                                     }
                                     .clip(RoundedCornerShape(24.dp))
                                     .background(
+                                        if (pureBlack) Color(0xFF14161D)
+                                        else MaterialTheme.colorScheme.surfaceContainerHigh
+                                    )
+                                    .background(
                                         Brush.horizontalGradient(
                                             colors = listOf(pillColorStart, pillColorEnd)
                                         )

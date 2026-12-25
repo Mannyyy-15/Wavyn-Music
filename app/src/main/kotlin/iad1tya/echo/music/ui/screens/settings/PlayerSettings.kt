@@ -290,7 +290,7 @@ fun PlayerSettings(
         DownloadRetryLimitKey,
         defaultValue = 2
     )
-    var showPlayerAudioSection by remember { mutableStateOf(false) }
+    var showPlayerAudioSection by remember { mutableStateOf(true) }
     var showQueueDownloadsSection by remember { mutableStateOf(false) }
     var showMiscControlsSection by remember { mutableStateOf(false) }
 

@@ -946,9 +946,9 @@ private fun StepHint(
 
 private fun connectionStateLabel(state: ConnectionState): String =
     when (state) {
-        ConnectionState.DISCONNECTED -> "Offline"
+        ConnectionState.DISCONNECTED -> "Tap to connect"
         ConnectionState.CONNECTING -> "Connecting"
         ConnectionState.RECONNECTING -> "Reconnecting"
         ConnectionState.CONNECTED -> "Online"
-        ConnectionState.ERROR -> "Error"
+        ConnectionState.ERROR -> "Tap to retry"
     }

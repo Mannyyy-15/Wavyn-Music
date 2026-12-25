@@ -51,7 +51,8 @@ constructor(
                             )
                         }
                     } else {
-                        _viewState.value = _viewState.value.copy(isLoading = true)
+                        // Clear stale results immediately so old tracks never flash for the new query.
+                        _viewState.value = SearchSuggestionViewState(isLoading = true)
                         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
                         val (suggestionResult, songSearchResult, albumSearchResult) = coroutineScope {
                             val suggestionsDeferred = async(Dispatchers.IO) {
@@ -75,7 +76,7 @@ constructor(
                             .distinct()
                             .take(5)
 
-                        val songs = (songSearchResult?.items ?: suggestionResult?.recommendedItems)
+                        val songs = songSearchResult?.items
                             .orEmpty()
                             .filterIsInstance<SongItem>()
                             .distinctBy { it.id }
