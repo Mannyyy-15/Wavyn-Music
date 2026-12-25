@@ -1,21 +1,23 @@
-# Wavyn Music v5.0.0
+# Wavyn Music v5.1.0
 
-### Major Milestone Release
+### UI/UX Polish, Performance & Cleanup
 
-- **New Package Identity**: changed `applicationId` from `iad1tya.echo.music` to **`com.manthan.wavyn.music`**.
-  - **Important:** Because this is a new Android package name, install `Wavyn-Music-v5.0.0-universal.apk` as a fresh install (and uninstall the old `v4.x` app afterward). All future `v5.x` updates will install smoothly in place!
-- **Firebase Auth & Firestore (`wavyn-music`)**:
-  - **Native Google Sign-In** via Android **Credential Manager** (real bottom-sheet picker showing your phone's Google accounts).
-  - **Email / Password** sign-in & sign-up.
-  - **Phone Number OTP** verification.
-  - **Firestore user profile sync** (`users/{uid}`) secured with owner-only `firestore.rules`.
-- **Spotify Chrome Custom Tabs + OAuth 2.0 PKCE**: fast login reusing your Chrome session, autofill, and account picker (`wavynmusic://spotify-callback`, no Client Secret stored in app).
-- **Faster, More Reliable Playback (`Source error` Fix)**:
-  - Reordered stream fallback clients to prioritize fastest, highest-reliability clients (`ANDROID_MUSIC`, `IOS`, `IOS_MUSIC`, `TVHTML5_SIMPLY_EMBEDDED_PLAYER`) over failing `MOBILE`/`ANDROID_VR` clients.
-  - Added strict fail-fast timeouts (`4s` connect/read, `6s` call timeout) so dead fallback URLs never stall song startup.
-  - Kept `AUTO` quality at `HIGH` for consistently crisp audio playback.
+- **Deleted `web/` Companion App**: removed the mock-data web prototype and its CI job to keep the repo focused purely on Android.
+- **In-Place Search**: tapping the search bar now expands **directly inside `SearchScreen`** (no second overlay input bar), hides browse cards, shows Recent Searches cleanly underneath, and fixes back navigation and spacing.
+- **Home Screen Stability**: stopped already-loaded sections from flashing back to grey shimmer blocks when returning to Home, and allowed 2-line quick-pick song titles so fewer titles get truncated.
+- **Stats Page Redesign**: new translucent glass hero card highlighting **Listening Time** and **Total Plays** side by side, tighter cards, unobtrusive shuffle button, and transparent top bar over the animated mesh background (no flat black patches).
+- **Smoother Player & Honest Controls**:
+  - Track-seeded **Waveform Seekbar** that isolates animation reads inside `Canvas` so time labels never recompose per frame.
+  - Lighter **Fluid Mesh** & **Glow** backgrounds with cached brushes and paused animations when the player sheet is collapsed.
+  - Simplified **`PlayerSettings`** into clean grouped cards and hid unimplemented stubbed controls (Crossfade & `HIFI_EXPERIMENTAL`).
+- **Modernized Settings & Library**:
+  - **`UpdaterSettings`**: added a current-version hero card with status badge (`Up to date` / `Checking` / `Update available`) and primary **Check for Updates** button.
+  - Modernized **`Appearance`**, **`Content`**, **`Privacy`**, and **`Storage`** settings into clean grouped translucent cards with proper top inset clearance.
+  - Removed dead **Discord** and **Last.fm** settings routes and unused files.
+  - Polished **`LibraryMixScreen`** and **`LocalPlaylistScreen`** cards, headers, and spacing.
+- **Faster Cold Start**: replaced the plain `#000000` launch background with `#0E1117` + Android 12+ branded splash screen attributes and deferred `ListenTogetherManager.initialize()` past the first frame.
 
 ### Notes
 
-- Download `Wavyn-Music-v5.0.0-universal.apk` below for the fresh install.
+- Installs **in place** over `v5.0.0` (`com.manthan.wavyn.music`, `versionCode 510`).
 - Signed with **APK Signature Scheme v2 + v3** (`SHA-256: 19c87093b1a6d8649c5e4d572c2b71e99d2832e166a756f217773753c8e20cfd`).

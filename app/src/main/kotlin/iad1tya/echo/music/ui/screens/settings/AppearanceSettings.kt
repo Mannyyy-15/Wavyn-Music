@@ -507,19 +507,27 @@ fun AppearanceSettings(
         }
     }
 
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Spacer(
-            Modifier.windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(
-                    WindowInsetsSides.Top
+            Modifier
+                .windowInsetsPadding(
+                    LocalPlayerAwareWindowInsets.current.only(
+                        WindowInsetsSides.Top
+                    )
                 )
-            )
+                .height(8.dp)
         )
 
         if (showDensityScaleDialog) {
@@ -582,8 +590,19 @@ fun AppearanceSettings(
         }
 
         // Player Section
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
+            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        ) {
+        Column {
         PreferenceEntry(
-            title = { Text("Player") },
+            title = { Text("Player", fontWeight = FontWeight.SemiBold) },
+            description = "Background, buttons, artwork & slider style",
             icon = { Icon(rememberVectorPainter(Icons.Rounded.Gradient), null) },
             trailingContent = {
                 Icon(
@@ -677,12 +696,12 @@ fun AppearanceSettings(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    shape = RoundedCornerShape(12.dp),
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f)
                     ),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 ) {
                     Column(
@@ -804,8 +823,22 @@ fun AppearanceSettings(
         }
 
         // Lyrics Section
+        }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
+            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        ) {
+        Column {
         PreferenceEntry(
-            title = { Text("Lyrics") },
+            title = { Text("Lyrics", fontWeight = FontWeight.SemiBold) },
+            description = "Alignment, animation, glow & text sizing",
             icon = { Icon(rememberVectorPainter(Icons.Rounded.Lyrics), null) },
             trailingContent = {
                 Icon(
@@ -896,12 +929,12 @@ fun AppearanceSettings(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    shape = RoundedCornerShape(12.dp),
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f)
                     ),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 ) {
                     Column(
@@ -927,12 +960,12 @@ fun AppearanceSettings(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    shape = RoundedCornerShape(12.dp),
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f)
                     ),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 ) {
                     Column(
@@ -957,8 +990,22 @@ fun AppearanceSettings(
         }
 
         // Misc Section
+        }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
+            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        ) {
+        Column {
         PreferenceEntry(
-            title = { Text("Misc") },
+            title = { Text("Misc", fontWeight = FontWeight.SemiBold) },
+            description = "Theme mode, font, density, navbar & grid",
             icon = { Icon(painterResource(R.drawable.tune), null) },
             trailingContent = {
                 Icon(
@@ -1114,41 +1161,14 @@ fun AppearanceSettings(
 
             }
         }
+        }
+        }
+
+        Spacer(Modifier.height(24.dp))
     }
 
-    Box {
-        // Blurred gradient background
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(100.dp)
-                .zIndex(10f)
-                .then(
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        Modifier.graphicsLayer {
-                            renderEffect = android.graphics.RenderEffect.createBlurEffect(
-                                36f,
-                                36f,
-                                android.graphics.Shader.TileMode.CLAMP
-                            ).asComposeRenderEffect()
-                        }
-                    } else {
-                        Modifier
-                    }
-                )
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f),
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-        
         TopAppBar(
-            title = { 
+            title = {
                 Text(
                     text = stringResource(R.string.appearance),
                     style = MaterialTheme.typography.titleLarge.copy(
@@ -1169,10 +1189,12 @@ fun AppearanceSettings(
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = Color.Transparent,
-                scrolledContainerColor = Color.Transparent
+                containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.96f),
+                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                titleContentColor = MaterialTheme.colorScheme.onBackground,
             ),
-            modifier = Modifier.zIndex(11f)
+            scrollBehavior = scrollBehavior,
+            modifier = Modifier.align(Alignment.TopCenter),
         )
     }
 }

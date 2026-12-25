@@ -12,6 +12,7 @@ import android.util.Log
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.core.net.toUri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
@@ -29,6 +31,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -360,21 +364,42 @@ fun ContentSettings(
         )
     }
 
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
     Column(
         Modifier
+            .fillMaxSize()
             .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Spacer(
-            Modifier.windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(
-                    WindowInsetsSides.Top
+            Modifier
+                .windowInsetsPadding(
+                    LocalPlayerAwareWindowInsets.current.only(
+                        WindowInsetsSides.Top
+                    )
                 )
-            )
+                .height(8.dp)
         )
-        
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
+            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        ) {
+        Column {
         PreferenceEntry(
-            title = { Text("Content & Playback") },
+            title = { Text("Content & Playback", fontWeight = FontWeight.SemiBold) },
+            description = "Language, country, filters & stream client",
             icon = { Icon(painterResource(R.drawable.play), null) },
             trailingContent = {
                 Icon(
@@ -488,7 +513,19 @@ fun ContentSettings(
         )
             }
         }
+        }
+        }
 
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
+            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        ) {
+        Column {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             PreferenceEntry(
                 title = { Text(stringResource(R.string.app_language)) },
@@ -583,8 +620,22 @@ fun ContentSettings(
             }
         )
 
+        }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
+            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        ) {
+        Column {
         PreferenceEntry(
-            title = { Text(stringResource(R.string.lyrics)) },
+            title = { Text(stringResource(R.string.lyrics), fontWeight = FontWeight.SemiBold) },
+            description = "Providers, priority, romanization & preload",
             icon = { Icon(painterResource(R.drawable.lyrics), null) },
             trailingContent = {
                 Icon(
@@ -708,11 +759,22 @@ fun ContentSettings(
                 )
             }
         }
+        }
+        }
 
-
-
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
+            ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        ) {
+        Column {
         PreferenceEntry(
-            title = { Text(stringResource(R.string.misc)) },
+            title = { Text(stringResource(R.string.misc), fontWeight = FontWeight.SemiBold) },
+            description = "Top list size & quick picks source",
             icon = { Icon(painterResource(R.drawable.tune), null) },
             trailingContent = {
                 Icon(
@@ -747,41 +809,14 @@ fun ContentSettings(
         )
             }
         }
+        }
+        }
+
+        Spacer(Modifier.height(24.dp))
     }
 
-    Box {
-        // Blurred gradient background
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(100.dp)
-                .zIndex(10f)
-                .then(
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        Modifier.graphicsLayer {
-                            renderEffect = android.graphics.RenderEffect.createBlurEffect(
-                                25f,
-                                25f,
-                                android.graphics.Shader.TileMode.CLAMP
-                            ).asComposeRenderEffect()
-                        }
-                    } else {
-                        Modifier
-                    }
-                )
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f),
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-        
         TopAppBar(
-            title = { 
+            title = {
                 Text(
                     text = stringResource(R.string.content),
                     style = MaterialTheme.typography.titleLarge.copy(
@@ -802,10 +837,12 @@ fun ContentSettings(
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = Color.Transparent,
-                scrolledContainerColor = Color.Transparent
+                containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.96f),
+                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                titleContentColor = MaterialTheme.colorScheme.onBackground,
             ),
-            modifier = Modifier.zIndex(11f)
+            scrollBehavior = scrollBehavior,
+            modifier = Modifier.align(Alignment.TopCenter),
         )
     }
 }

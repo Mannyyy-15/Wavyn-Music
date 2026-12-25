@@ -76,10 +76,7 @@ import iad1tya.echo.music.ui.screens.settings.StorageSettings
 import iad1tya.echo.music.ui.screens.settings.SupporterScreen
 import iad1tya.echo.music.ui.screens.settings.UpdaterScreen
 import iad1tya.echo.music.ui.screens.settings.AiSettings
-import iad1tya.echo.music.ui.screens.settings.DiscordLoginScreen
 import iad1tya.echo.music.ui.screens.settings.DiagnosticsSettings
-import iad1tya.echo.music.ui.screens.settings.DiscordSettings
-import iad1tya.echo.music.ui.screens.settings.LastFMSettings
 import iad1tya.echo.music.ui.screens.settings.NetworkTroubleshootSettings
 import iad1tya.echo.music.ui.utils.ShowMediaInfo
 import iad1tya.echo.music.utils.rememberEnumPreference
@@ -487,15 +484,6 @@ fun NavGraphBuilder.navigationBuilder(
     }
     composable("settings/ai") {
         AiSettings(navController, scrollBehavior)
-    }
-    composable("settings/discord") {
-        DiscordSettings(navController, scrollBehavior)
-    }
-    composable("settings/discord/login") {
-        DiscordLoginScreen(navController)
-    }
-    composable("settings/lastfm") {
-        LastFMSettings(navController, scrollBehavior)
     }
     composable("listen_together") {
         ListenTogetherScreen(navController)

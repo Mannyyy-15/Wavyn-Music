@@ -2,10 +2,9 @@ package iad1tya.echo.music.ui.screens.settings
 
 import android.os.Build
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,36 +13,54 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.BrightnessHigh
+import androidx.compose.material.icons.rounded.ClearAll
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Swipe
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
-import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -55,60 +72,84 @@ import androidx.compose.ui.zIndex
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.AudioArAutoCalibrateKey
+import iad1tya.echo.music.constants.AudioArEnabledKey
+import iad1tya.echo.music.constants.AudioArSensitivityKey
 import iad1tya.echo.music.constants.AudioNormalizationKey
+import iad1tya.echo.music.constants.AudioOffload
 import iad1tya.echo.music.constants.AudioQuality
 import iad1tya.echo.music.constants.AudioQualityKey
-import iad1tya.echo.music.constants.AudioOffload
 import iad1tya.echo.music.constants.AutoDownloadOnLikeKey
 import iad1tya.echo.music.constants.AutoLoadMoreKey
-import iad1tya.echo.music.constants.CrossfadeDurationKey
-import iad1tya.echo.music.constants.CrossfadeEnabledKey
-import iad1tya.echo.music.constants.CrossfadeGaplessKey
-import iad1tya.echo.music.constants.DisableLoadMoreWhenRepeatAllKey
 import iad1tya.echo.music.constants.AutoSkipNextOnErrorKey
+import iad1tya.echo.music.constants.DisableLoadMoreWhenRepeatAllKey
 import iad1tya.echo.music.constants.DoubleTapToLikeKey
 import iad1tya.echo.music.constants.DownloadAutoRetryKey
 import iad1tya.echo.music.constants.DownloadChargingOnlyKey
 import iad1tya.echo.music.constants.DownloadRetryLimitKey
 import iad1tya.echo.music.constants.DownloadWifiOnlyKey
+import iad1tya.echo.music.constants.ForceStopOnTaskClearKey
 import iad1tya.echo.music.constants.GestureDoubleTapSeekKey
 import iad1tya.echo.music.constants.GestureVerticalControlsKey
+import iad1tya.echo.music.constants.HistoryDuration
 import iad1tya.echo.music.constants.KeepScreenOn
 import iad1tya.echo.music.constants.MusicHapticsEnabledKey
 import iad1tya.echo.music.constants.PauseOnMute
 import iad1tya.echo.music.constants.PersistentQueueKey
+import iad1tya.echo.music.constants.PremiumVisualizerKey
 import iad1tya.echo.music.constants.PreventDuplicateTracksInQueueKey
-import iad1tya.echo.music.constants.RememberShuffleAndRepeatKey
-import iad1tya.echo.music.constants.ResumeOnBluetoothConnectKey
-import iad1tya.echo.music.constants.SimilarContent
-import iad1tya.echo.music.constants.SkipSilenceKey
-import iad1tya.echo.music.constants.AudioEngineMode
-import iad1tya.echo.music.constants.AudioEngineModeKey
 import iad1tya.echo.music.constants.ProEqEnabledKey
 import iad1tya.echo.music.constants.ProEqGainDbKey
+import iad1tya.echo.music.constants.RememberShuffleAndRepeatKey
+import iad1tya.echo.music.constants.ResumeOnBluetoothConnectKey
+import iad1tya.echo.music.constants.SeekExtraSeconds
+import iad1tya.echo.music.constants.SimilarContent
+import iad1tya.echo.music.constants.SkipSilenceKey
 import iad1tya.echo.music.constants.SpatialAudioEnabledKey
 import iad1tya.echo.music.constants.SpatialAudioStrengthKey
-import iad1tya.echo.music.constants.AudioArEnabledKey
-import iad1tya.echo.music.constants.AudioArAutoCalibrateKey
-import iad1tya.echo.music.constants.AudioArSensitivityKey
-import iad1tya.echo.music.constants.ForceStopOnTaskClearKey
 import iad1tya.echo.music.constants.StopMusicOnTaskClearKey
 import iad1tya.echo.music.constants.TTSAnnouncementEnabledKey
-import iad1tya.echo.music.constants.PremiumVisualizerKey
 import iad1tya.echo.music.constants.TapAlbumArtForLyricsKey
-import iad1tya.echo.music.constants.HistoryDuration
-import iad1tya.echo.music.constants.SeekExtraSeconds
+import iad1tya.echo.music.ui.component.ButtonPreference
 import iad1tya.echo.music.ui.component.EnumListPreference
 import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.ui.component.ListPreference
-import iad1tya.echo.music.ui.component.PreferenceEntry
 import iad1tya.echo.music.ui.component.SliderPreference
 import iad1tya.echo.music.ui.component.SwitchPreference
-import iad1tya.echo.music.ui.component.ButtonPreference
 import iad1tya.echo.music.ui.utils.backToMain
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberPreference
+import kotlin.math.abs
 import kotlin.math.roundToInt
+
+@Composable
+private fun SettingsSectionCard(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = MaterialTheme.typography.titleSmall.letterSpacing
+            ),
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp)
+        )
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            content = content
+        )
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,7 +163,6 @@ fun PlayerSettings(
         AudioQualityKey,
         defaultValue = AudioQuality.AUTO
     )
-
     val (persistentQueue, onPersistentQueueChange) = rememberPreference(
         PersistentQueueKey,
         defaultValue = true
@@ -135,14 +175,9 @@ fun PlayerSettings(
         AudioNormalizationKey,
         defaultValue = true
     )
-
     val (audioOffload, onAudioOffloadChange) = rememberPreference(
         key = AudioOffload,
         defaultValue = false
-    )
-    val (audioEngineMode, onAudioEngineModeChange) = rememberEnumPreference(
-        AudioEngineModeKey,
-        defaultValue = AudioEngineMode.STANDARD
     )
     val (proEqEnabled, onProEqEnabledChange) = rememberPreference(
         ProEqEnabledKey,
@@ -172,12 +207,10 @@ fun PlayerSettings(
         AudioArSensitivityKey,
         defaultValue = 1f
     )
-
     val (seekExtraSeconds, onSeekExtraSeconds) = rememberPreference(
         SeekExtraSeconds,
         defaultValue = false
     )
-
     val (autoLoadMore, onAutoLoadMoreChange) = rememberPreference(
         AutoLoadMoreKey,
         defaultValue = true
@@ -226,20 +259,6 @@ fun PlayerSettings(
         HistoryDuration,
         defaultValue = 30f
     )
-
-    // New feature preferences
-    val (crossfadeEnabled, onCrossfadeEnabledChange) = rememberPreference(
-        CrossfadeEnabledKey,
-        defaultValue = false
-    )
-    val (crossfadeDuration, onCrossfadeDurationChange) = rememberPreference(
-        CrossfadeDurationKey,
-        defaultValue = 3f
-    )
-    val (crossfadeGapless, onCrossfadeGaplessChange) = rememberPreference(
-        CrossfadeGaplessKey,
-        defaultValue = false
-    )
     val (resumeOnBluetooth, onResumeOnBluetoothChange) = rememberPreference(
         ResumeOnBluetoothConnectKey,
         defaultValue = false
@@ -260,12 +279,10 @@ fun PlayerSettings(
         RememberShuffleAndRepeatKey,
         defaultValue = true
     )
-
     val (ttsAnnouncementEnabled, onTtsAnnouncementEnabledChange) = rememberPreference(
         TTSAnnouncementEnabledKey,
         defaultValue = false
     )
-
     val (musicHapticsEnabled, onMusicHapticsEnabledChange) = rememberPreference(
         MusicHapticsEnabledKey,
         defaultValue = false
@@ -290,9 +307,29 @@ fun PlayerSettings(
         DownloadRetryLimitKey,
         defaultValue = 2
     )
-    var showPlayerAudioSection by remember { mutableStateOf(true) }
-    var showQueueDownloadsSection by remember { mutableStateOf(false) }
-    var showMiscControlsSection by remember { mutableStateOf(false) }
+
+    val topBarBlurEffect = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            android.graphics.RenderEffect.createBlurEffect(
+                25f,
+                25f,
+                android.graphics.Shader.TileMode.CLAMP
+            ).asComposeRenderEffect()
+        } else {
+            null
+        }
+    }
+
+    val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
+    val headerScrimBrush = remember(surfaceVariant) {
+        Brush.verticalGradient(
+            colors = listOf(
+                surfaceVariant.copy(alpha = 0.95f),
+                surfaceVariant.copy(alpha = 0.88f),
+                Color.Transparent
+            )
+        )
+    }
 
     Column(
         Modifier
@@ -307,445 +344,374 @@ fun PlayerSettings(
             )
         )
 
-        PreferenceEntry(
-            title = { Text("Player & Audio") },
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.GraphicEq), null) },
-            trailingContent = {
-                Icon(
-                    painter = rememberVectorPainter(if (showPlayerAudioSection) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore),
-                    contentDescription = null
-                )
-            },
-            onClick = { showPlayerAudioSection = !showPlayerAudioSection }
-        )
+        // 1. Playback (crossfade stub intentionally hidden until implemented in MusicService)
+        SettingsSectionCard(title = "Playback") {
+            SwitchPreference(
+                title = { Text(stringResource(R.string.skip_silence)) },
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.FastForward), null) },
+                checked = skipSilence,
+                onCheckedChange = onSkipSilenceChange
+            )
 
-        AnimatedVisibility(visible = showPlayerAudioSection) {
-            Column {
+            SwitchPreference(
+                title = { Text(stringResource(R.string.seek_seconds_addup)) },
+                description = stringResource(R.string.seek_seconds_addup_description),
+                icon = { Icon(rememberVectorPainter(Icons.AutoMirrored.Rounded.ArrowForward), null) },
+                checked = seekExtraSeconds,
+                onCheckedChange = onSeekExtraSeconds
+            )
 
-        EnumListPreference(
-            title = { Text(stringResource(R.string.audio_quality)) },
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.GraphicEq), null) },
-            selectedValue = audioQuality,
-            onValueSelected = onAudioQualityChange,
-            valueText = {
-                when (it) {
-                    AudioQuality.AUTO -> stringResource(R.string.audio_quality_auto)
-                    AudioQuality.HIGH -> stringResource(R.string.audio_quality_high)
-                    AudioQuality.LOW -> stringResource(R.string.audio_quality_low)
-                }
-            }
-        )
+            SwitchPreference(
+                title = { Text("Resume on Bluetooth connect") },
+                description = "Auto-resume playback when connecting Bluetooth audio device",
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.Bluetooth), null) },
+                checked = resumeOnBluetooth,
+                onCheckedChange = onResumeOnBluetoothChange
+            )
 
-        SliderPreference(
-            title = { Text(stringResource(R.string.history_duration)) },
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.History), null) },
-            value = historyDuration,
-            onValueChange = onHistoryDurationChange,
-        )
+            SwitchPreference(
+                title = { Text("Pause on mute") },
+                description = "Pause playback when volume is muted",
+                icon = { Icon(rememberVectorPainter(Icons.AutoMirrored.Rounded.VolumeOff), null) },
+                checked = pauseOnMute,
+                onCheckedChange = onPauseOnMuteChange
+            )
 
-        SwitchPreference(
-            title = { Text(stringResource(R.string.skip_silence)) },
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.FastForward), null) },
-            checked = skipSilence,
-            onCheckedChange = onSkipSilenceChange
-        )
-
-        SwitchPreference(
-            title = { Text(stringResource(R.string.audio_normalization)) },
-            icon = { Icon(rememberVectorPainter(Icons.AutoMirrored.Rounded.VolumeUp), null) },
-            checked = audioNormalization,
-            onCheckedChange = onAudioNormalizationChange
-        )
-
-        SwitchPreference(
-            title = { Text(stringResource(R.string.audio_offload)) },
-            description = stringResource(R.string.audio_offload_description),
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.Speed), null) },
-            checked = audioOffload,
-            onCheckedChange = onAudioOffloadChange
-        )
-
-        ListPreference(
-            title = { Text("Audio engine") },
-            icon = { Icon(painterResource(R.drawable.graphic_eq), null) },
-            selectedValue = audioEngineMode,
-            values = listOf(AudioEngineMode.STANDARD),
-            onValueSelected = onAudioEngineModeChange,
-            valueText = {
-                when (it) {
-                    AudioEngineMode.STANDARD -> "Standard"
-                    AudioEngineMode.HIFI_EXPERIMENTAL -> "Hi-Fi Experimental (Coming soon)"
-                }
-            }
-        )
-
-        SwitchPreference(
-            title = { Text("Pro EQ") },
-            description = "Enable gain staging and louder/cleaner response profile",
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.Equalizer), null) },
-            checked = proEqEnabled,
-            onCheckedChange = onProEqEnabledChange
-        )
-
-        if (proEqEnabled) {
-            val preampOptions = listOf(-8f, -4f, 0f, 4f, 8f)
-            ListPreference(
-                title = { Text("Preamp gain") },
-                icon = { Icon(rememberVectorPainter(Icons.AutoMirrored.Rounded.VolumeUp), null) },
-                selectedValue = preampOptions.minByOrNull { kotlin.math.abs(it - proEqGain) } ?: 0f,
-                values = preampOptions,
-                valueText = { "${it.roundToInt()} dB" },
-                onValueSelected = onProEqGainChange
+            SliderPreference(
+                title = { Text(stringResource(R.string.history_duration)) },
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.History), null) },
+                value = historyDuration,
+                onValueChange = onHistoryDurationChange,
             )
         }
 
-        SwitchPreference(
-            title = { Text("Spatial audio (Beta)") },
-            description = "Virtualizer-based spatial widening for headphones",
-            icon = { Icon(painterResource(R.drawable.headphone_custom), null) },
-            checked = spatialAudioEnabled,
-            onCheckedChange = onSpatialAudioEnabledChange
-        )
-
-        if (spatialAudioEnabled) {
-            val spatialOptions = listOf(0, 250, 500, 750, 1000)
-            ListPreference(
-                title = { Text("Spatial strength") },
-                icon = { Icon(rememberVectorPainter(Icons.Rounded.Tune), null) },
-                selectedValue = spatialOptions.minByOrNull { kotlin.math.abs(it - spatialAudioStrength) } ?: 500,
-                values = spatialOptions,
+        // 2. Audio Quality & Output (AudioEngineMode.HIFI_EXPERIMENTAL stub intentionally hidden)
+        SettingsSectionCard(title = "Audio Quality & Output") {
+            EnumListPreference(
+                title = { Text(stringResource(R.string.audio_quality)) },
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.GraphicEq), null) },
+                selectedValue = audioQuality,
+                onValueSelected = onAudioQualityChange,
                 valueText = {
                     when (it) {
-                        0 -> "Off"
-                        250 -> "Low"
-                        500 -> "Medium"
-                        750 -> "High"
-                        else -> "Max"
+                        AudioQuality.AUTO -> stringResource(R.string.audio_quality_auto)
+                        AudioQuality.HIGH -> stringResource(R.string.audio_quality_high)
+                        AudioQuality.LOW -> stringResource(R.string.audio_quality_low)
                     }
-                },
-                onValueSelected = onSpatialAudioStrengthChange
+                }
             )
-        }
 
-        // Audio AR (Spatial Audio Augmented Reality)
-        SwitchPreference(
-            title = { Text("Spatial Audio AR (Beta)") },
-            description = "Rotate soundstage based on device movement (needs headphones)",
-            icon = { Icon(painterResource(R.drawable.headphone_custom), null) },
-            checked = audioArEnabled,
-            onCheckedChange = onAudioArEnabledChange
-        )
-
-        if (audioArEnabled) {
             SwitchPreference(
-                title = { Text("Auto-calibration") },
-                description = "Automatically adjust center point when head is stable",
-                icon = { Icon(rememberVectorPainter(Icons.Rounded.Tune), null) },
-                checked = audioArAutoCalibrate,
-                onCheckedChange = onAudioArAutoCalibrateChange
+                title = { Text(stringResource(R.string.audio_normalization)) },
+                icon = { Icon(rememberVectorPainter(Icons.AutoMirrored.Rounded.VolumeUp), null) },
+                checked = audioNormalization,
+                onCheckedChange = onAudioNormalizationChange
             )
 
-            val sensitivityOptions = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f)
-            ListPreference(
-                title = { Text("Soundstage depth (sensitivity)") },
-                icon = { Icon(rememberVectorPainter(Icons.Rounded.Tune), null) },
-                selectedValue = sensitivityOptions.minByOrNull { kotlin.math.abs(it - audioArSensitivity) } ?: 1f,
-                values = sensitivityOptions,
-                valueText = { String.format("%.2fx", it) },
-                onValueSelected = onAudioArSensitivityChange
+            SwitchPreference(
+                title = { Text(stringResource(R.string.audio_offload)) },
+                description = stringResource(R.string.audio_offload_description),
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.Speed), null) },
+                checked = audioOffload,
+                onCheckedChange = onAudioOffloadChange
             )
 
-            ButtonPreference(
-                title = { Text("Recenter Audio") },
-                description = "Set current device orientation as front",
-                icon = { Icon(rememberVectorPainter(Icons.Rounded.Tune), null) },
-                onClick = onRecenterAudioClick
+            SwitchPreference(
+                title = { Text("Pro EQ") },
+                description = "Enable gain staging and louder/cleaner response profile",
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.Equalizer), null) },
+                checked = proEqEnabled,
+                onCheckedChange = onProEqEnabledChange
             )
-        }
 
-        SwitchPreference(
-            title = { Text("Crossfade") },
-            description = "Not yet implemented",
-            icon = { Icon(painterResource(R.drawable.waves), null) },
-            checked = false,
-            onCheckedChange = {},
-            isEnabled = false
-        )
-
-        SwitchPreference(
-            title = { Text("Resume on Bluetooth connect") },
-            description = "Auto-resume playback when connecting Bluetooth audio device",
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.Bluetooth), null) },
-            checked = resumeOnBluetooth,
-            onCheckedChange = onResumeOnBluetoothChange
-        )
-
-        SwitchPreference(
-            title = { Text("Pause on mute") },
-            description = "Pause playback when volume is muted",
-            icon = { Icon(rememberVectorPainter(Icons.AutoMirrored.Rounded.VolumeOff), null) },
-            checked = pauseOnMute,
-            onCheckedChange = onPauseOnMuteChange
-        )
-
-        SwitchPreference(
-            title = { Text("Keep screen on") },
-            description = "Prevent screen timeout while playing",
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.BrightnessHigh), null) },
-            checked = keepScreenOn,
-            onCheckedChange = onKeepScreenOnChange
-        )
-
-        SwitchPreference(
-            title = { Text(stringResource(R.string.seek_seconds_addup)) },
-            description = stringResource(R.string.seek_seconds_addup_description),
-            icon = { Icon(rememberVectorPainter(Icons.AutoMirrored.Rounded.ArrowForward), null) },
-            checked = seekExtraSeconds,
-            onCheckedChange = onSeekExtraSeconds
-        )
-
-            }
-        }
-
-        PreferenceEntry(
-            title = { Text("Queue & Downloads") },
-            icon = { Icon(rememberVectorPainter(Icons.AutoMirrored.Rounded.QueueMusic), null) },
-            trailingContent = {
-                Icon(
-                    painter = rememberVectorPainter(if (showQueueDownloadsSection) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore),
-                    contentDescription = null
+            if (proEqEnabled) {
+                val preampOptions = remember { listOf(-8f, -4f, 0f, 4f, 8f) }
+                ListPreference(
+                    title = { Text("Preamp gain") },
+                    icon = { Icon(rememberVectorPainter(Icons.AutoMirrored.Rounded.VolumeUp), null) },
+                    selectedValue = preampOptions.minByOrNull { abs(it - proEqGain) } ?: 0f,
+                    values = preampOptions,
+                    valueText = { "${it.roundToInt()} dB" },
+                    onValueSelected = onProEqGainChange
                 )
-            },
-            onClick = { showQueueDownloadsSection = !showQueueDownloadsSection }
-        )
+            }
 
-        AnimatedVisibility(visible = showQueueDownloadsSection) {
-            Column {
+            SwitchPreference(
+                title = { Text("Spatial audio (Beta)") },
+                description = "Virtualizer-based spatial widening for headphones",
+                icon = { Icon(painterResource(R.drawable.headphone_custom), null) },
+                checked = spatialAudioEnabled,
+                onCheckedChange = onSpatialAudioEnabledChange
+            )
 
-        SwitchPreference(
-            title = { Text(stringResource(R.string.persistent_queue)) },
-            description = stringResource(R.string.persistent_queue_desc),
-            icon = { Icon(rememberVectorPainter(Icons.AutoMirrored.Rounded.QueueMusic), null) },
-            checked = persistentQueue,
-            onCheckedChange = onPersistentQueueChange
-        )
+            if (spatialAudioEnabled) {
+                val spatialOptions = remember { listOf(0, 250, 500, 750, 1000) }
+                ListPreference(
+                    title = { Text("Spatial strength") },
+                    icon = { Icon(rememberVectorPainter(Icons.Rounded.Tune), null) },
+                    selectedValue = spatialOptions.minByOrNull { abs(it - spatialAudioStrength) } ?: 500,
+                    values = spatialOptions,
+                    valueText = {
+                        when (it) {
+                            0 -> "Off"
+                            250 -> "Low"
+                            500 -> "Medium"
+                            750 -> "High"
+                            else -> "Max"
+                        }
+                    },
+                    onValueSelected = onSpatialAudioStrengthChange
+                )
+            }
 
-        SwitchPreference(
-            title = { Text("Remember shuffle & repeat") },
-            description = "Persist shuffle and repeat modes across app restarts",
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.Shuffle), null) },
-            checked = rememberShuffleRepeat,
-            onCheckedChange = onRememberShuffleRepeatChange
-        )
+            SwitchPreference(
+                title = { Text("Spatial Audio AR (Beta)") },
+                description = "Rotate soundstage based on device movement (needs headphones)",
+                icon = { Icon(painterResource(R.drawable.headphone_custom), null) },
+                checked = audioArEnabled,
+                onCheckedChange = onAudioArEnabledChange
+            )
 
-        SwitchPreference(
-            title = { Text("Prevent duplicate tracks") },
-            description = "Remove existing queue items when adding duplicates",
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.Block), null) },
-            checked = preventDuplicates,
-            onCheckedChange = onPreventDuplicatesChange
-        )
+            if (audioArEnabled) {
+                SwitchPreference(
+                    title = { Text("Auto-calibration") },
+                    description = "Automatically adjust center point when head is stable",
+                    icon = { Icon(rememberVectorPainter(Icons.Rounded.Tune), null) },
+                    checked = audioArAutoCalibrate,
+                    onCheckedChange = onAudioArAutoCalibrateChange
+                )
 
-        SwitchPreference(
-            title = { Text(stringResource(R.string.auto_load_more)) },
-            description = stringResource(R.string.auto_load_more_desc),
-            icon = { Icon(rememberVectorPainter(Icons.AutoMirrored.Rounded.PlaylistAdd), null) },
-            checked = autoLoadMore,
-            onCheckedChange = onAutoLoadMoreChange
-        )
+                val sensitivityOptions = remember { listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f) }
+                ListPreference(
+                    title = { Text("Soundstage depth (sensitivity)") },
+                    icon = { Icon(rememberVectorPainter(Icons.Rounded.Tune), null) },
+                    selectedValue = sensitivityOptions.minByOrNull { abs(it - audioArSensitivity) } ?: 1f,
+                    values = sensitivityOptions,
+                    valueText = { String.format("%.2fx", it) },
+                    onValueSelected = onAudioArSensitivityChange
+                )
 
-        SwitchPreference(
-            title = { Text(stringResource(R.string.disable_load_more_when_repeat_all)) },
-            description = stringResource(R.string.disable_load_more_when_repeat_all_desc),
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.Repeat), null) },
-            checked = disableLoadMoreWhenRepeatAll,
-            onCheckedChange = onDisableLoadMoreWhenRepeatAllChange
-        )
+                ButtonPreference(
+                    title = { Text("Recenter Audio") },
+                    description = "Set current device orientation as front",
+                    icon = { Icon(rememberVectorPainter(Icons.Rounded.Tune), null) },
+                    onClick = onRecenterAudioClick
+                )
+            }
+        }
 
-        SwitchPreference(
-            title = { Text(stringResource(R.string.auto_download_on_like)) },
-            description = stringResource(R.string.auto_download_on_like_desc),
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.Download), null) },
-            checked = autoDownloadOnLike,
-            onCheckedChange = onAutoDownloadOnLikeChange
-        )
+        // 3. Queue & Skip
+        SettingsSectionCard(title = "Queue & Skip") {
+            SwitchPreference(
+                title = { Text(stringResource(R.string.persistent_queue)) },
+                description = stringResource(R.string.persistent_queue_desc),
+                icon = { Icon(rememberVectorPainter(Icons.AutoMirrored.Rounded.QueueMusic), null) },
+                checked = persistentQueue,
+                onCheckedChange = onPersistentQueueChange
+            )
 
-        SwitchPreference(
-            title = { Text("Downloads on Wi-Fi only") },
-            description = "Pause download queue automatically when Wi-Fi is unavailable",
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.Download), null) },
-            checked = downloadWifiOnly,
-            onCheckedChange = onDownloadWifiOnlyChange
-        )
+            SwitchPreference(
+                title = { Text("Remember shuffle & repeat") },
+                description = "Persist shuffle and repeat modes across app restarts",
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.Shuffle), null) },
+                checked = rememberShuffleRepeat,
+                onCheckedChange = onRememberShuffleRepeatChange
+            )
 
-        SwitchPreference(
-            title = { Text("Downloads while charging only") },
-            description = "Require charging state for large background download batches",
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.Storage), null) },
-            checked = downloadChargingOnly,
-            onCheckedChange = onDownloadChargingOnlyChange
-        )
+            SwitchPreference(
+                title = { Text("Prevent duplicate tracks") },
+                description = "Remove existing queue items when adding duplicates",
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.Block), null) },
+                checked = preventDuplicates,
+                onCheckedChange = onPreventDuplicatesChange
+            )
 
-        SwitchPreference(
-            title = { Text("Auto retry failed downloads") },
-            description = "Automatically requeue transient failures",
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.Restore), null) },
-            checked = downloadAutoRetry,
-            onCheckedChange = onDownloadAutoRetryChange
-        )
+            SwitchPreference(
+                title = { Text(stringResource(R.string.auto_load_more)) },
+                description = stringResource(R.string.auto_load_more_desc),
+                icon = { Icon(rememberVectorPainter(Icons.AutoMirrored.Rounded.PlaylistAdd), null) },
+                checked = autoLoadMore,
+                onCheckedChange = onAutoLoadMoreChange
+            )
 
-        if (downloadAutoRetry) {
-            ListPreference(
-                title = { Text("Download retry limit") },
-                icon = { Icon(rememberVectorPainter(Icons.Rounded.Timer), null) },
-                selectedValue = downloadRetryLimit.coerceIn(1, 5),
-                values = listOf(1, 2, 3, 4, 5),
-                valueText = { "$it attempts" },
-                onValueSelected = onDownloadRetryLimitChange
+            SwitchPreference(
+                title = { Text(stringResource(R.string.disable_load_more_when_repeat_all)) },
+                description = stringResource(R.string.disable_load_more_when_repeat_all_desc),
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.Repeat), null) },
+                checked = disableLoadMoreWhenRepeatAll,
+                onCheckedChange = onDisableLoadMoreWhenRepeatAllChange
+            )
+
+            SwitchPreference(
+                title = { Text(stringResource(R.string.enable_similar_content)) },
+                description = stringResource(R.string.similar_content_desc),
+                icon = { Icon(painterResource(R.drawable.similar), null) },
+                checked = similarContentEnabled,
+                onCheckedChange = similarContentEnabledChange,
+            )
+
+            SwitchPreference(
+                title = { Text(stringResource(R.string.auto_skip_next_on_error)) },
+                description = stringResource(R.string.auto_skip_next_on_error_desc),
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.SkipNext), null) },
+                checked = autoSkipNextOnError,
+                onCheckedChange = onAutoSkipNextOnErrorChange
             )
         }
 
-        SwitchPreference(
-            title = { Text(stringResource(R.string.enable_similar_content)) },
-            description = stringResource(R.string.similar_content_desc),
-            icon = { Icon(painterResource(R.drawable.similar), null) },
-            checked = similarContentEnabled,
-            onCheckedChange = similarContentEnabledChange,
-        )
+        // 4. Behavior (gestures, haptics, visualizer, task clear)
+        SettingsSectionCard(title = "Behavior") {
+            SwitchPreference(
+                title = { Text("Keep screen on") },
+                description = "Prevent screen timeout while playing",
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.BrightnessHigh), null) },
+                checked = keepScreenOn,
+                onCheckedChange = onKeepScreenOnChange
+            )
 
-        SwitchPreference(
-            title = { Text(stringResource(R.string.auto_skip_next_on_error)) },
-            description = stringResource(R.string.auto_skip_next_on_error_desc),
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.SkipNext), null) },
-            checked = autoSkipNextOnError,
-            onCheckedChange = onAutoSkipNextOnErrorChange
-        )
+            SwitchPreference(
+                title = { Text("Tap album art for lyrics") },
+                description = "Click on album art in player to show/hide lyrics",
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.Lyrics), null) },
+                checked = tapAlbumArtForLyrics,
+                onCheckedChange = onTapAlbumArtForLyricsChange
+            )
 
-            }
+            SwitchPreference(
+                title = { Text("Double tap to like") },
+                description = "Double tap on album art to like the song",
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.Favorite), null) },
+                checked = doubleTapToLike,
+                onCheckedChange = onDoubleTapToLikeChange
+            )
+
+            SwitchPreference(
+                title = { Text("Double tap seek") },
+                description = "Double tap left/right artwork half to seek backward/forward",
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.FastForward), null) },
+                checked = gestureDoubleTapSeek,
+                onCheckedChange = onGestureDoubleTapSeekChange
+            )
+
+            SwitchPreference(
+                title = { Text("Vertical gesture controls") },
+                description = "Swipe up/down on artwork for volume and brightness",
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.Swipe), null) },
+                checked = gestureVerticalControls,
+                onCheckedChange = onGestureVerticalControlsChange
+            )
+
+            SwitchPreference(
+                title = { Text("TTS song announcement") },
+                description = "Announce song title and artist when track changes",
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.Notifications), null) },
+                checked = ttsAnnouncementEnabled,
+                onCheckedChange = onTtsAnnouncementEnabledChange
+            )
+
+            SwitchPreference(
+                title = { Text("Music haptics") },
+                description = "Vibrate to the beat of the music",
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.GraphicEq), null) },
+                checked = musicHapticsEnabled,
+                onCheckedChange = onMusicHapticsEnabledChange
+            )
+
+            SwitchPreference(
+                title = { Text("Premium dynamic artwork") },
+                description = "Animated spiky goth artwork with real-time audio reaction",
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.Palette), null) },
+                checked = premiumVisualizer,
+                onCheckedChange = onPremiumVisualizerChange
+            )
+
+            SwitchPreference(
+                title = { Text(stringResource(R.string.stop_music_on_task_clear)) },
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.ClearAll), null) },
+                checked = stopMusicOnTaskClear,
+                onCheckedChange = onStopMusicOnTaskClearChange
+            )
+
+            SwitchPreference(
+                title = { Text(stringResource(R.string.force_stop_on_task_clear)) },
+                description = stringResource(R.string.force_stop_on_task_clear_desc),
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.Close), null) },
+                checked = forceStopOnTaskClear,
+                onCheckedChange = onForceStopOnTaskClearChange
+            )
         }
 
-        PreferenceEntry(
-            title = { Text("Misc Controls") },
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.Tune), null) },
-            trailingContent = {
-                Icon(
-                    painter = rememberVectorPainter(if (showMiscControlsSection) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore),
-                    contentDescription = null
+        // 5. Downloads
+        SettingsSectionCard(title = "Downloads") {
+            SwitchPreference(
+                title = { Text(stringResource(R.string.auto_download_on_like)) },
+                description = stringResource(R.string.auto_download_on_like_desc),
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.Download), null) },
+                checked = autoDownloadOnLike,
+                onCheckedChange = onAutoDownloadOnLikeChange
+            )
+
+            SwitchPreference(
+                title = { Text("Downloads on Wi-Fi only") },
+                description = "Pause download queue automatically when Wi-Fi is unavailable",
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.Download), null) },
+                checked = downloadWifiOnly,
+                onCheckedChange = onDownloadWifiOnlyChange
+            )
+
+            SwitchPreference(
+                title = { Text("Downloads while charging only") },
+                description = "Require charging state for large background download batches",
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.Storage), null) },
+                checked = downloadChargingOnly,
+                onCheckedChange = onDownloadChargingOnlyChange
+            )
+
+            SwitchPreference(
+                title = { Text("Auto retry failed downloads") },
+                description = "Automatically requeue transient failures",
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.Restore), null) },
+                checked = downloadAutoRetry,
+                onCheckedChange = onDownloadAutoRetryChange
+            )
+
+            if (downloadAutoRetry) {
+                val retryOptions = remember { listOf(1, 2, 3, 4, 5) }
+                ListPreference(
+                    title = { Text("Download retry limit") },
+                    icon = { Icon(rememberVectorPainter(Icons.Rounded.Timer), null) },
+                    selectedValue = downloadRetryLimit.coerceIn(1, 5),
+                    values = retryOptions,
+                    valueText = { "$it attempts" },
+                    onValueSelected = onDownloadRetryLimitChange
                 )
-            },
-            onClick = { showMiscControlsSection = !showMiscControlsSection }
-        )
-
-        AnimatedVisibility(visible = showMiscControlsSection) {
-            Column {
-
-        SwitchPreference(
-            title = { Text("Tap album art for lyrics") },
-            description = "Click on album art in player to show/hide lyrics",
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.Lyrics), null) },
-            checked = tapAlbumArtForLyrics,
-            onCheckedChange = onTapAlbumArtForLyricsChange
-        )
-
-        SwitchPreference(
-            title = { Text("Double tap to like") },
-            description = "Double tap on album art to like the song",
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.Favorite), null) },
-            checked = doubleTapToLike,
-            onCheckedChange = onDoubleTapToLikeChange
-        )
-
-        SwitchPreference(
-            title = { Text("Double tap seek") },
-            description = "Double tap left/right artwork half to seek backward/forward",
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.FastForward), null) },
-            checked = gestureDoubleTapSeek,
-            onCheckedChange = onGestureDoubleTapSeekChange
-        )
-
-        SwitchPreference(
-            title = { Text("Vertical gesture controls") },
-            description = "Swipe up/down on artwork for volume and brightness",
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.Swipe), null) },
-            checked = gestureVerticalControls,
-            onCheckedChange = onGestureVerticalControlsChange
-        )
-
-        SwitchPreference(
-            title = { Text("TTS song announcement") },
-            description = "Announce song title and artist when track changes",
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.Notifications), null) },
-            checked = ttsAnnouncementEnabled,
-            onCheckedChange = onTtsAnnouncementEnabledChange
-        )
-
-        SwitchPreference(
-            title = { Text("Music haptics") },
-            description = "Vibrate to the beat of the music",
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.GraphicEq), null) },
-            checked = musicHapticsEnabled,
-            onCheckedChange = onMusicHapticsEnabledChange
-        )
-        
-        SwitchPreference(
-            title = { Text("Premium dynamic artwork") },
-            description = "Animated spiky goth artwork with real-time audio reaction",
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.Palette), null) },
-            checked = premiumVisualizer,
-            onCheckedChange = onPremiumVisualizerChange
-        )
-
-        SwitchPreference(
-            title = { Text(stringResource(R.string.stop_music_on_task_clear)) },
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.ClearAll), null) },
-            checked = stopMusicOnTaskClear,
-            onCheckedChange = onStopMusicOnTaskClearChange
-        )
-
-        SwitchPreference(
-            title = { Text(stringResource(R.string.force_stop_on_task_clear)) },
-            description = stringResource(R.string.force_stop_on_task_clear_desc),
-            icon = { Icon(rememberVectorPainter(Icons.Rounded.Close), null) },
-            checked = forceStopOnTaskClear,
-            onCheckedChange = onForceStopOnTaskClearChange
-        )
             }
         }
+
+        Spacer(Modifier.height(24.dp))
     }
 
     Box {
-        // Blurred gradient background
+        // Blurred gradient background with cached RenderEffect & Brush
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(100.dp)
                 .zIndex(10f)
                 .then(
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    if (topBarBlurEffect != null) {
                         Modifier.graphicsLayer {
-                            renderEffect = android.graphics.RenderEffect.createBlurEffect(
-                                25f,
-                                25f,
-                                android.graphics.Shader.TileMode.CLAMP
-                            ).asComposeRenderEffect()
+                            renderEffect = topBarBlurEffect
                         }
                     } else {
                         Modifier
                     }
                 )
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f),
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f),
-                            Color.Transparent
-                        )
-                    )
-                )
+                .background(brush = headerScrimBrush)
         )
-        
+
         TopAppBar(
-            title = { 
+            title = {
                 Text(
                     text = stringResource(R.string.player_and_audio),
                     style = MaterialTheme.typography.titleLarge.copy(

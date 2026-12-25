@@ -390,7 +390,6 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        listenTogetherManager.initialize()
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_LTR
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
@@ -400,6 +399,10 @@ class MainActivity : ComponentActivity() {
                 ?.let { Locale.forLanguageTag(it) }
                 ?: Locale.getDefault()
             setAppLocale(this, locale)
+        }
+
+        window.decorView.post {
+            listenTogetherManager.initialize()
         }
 
         lifecycleScope.launch {
@@ -1258,13 +1261,8 @@ class MainActivity : ComponentActivity() {
                                                     when {
                                                         active -> {
                                                             onActiveChange(false)
-                                                            navController.navigate(Screens.Home.route) {
-                                                                popUpTo(navController.graph.id)
-                                                            }
                                                         }
                                                         inSearchScreen -> {
-                                                            // When navigating back from search result, keep search active
-                                                            onActiveChange(true)
                                                             navController.navigateUp()
                                                         }
                                                         !navigationItems.fastAny { it.route == navBackStackEntry?.destination?.route } -> {

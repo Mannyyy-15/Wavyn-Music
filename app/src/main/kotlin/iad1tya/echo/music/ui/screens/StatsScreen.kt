@@ -43,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -229,41 +230,79 @@ fun StatsScreen(
                     )
                 }
             } else {
-                // 1. Hero Overview Card — Listening Time as the main attraction
+                // 1. Hero Overview Card — Total Plays & Listening Time prominent in sleek translucent glass card
                 item(key = "hero_summary") {
                     Surface(
                         shape = RoundedCornerShape(24.dp),
-                        color = colorScheme.surfaceContainer.copy(alpha = 0.88f),
-                        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                        color = colorScheme.surfaceContainerHigh.copy(alpha = 0.36f),
+                        border = BorderStroke(
+                            1.dp,
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.22f),
+                                    Color.White.copy(alpha = 0.06f),
+                                )
+                            )
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp),
                     ) {
                         Column(
-                            modifier = Modifier.padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
+                                verticalAlignment = Alignment.Top,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Column {
-                                    Text(
-                                        text = stringResource(R.string.stat_listening_time).uppercase(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = colorScheme.primary,
-                                    )
-                                    Text(
-                                        text = makeTimeString(totalTime),
-                                        style = MaterialTheme.typography.displaySmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = colorScheme.onSurface,
-                                    )
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    Column(modifier = Modifier.weight(1.25f)) {
+                                        Text(
+                                            text = stringResource(R.string.stat_listening_time).uppercase(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colorScheme.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = makeTimeString(totalTime),
+                                            style = MaterialTheme.typography.headlineLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(0.9f)) {
+                                        Text(
+                                            text = stringResource(R.string.stat_total_plays).uppercase(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colorScheme.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = "$totalPlays",
+                                            style = MaterialTheme.typography.headlineLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                                 if (mostPlayedSongs.isNotEmpty()) {
-                                    Button(
+                                    Surface(
                                         onClick = {
                                             playerConnection.playQueue(
                                                 ListQueue(
@@ -275,26 +314,28 @@ fun StatsScreen(
                                             )
                                         },
                                         shape = CircleShape,
-                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                        color = colorScheme.primary.copy(alpha = 0.22f),
+                                        border = BorderStroke(0.8.dp, colorScheme.primary.copy(alpha = 0.45f)),
+                                        modifier = Modifier.size(38.dp),
                                     ) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.shuffle),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Shuffle", fontWeight = FontWeight.SemiBold)
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.shuffle),
+                                                contentDescription = "Shuffle most played",
+                                                tint = colorScheme.primary,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }
 
-                            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.35f))
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                             ) {
-                                MetricStat(value = "$totalPlays", label = stringResource(R.string.stat_total_plays))
                                 MetricStat(value = "${mostPlayedSongsStats.size}", label = stringResource(R.string.songs))
                                 MetricStat(value = "${mostPlayedArtists.size}", label = stringResource(R.string.artists))
                                 MetricStat(value = "${mostPlayedAlbums.size}", label = stringResource(R.string.albums))
@@ -414,18 +455,26 @@ fun StatsScreen(
                             )
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
-                                color = colorScheme.surfaceContainer.copy(alpha = 0.85f),
-                                border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                                color = colorScheme.surfaceContainerHigh.copy(alpha = 0.34f),
+                                border = BorderStroke(
+                                    0.8.dp,
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            Color.White.copy(alpha = 0.16f),
+                                            Color.White.copy(alpha = 0.04f),
+                                        )
+                                    )
+                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp),
                             ) {
-                                Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                                Column(modifier = Modifier.padding(vertical = 4.dp)) {
                                     val visibleSongs = mostPlayedSongsStats.take(15)
                                     visibleSongs.forEachIndexed { index, song ->
                                         if (index > 0) {
                                             HorizontalDivider(
-                                                color = colorScheme.outlineVariant.copy(alpha = 0.3f),
+                                                color = Color.White.copy(alpha = 0.08f),
                                                 modifier = Modifier.padding(horizontal = 14.dp),
                                             )
                                         }
@@ -603,7 +652,7 @@ fun StatsScreen(
             },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = Color.Transparent,
-                scrolledContainerColor = colorScheme.background.copy(alpha = 0.85f),
+                scrolledContainerColor = Color.Transparent,
                 titleContentColor = colorScheme.onBackground,
             ),
         )
@@ -669,15 +718,23 @@ private fun SpotlightCard(
     val colorScheme = MaterialTheme.colorScheme
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        color = colorScheme.surfaceContainer.copy(alpha = 0.88f),
-        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        shape = RoundedCornerShape(18.dp),
+        color = colorScheme.surfaceContainerHigh.copy(alpha = 0.34f),
+        border = BorderStroke(
+            0.8.dp,
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.16f),
+                    Color.White.copy(alpha = 0.04f),
+                )
+            )
+        ),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 text = badge,
@@ -685,31 +742,36 @@ private fun SpotlightCard(
                 fontWeight = FontWeight.Bold,
                 color = colorScheme.primary,
             )
-            AsyncImage(
-                model = imageUrl,
-                contentDescription = title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(if (isCircle) CircleShape else RoundedCornerShape(14.dp))
-                    .background(colorScheme.surfaceContainerHigh),
-            )
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                AsyncImage(
+                    model = imageUrl,
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(if (isCircle) CircleShape else RoundedCornerShape(10.dp))
+                        .background(colorScheme.surfaceContainerHigh.copy(alpha = 0.5f)),
                 )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

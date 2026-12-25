@@ -107,6 +107,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
@@ -629,18 +630,21 @@ fun BottomSheetPlayer(
                 } else {
                     when (playerBackground) {
                         PlayerBackgroundStyle.FLUID_MESH -> {
-                            AnimatedContent(
-                                targetState = mediaMetadata?.thumbnailUrl to gradientColors,
-                                transitionSpec = { fadeIn(tween(1000)) togetherWith fadeOut(tween(1000)) },
-                                label = "FluidMeshAnimatedContent"
-                            ) { (thumbnailUrl, colors) ->
-                                FluidMeshPlayerBackground(
-                                    thumbnailUrl = thumbnailUrl,
-                                    colors = colors,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .alpha(backgroundAlpha)
-                                )
+                            if (isSheetVisible) {
+                                AnimatedContent(
+                                    targetState = mediaMetadata?.thumbnailUrl to gradientColors,
+                                    transitionSpec = { fadeIn(tween(1000)) togetherWith fadeOut(tween(1000)) },
+                                    label = "FluidMeshAnimatedContent"
+                                ) { (thumbnailUrl, colors) ->
+                                    FluidMeshPlayerBackground(
+                                        thumbnailUrl = thumbnailUrl,
+                                        colors = colors,
+                                        isActive = isSheetVisible,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .alpha(backgroundAlpha)
+                                    )
+                                }
                             }
                         }
                         PlayerBackgroundStyle.BLUR -> {
@@ -693,90 +697,91 @@ fun BottomSheetPlayer(
                         PlayerBackgroundStyle.GLOW_ANIMATED -> {
                             if (isSheetVisible) {
                                 AnimatedContent(
-                                targetState = gradientColors,
-                                transitionSpec = { fadeIn(tween(1200)) togetherWith fadeOut(tween(1200)) },
-                                label = "GlowAnimatedContent"
-                            ) { colors ->
-                                if (colors.isNotEmpty()) {
-                                    val infiniteTransition = rememberInfiniteTransition(label = "GlowAnimation")
-                                    val progress by infiniteTransition.animateFloat(
-                                        initialValue = 0f,
-                                        targetValue = 1f,
-                                        animationSpec = infiniteRepeatable(
-                                            animation = tween(20000, easing = LinearEasing),
-                                            repeatMode = RepeatMode.Restart
-                                        ),
-                                        label = "glowProgress"
-                                    )
+                                    targetState = gradientColors,
+                                    transitionSpec = { fadeIn(tween(1200)) togetherWith fadeOut(tween(1200)) },
+                                    label = "GlowAnimatedContent"
+                                ) { colors ->
+                                    if (colors.isNotEmpty()) {
+                                        val infiniteTransition = rememberInfiniteTransition(label = "GlowAnimation")
+                                        // Keep as State<Float> so only drawBehind invalidates per frame (no recomposition)
+                                        val progressState = infiniteTransition.animateFloat(
+                                            initialValue = 0f,
+                                            targetValue = 1f,
+                                            animationSpec = infiniteRepeatable(
+                                                animation = tween(20000, easing = LinearEasing),
+                                                repeatMode = RepeatMode.Restart
+                                            ),
+                                            label = "glowProgress"
+                                        )
 
-                                    fun rotatedColorAt(index: Int): Color {
-                                        val size = colors.size
-                                        val idx = index.toFloat() + progress * size
-                                        val a = kotlin.math.floor(idx).toInt() % size
-                                        val b = (a + 1) % size
-                                        val frac = idx - kotlin.math.floor(idx)
-                                        return lerp(
-                                            colors.getOrElse(a) { Color.DarkGray },
-                                            colors.getOrElse(b) { Color.DarkGray },
-                                            frac
+                                        val cachedOrbBrushes = remember(colors) {
+                                            colors.map { c ->
+                                                Brush.radialGradient(
+                                                    colors = listOf(c.copy(alpha = 0.85f), c.copy(alpha = 0.45f), Color.Transparent),
+                                                    center = Offset.Zero,
+                                                    radius = 1f
+                                                )
+                                            }
+                                        }
+
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .alpha(backgroundAlpha)
+                                                .drawBehind {
+                                                    val p = progressState.value
+                                                    val w = size.width
+                                                    val h = size.height
+                                                    val brushCount = cachedOrbBrushes.size
+
+                                                    fun osc(min: Float, max: Float, phase: Float): Float {
+                                                        val v = kotlin.math.sin(2.0 * kotlin.math.PI * (p + phase)).toFloat()
+                                                        return min + (max - min) * ((v + 1f) * 0.5f)
+                                                    }
+
+                                                    drawRect(color = Color(0xFF050505))
+
+                                                    val nodeParams = arrayOf(
+                                                        floatArrayOf(osc(0.0f, 1.0f, 0.00f), osc(0.0f, 0.5f, 0.07f), osc(0.8f, 1.6f, 0.12f), 0.95f),
+                                                        floatArrayOf(osc(1.0f, 0.0f, 0.20f), osc(0.5f, 1.0f, 0.25f), osc(0.7f, 1.5f, 0.18f), 0.90f),
+                                                        floatArrayOf(osc(0.2f, 0.8f, 0.33f), osc(0.8f, 0.2f, 0.36f), osc(0.6f, 1.4f, 0.29f), 0.85f),
+                                                        floatArrayOf(osc(0.3f, 0.7f, 0.44f), osc(0.2f, 0.8f, 0.41f), osc(0.9f, 1.7f, 0.47f), 0.80f),
+                                                        floatArrayOf(osc(0.4f, 0.6f, 0.55f), osc(0.0f, 1.0f, 0.51f), osc(0.7f, 1.5f, 0.58f), 0.75f),
+                                                        floatArrayOf(osc(0.0f, 1.0f, 0.66f), osc(0.5f, 0.7f, 0.62f), osc(0.8f, 1.8f, 0.69f), 0.70f),
+                                                    )
+
+                                                    for (i in nodeParams.indices) {
+                                                        val np = nodeParams[i]
+                                                        val idx = i.toFloat() + p * brushCount
+                                                        val a = kotlin.math.floor(idx).toInt() % brushCount
+                                                        val b = (a + 1) % brushCount
+                                                        val frac = idx - kotlin.math.floor(idx)
+                                                        val r = w * np[2]
+                                                        val cx = w * np[0]
+                                                        val cy = h * np[1]
+                                                        val baseAlpha = np[3]
+
+                                                        withTransform({
+                                                            translate(left = cx, top = cy)
+                                                            scale(scaleX = r, scaleY = r, pivot = Offset.Zero)
+                                                        }) {
+                                                            drawCircle(
+                                                                brush = cachedOrbBrushes[a],
+                                                                radius = 1f,
+                                                                center = Offset.Zero,
+                                                                alpha = baseAlpha * (1f - frac)
+                                                            )
+                                                            drawCircle(
+                                                                brush = cachedOrbBrushes[b],
+                                                                radius = 1f,
+                                                                center = Offset.Zero,
+                                                                alpha = baseAlpha * frac
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                         )
                                     }
-
-                                    fun oscillate(min: Float, max: Float, phase: Float, speed: Float = 1f): Float {
-                                        val v = kotlin.math.sin(2.0 * kotlin.math.PI * (progress * speed + phase)).toFloat()
-                                        return min + (max - min) * ((v + 1f) * 0.5f)
-                                    }
-
-                                    val color1 = rotatedColorAt(0)
-                                    val color2 = rotatedColorAt(1)
-                                    val color3 = rotatedColorAt(2)
-                                    val color4 = rotatedColorAt(3)
-                                    val color5 = rotatedColorAt(4)
-                                    val color6 = rotatedColorAt(5)
-
-                                    val o1x = oscillate(0.0f, 1.0f, 0.00f)
-                                    val o1y = oscillate(0.0f, 0.5f, 0.07f)
-                                    val r1 = oscillate(0.8f, 1.6f, 0.12f)
-                                    val o2x = oscillate(1.0f, 0.0f, 0.2f)
-                                    val o2y = oscillate(0.5f, 1.0f, 0.25f)
-                                    val r2 = oscillate(0.7f, 1.5f, 0.18f)
-                                    val o3x = oscillate(0.2f, 0.8f, 0.33f)
-                                    val o3y = oscillate(0.8f, 0.2f, 0.36f)
-                                    val r3 = oscillate(0.6f, 1.4f, 0.29f)
-                                    val o4x = oscillate(0.3f, 0.7f, 0.44f)
-                                    val o4y = oscillate(0.2f, 0.8f, 0.41f)
-                                    val r4 = oscillate(0.9f, 1.7f, 0.47f)
-                                    val o5x = oscillate(0.4f, 0.6f, 0.55f)
-                                    val o5y = oscillate(0.0f, 1.0f, 0.51f)
-                                    val r5 = oscillate(0.7f, 1.5f, 0.58f)
-                                    val o6x = oscillate(0.0f, 1.0f, 0.66f)
-                                    val o6y = oscillate(0.5f, 0.7f, 0.62f)
-                                    val r6 = oscillate(0.8f, 1.8f, 0.69f)
-
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .alpha(backgroundAlpha)
-                                            .drawBehind {
-                                                val w = size.width
-                                                val h = size.height
-                                                val base = Color(0xFF050505)
-                                                val b1 = Brush.radialGradient(listOf(color1.copy(0.85f), color1.copy(0.5f), Color.Transparent), Offset(w*o1x, h*o1y), w*r1)
-                                                val b2 = Brush.radialGradient(listOf(color2.copy(0.8f), color2.copy(0.45f), Color.Transparent), Offset(w*o2x, h*o2y), w*r2)
-                                                val b3 = Brush.radialGradient(listOf(color3.copy(0.75f), color3.copy(0.4f), Color.Transparent), Offset(w*o3x, h*o3y), w*r3)
-                                                val b4 = Brush.radialGradient(listOf(color4.copy(0.7f), color4.copy(0.35f), Color.Transparent), Offset(w*o4x, h*o4y), w*r4)
-                                                val b5 = Brush.radialGradient(listOf(color5.copy(0.65f), color5.copy(0.3f), Color.Transparent), Offset(w*o5x, h*o5y), w*r5)
-                                                val b6 = Brush.radialGradient(listOf(color6.copy(0.6f), color6.copy(0.25f), Color.Transparent), Offset(w*o6x, h*o6y), w*r6)
-                                                drawRect(color = base)
-                                                drawRect(brush = b1)
-                                                drawRect(brush = b2)
-                                                drawRect(brush = b3)
-                                                drawRect(brush = b4)
-                                                drawRect(brush = b5)
-                                                drawRect(brush = b6)
-                                            }
-                                    )
-                                }
                                 }
                             }
                         }
@@ -1440,6 +1445,7 @@ fun BottomSheetPlayer(
                         inactiveColor = textButtonColor.copy(alpha = 0.28f),
                         textColor = TextBackgroundColor,
                         showTimeLabels = true,
+                        trackId = mediaMetadata?.id,
                         modifier = Modifier.padding(horizontal = PlayerHorizontalPadding)
                     )
                 }

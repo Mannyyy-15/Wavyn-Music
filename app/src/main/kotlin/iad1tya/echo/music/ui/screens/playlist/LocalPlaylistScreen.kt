@@ -57,6 +57,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -494,7 +495,7 @@ fun LocalPlaylistScreen(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
-                                .padding(start = 16.dp)
+                                .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
                                 .animateItem(),
                         ) {
                             SortHeader(
@@ -924,7 +925,12 @@ fun LocalPlaylistScreen(
                         )
                     }
                 }
-            }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = if (showTopBarTitle) MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.94f) else Color.Transparent,
+                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.94f),
+            ),
+            scrollBehavior = scrollBehavior,
         )
 
         SnackbarHost(
@@ -1082,8 +1088,8 @@ fun LocalPlaylistHeader(
     }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = modifier.padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = modifier.padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         if (showEditNoteDialog) {
             ActionPromptDialog(
@@ -1112,7 +1118,7 @@ fun LocalPlaylistHeader(
             }
         }
         Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             when (playlist.thumbnails.size) {
@@ -1120,8 +1126,8 @@ fun LocalPlaylistHeader(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(AlbumThumbnailSize)
-                        .clip(RoundedCornerShape(ThumbnailCornerRadius))
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.85f))
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.queue_music),
@@ -1212,13 +1218,15 @@ fun LocalPlaylistHeader(
                             playlist.songCount,
                             playlist.songCount
                         ),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.Normal,
                 )
 
                 Text(
                     text = makeTimeString(playlistLength * 1000L),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.Normal,
                 )
 
@@ -1449,8 +1457,11 @@ fun LocalPlaylistHeader(
                         ),
                     )
                 },
+                shape = RoundedCornerShape(14.dp),
                 contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(46.dp),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.play),
@@ -1458,7 +1469,7 @@ fun LocalPlaylistHeader(
                     modifier = Modifier.size(ButtonDefaults.IconSize),
                 )
                 Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text(stringResource(R.string.play))
+                Text(stringResource(R.string.play), fontWeight = FontWeight.SemiBold)
             }
 
             OutlinedButton(
@@ -1470,8 +1481,11 @@ fun LocalPlaylistHeader(
                         ),
                     )
                 },
+                shape = RoundedCornerShape(14.dp),
                 contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(46.dp),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.shuffle),
@@ -1479,7 +1493,7 @@ fun LocalPlaylistHeader(
                     modifier = Modifier.size(ButtonDefaults.IconSize),
                 )
                 Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text(stringResource(R.string.shuffle))
+                Text(stringResource(R.string.shuffle), fontWeight = FontWeight.SemiBold)
             }
         }
     }

@@ -111,6 +111,7 @@ fun TopSearch(
     Column(
         modifier = modifier
             .then(if (active) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+            .background(if (active) MaterialTheme.colorScheme.background else Color.Transparent)
             .padding(top = topInset)
     ) {
         Surface(
@@ -121,7 +122,7 @@ fun TopSearch(
             modifier = Modifier
                 .padding(
                     top = SearchBarVerticalPadding,
-                    bottom = SearchBarVerticalPadding,
+                    bottom = if (active) 4.dp else SearchBarVerticalPadding,
                     start = SearchBarHorizontalPadding + startInset,
                     end = SearchBarHorizontalPadding + endInset,
                 )

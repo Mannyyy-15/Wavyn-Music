@@ -1,6 +1,14 @@
 package iad1tya.echo.music.ui.screens
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,22 +20,41 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import android.net.Uri
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
@@ -35,8 +62,20 @@ import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.PauseSearchHistoryKey
+import iad1tya.echo.music.constants.SearchSource
+import iad1tya.echo.music.constants.SearchSourceKey
+import iad1tya.echo.music.db.entities.SearchHistory
+import iad1tya.echo.music.ui.screens.search.LocalSearchScreen
+import iad1tya.echo.music.ui.screens.search.OnlineSearchScreen
+import iad1tya.echo.music.utils.dataStore
+import iad1tya.echo.music.utils.get
+import iad1tya.echo.music.utils.rememberEnumPreference
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 data class SearchCategory(
     val title: String,
@@ -199,40 +238,79 @@ private val MoodAndGenres = listOf(
 @Composable
 fun SearchScreen(
     navController: NavController,
-    onSearchBarClick: () -> Unit,
+    onSearchBarClick: () -> Unit = {},
     isSearchOverlayActive: Boolean = false,
 ) {
-    // Navigate back to home when pressing back on this screen (unless search overlay is open)
-    BackHandler(enabled = !isSearchOverlayActive) {
+    val context = LocalContext.current
+    val database = LocalDatabase.current
+    val colorScheme = MaterialTheme.colorScheme
+    val playerAwareInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val coroutineScope = rememberCoroutineScope()
+    val focusRequester = remember { FocusRequester() }
+
+    var isSearchActive by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue())
+    }
+    var searchSource by rememberEnumPreference(SearchSourceKey, SearchSource.ONLINE)
+
+    val exitSearch: () -> Unit = {
+        isSearchActive = false
+        query = TextFieldValue()
+        focusManager.clearFocus()
+        keyboardController?.hide()
+    }
+
+    val performSearch: (String) -> Unit = { searchQuery ->
+        val trimmed = searchQuery.trim()
+        if (trimmed.isNotEmpty()) {
+            exitSearch()
+            navController.navigate("search/${Uri.encode(trimmed)}") {
+                popUpTo(Screens.Home.route)
+            }
+            if (context.dataStore[PauseSearchHistoryKey] != true) {
+                coroutineScope.launch(Dispatchers.IO) {
+                    database.query {
+                        insert(SearchHistory(query = trimmed))
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(isSearchActive) {
+        if (isSearchActive) {
+            focusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
+
+    // Back exits active in-place search smoothly first, returning to browse cards.
+    BackHandler(enabled = isSearchActive) {
+        exitSearch()
+    }
+
+    // Navigate back to home when pressing back on browse state (unless global overlay is active)
+    BackHandler(enabled = !isSearchActive && !isSearchOverlayActive) {
         navController.navigate(Screens.Home.route) {
             popUpTo(Screens.Home.route) { inclusive = true }
         }
     }
 
-    val context = LocalContext.current
-    val colorScheme = MaterialTheme.colorScheme
-    val playerAwareInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
-
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 14.dp,
-            bottom = playerAwareInsets.calculateBottomPadding() + 32.dp
-        ),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .statusBarsPadding()
     ) {
-        // Modern Pill Search Bar (hidden while active search overlay is open to avoid double bars)
+        // Single in-place pill search bar (hidden only if MainActivity's global overlay is active)
         if (!isSearchOverlayActive) {
-            item(span = { GridItemSpan(2) }) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 14.dp, bottom = if (isSearchActive) 6.dp else 0.dp)
                     .height(52.dp)
                     .shadow(
                         elevation = 6.dp,
@@ -241,208 +319,351 @@ fun SearchScreen(
                     )
                     .clip(RoundedCornerShape(26.dp))
                     .border(
-                        width = 0.9.dp,
-                        color = colorScheme.outlineVariant.copy(alpha = 0.55f),
+                        width = if (isSearchActive) 1.dp else 0.9.dp,
+                        color = if (isSearchActive) {
+                            colorScheme.primary.copy(alpha = 0.65f)
+                        } else {
+                            colorScheme.outlineVariant.copy(alpha = 0.55f)
+                        },
                         shape = RoundedCornerShape(26.dp)
                     )
                     .background(colorScheme.surfaceContainerHigh)
-                    .clickable(onClick = onSearchBarClick)
-                    .padding(horizontal = 20.dp),
+                    .then(
+                        if (!isSearchActive) {
+                            Modifier.clickable { isSearchActive = true }
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .padding(horizontal = if (isSearchActive) 6.dp else 20.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Search for a song, artist or playlist",
-                        color = colorScheme.onSurfaceVariant,
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Normal
-                    )
-                    Icon(
-                        painter = painterResource(R.drawable.search),
-                        contentDescription = "Search",
-                        tint = colorScheme.onSurface.copy(alpha = 0.8f),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
-        }
-
-        // Section 1 Header: Explore Your Wavyn
-        item(span = { GridItemSpan(2) }) {
-            Text(
-                text = "Explore Your Wavyn",
-                color = colorScheme.onBackground,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 18.dp, bottom = 2.dp)
-            )
-        }
-
-        // Section 1 Carousel: Explore Cards
-        item(span = { GridItemSpan(2) }) {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(vertical = 4.dp)
-            ) {
-                items(FeaturedTags) { featured ->
-                    Box(
-                        modifier = Modifier
-                            .width(135.dp)
-                            .height(180.dp)
-                            .shadow(
-                                elevation = 6.dp,
-                                shape = RoundedCornerShape(16.dp),
-                                ambientColor = Color.Black.copy(alpha = 0.40f)
-                            )
-                            .clip(RoundedCornerShape(16.dp))
-                            .border(
-                                width = 0.8.dp,
-                                color = Color.White.copy(alpha = 0.10f),
-                                shape = RoundedCornerShape(16.dp)
-                            )
-                            .background(Color(0xFF151922))
-                            .clickable {
-                                navController.navigate("search/${Uri.encode(featured.query)}?filter=playlists")
-                            }
+                if (!isSearchActive) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        // Background Cover Image (resized & cached for fast loading)
-                        AsyncImage(
-                            model = ImageRequest.Builder(context)
-                                .data(featured.imageUrl)
-                                .size(300, 300)
-                                .crossfade(150)
-                                .memoryCachePolicy(CachePolicy.ENABLED)
-                                .diskCachePolicy(CachePolicy.ENABLED)
-                                .build(),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-
-                        // Bottom Gradient Scrim
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.Transparent,
-                                            Color.Black.copy(alpha = 0.35f),
-                                            Color.Black.copy(alpha = 0.85f)
-                                        )
-                                    )
-                                )
-                        )
-
-                        // Tag Label at Bottom
                         Text(
-                            text = featured.tag,
-                            color = Color.White,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(12.dp)
+                            text = "Search for a song, artist or playlist",
+                            color = colorScheme.onSurfaceVariant,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Normal
+                        )
+                        Icon(
+                            painter = painterResource(R.drawable.search),
+                            contentDescription = "Search",
+                            tint = colorScheme.onSurface.copy(alpha = 0.8f),
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                }
-            }
-        }
-
-        // Section 2 Header: Mood & Genres
-        item(span = { GridItemSpan(2) }) {
-            Text(
-                text = "Mood & Genres",
-                color = colorScheme.onBackground,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 18.dp, bottom = 4.dp)
-            )
-        }
-
-        // Section 2: 2-Column Grid of Mood & Genre Cards with Tilted Album Cover
-        items(MoodAndGenres) { category ->
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(98.dp)
-                    .shadow(
-                        elevation = 5.dp,
-                        shape = RoundedCornerShape(16.dp),
-                        ambientColor = Color.Black.copy(alpha = 0.35f)
-                    )
-                    .clip(RoundedCornerShape(16.dp))
-                    .border(
-                        width = 0.8.dp,
-                        brush = Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.22f),
-                                Color.White.copy(alpha = 0.05f)
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = exitSearch) {
+                            Icon(
+                                painter = painterResource(R.drawable.arrow_back),
+                                contentDescription = "Back",
+                                tint = colorScheme.onSurface
                             )
-                        ),
-                        shape = RoundedCornerShape(16.dp)
-                    )
-                    .background(
-                        brush = Brush.linearGradient(
-                            colors = category.gradientColors
-                        )
-                    )
-                    .clickable {
-                        val encodedTitle = Uri.encode(category.title)
-                        if (!category.params.isNullOrEmpty()) {
-                            val encodedParams = Uri.encode(category.params)
-                            navController.navigate("youtube_browse/${Uri.encode(category.browseId)}?params=$encodedParams&title=$encodedTitle")
-                        } else {
-                            navController.navigate("search/${Uri.encode(category.searchQuery)}?filter=playlists")
+                        }
+
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (query.text.isEmpty()) {
+                                Text(
+                                    text = stringResource(
+                                        when (searchSource) {
+                                            SearchSource.LOCAL -> R.string.search_library
+                                            SearchSource.ONLINE -> R.string.search_yt_music
+                                        }
+                                    ),
+                                    color = colorScheme.onSurfaceVariant,
+                                    fontSize = 14.5.sp,
+                                    maxLines = 1
+                                )
+                            }
+                            BasicTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    color = colorScheme.onSurface,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Normal
+                                ),
+                                cursorBrush = SolidColor(colorScheme.primary),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(
+                                    onSearch = { performSearch(query.text) }
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(focusRequester)
+                            )
+                        }
+
+                        if (query.text.isNotEmpty()) {
+                            IconButton(onClick = { query = TextFieldValue() }) {
+                                Icon(
+                                    painter = painterResource(R.drawable.close),
+                                    contentDescription = "Clear",
+                                    tint = colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = {
+                                searchSource = if (searchSource == SearchSource.ONLINE) {
+                                    SearchSource.LOCAL
+                                } else {
+                                    SearchSource.ONLINE
+                                }
+                            }
+                        ) {
+                            Icon(
+                                painter = painterResource(
+                                    when (searchSource) {
+                                        SearchSource.LOCAL -> R.drawable.library_music
+                                        SearchSource.ONLINE -> R.drawable.language
+                                    }
+                                ),
+                                contentDescription = "Switch search source",
+                                tint = colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
-            ) {
-                // Tilted Album Art positioned at the bottom-right corner
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(x = 10.dp, y = 12.dp)
-                        .rotate(18f)
-                        .size(68.dp)
-                        .shadow(
-                            elevation = 8.dp,
-                            shape = RoundedCornerShape(10.dp),
-                            ambientColor = Color.Black.copy(alpha = 0.60f),
-                            spotColor = Color.Black.copy(alpha = 0.80f)
-                        )
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF1E222D))
-                ) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(category.coverImageUrl)
-                            .size(200, 200)
-                            .crossfade(150)
-                            .memoryCachePolicy(CachePolicy.ENABLED)
-                            .diskCachePolicy(CachePolicy.ENABLED)
-                            .build(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
                 }
+            }
+        }
 
-                // Category Title in top-left
-                Text(
-                    text = category.title,
-                    color = Color.White,
-                    fontSize = 16.5.sp,
-                    fontWeight = FontWeight.Bold,
+        AnimatedContent(
+            targetState = isSearchActive,
+            transitionSpec = {
+                fadeIn(tween(180, easing = FastOutSlowInEasing)) togetherWith
+                    fadeOut(tween(130, easing = FastOutSlowInEasing))
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            label = "SearchModeTransition"
+        ) { activeSearch ->
+            if (activeSearch) {
+                Crossfade(
+                    targetState = searchSource,
+                    animationSpec = tween(150, easing = FastOutSlowInEasing),
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = 14.dp, top = 14.dp)
-                )
+                        .fillMaxSize()
+                        .padding(bottom = playerAwareInsets.calculateBottomPadding()),
+                    label = "SearchSourceCrossfade"
+                ) { source ->
+                    when (source) {
+                        SearchSource.LOCAL -> LocalSearchScreen(
+                            query = query.text,
+                            navController = navController,
+                            onDismiss = exitSearch,
+                            pureBlack = false,
+                        )
+
+                        SearchSource.ONLINE -> OnlineSearchScreen(
+                            query = query.text,
+                            onQueryChange = { query = it },
+                            navController = navController,
+                            onSearch = performSearch,
+                            onDismiss = exitSearch,
+                            pureBlack = false,
+                        )
+                    }
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 18.dp,
+                        bottom = playerAwareInsets.calculateBottomPadding() + 32.dp
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Section 1 Header: Explore Your Wavyn
+                    item(span = { GridItemSpan(2) }) {
+                        Text(
+                            text = "Explore Your Wavyn",
+                            color = colorScheme.onBackground,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                        )
+                    }
+
+                    // Section 1 Carousel: Explore Cards
+                    item(span = { GridItemSpan(2) }) {
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(vertical = 4.dp)
+                        ) {
+                            items(FeaturedTags) { featured ->
+                                Box(
+                                    modifier = Modifier
+                                        .width(135.dp)
+                                        .height(180.dp)
+                                        .shadow(
+                                            elevation = 6.dp,
+                                            shape = RoundedCornerShape(16.dp),
+                                            ambientColor = Color.Black.copy(alpha = 0.40f)
+                                        )
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .border(
+                                            width = 0.8.dp,
+                                            color = Color.White.copy(alpha = 0.10f),
+                                            shape = RoundedCornerShape(16.dp)
+                                        )
+                                        .background(Color(0xFF151922))
+                                        .clickable {
+                                            navController.navigate("search/${Uri.encode(featured.query)}?filter=playlists")
+                                        }
+                                ) {
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(context)
+                                            .data(featured.imageUrl)
+                                            .size(300, 300)
+                                            .crossfade(150)
+                                            .memoryCachePolicy(CachePolicy.ENABLED)
+                                            .diskCachePolicy(CachePolicy.ENABLED)
+                                            .build(),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    colors = listOf(
+                                                        Color.Transparent,
+                                                        Color.Black.copy(alpha = 0.35f),
+                                                        Color.Black.copy(alpha = 0.85f)
+                                                    )
+                                                )
+                                            )
+                                    )
+
+                                    Text(
+                                        text = featured.tag,
+                                        color = Color.White,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .padding(12.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Section 2 Header: Mood & Genres
+                    item(span = { GridItemSpan(2) }) {
+                        Text(
+                            text = "Mood & Genres",
+                            color = colorScheme.onBackground,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 18.dp, bottom = 4.dp)
+                        )
+                    }
+
+                    // Section 2: 2-Column Grid of Mood & Genre Cards with Tilted Album Cover
+                    items(MoodAndGenres) { category ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(98.dp)
+                                .shadow(
+                                    elevation = 5.dp,
+                                    shape = RoundedCornerShape(16.dp),
+                                    ambientColor = Color.Black.copy(alpha = 0.35f)
+                                )
+                                .clip(RoundedCornerShape(16.dp))
+                                .border(
+                                    width = 0.8.dp,
+                                    brush = Brush.verticalGradient(
+                                        listOf(
+                                            Color.White.copy(alpha = 0.22f),
+                                            Color.White.copy(alpha = 0.05f)
+                                        )
+                                    ),
+                                    shape = RoundedCornerShape(16.dp)
+                                )
+                                .background(
+                                    brush = Brush.linearGradient(
+                                        colors = category.gradientColors
+                                    )
+                                )
+                                .clickable {
+                                    val encodedTitle = Uri.encode(category.title)
+                                    if (!category.params.isNullOrEmpty()) {
+                                        val encodedParams = Uri.encode(category.params)
+                                        navController.navigate("youtube_browse/${Uri.encode(category.browseId)}?params=$encodedParams&title=$encodedTitle")
+                                    } else {
+                                        navController.navigate("search/${Uri.encode(category.searchQuery)}?filter=playlists")
+                                    }
+                                }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .offset(x = 10.dp, y = 12.dp)
+                                    .rotate(18f)
+                                    .size(68.dp)
+                                    .shadow(
+                                        elevation = 8.dp,
+                                        shape = RoundedCornerShape(10.dp),
+                                        ambientColor = Color.Black.copy(alpha = 0.60f),
+                                        spotColor = Color.Black.copy(alpha = 0.80f)
+                                    )
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF1E222D))
+                            ) {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(context)
+                                        .data(category.coverImageUrl)
+                                        .size(200, 200)
+                                        .crossfade(150)
+                                        .memoryCachePolicy(CachePolicy.ENABLED)
+                                        .diskCachePolicy(CachePolicy.ENABLED)
+                                        .build(),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+
+                            Text(
+                                text = category.title,
+                                color = Color.White,
+                                fontSize = 16.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(start = 14.dp, top = 14.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     }

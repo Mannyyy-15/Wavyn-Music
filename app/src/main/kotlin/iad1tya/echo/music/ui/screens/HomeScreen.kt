@@ -201,7 +201,7 @@ fun LovedSongTile(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .height(64.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -224,7 +224,7 @@ fun LovedSongTile(
         // Left Artwork (flush with tile edge, rounded start corners)
         Box(
             modifier = Modifier
-                .size(56.dp)
+                .size(64.dp)
                 .clip(RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
@@ -250,24 +250,25 @@ fun LovedSongTile(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 10.dp),
+                .padding(start = 10.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
             verticalArrangement = Arrangement.Center
         ) {
             Text(
                 text = item.title,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp
+                    fontSize = 12.5.sp,
+                    lineHeight = 15.sp
                 ),
                 color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
             if (item.subtitle.isNotBlank()) {
                 Text(
                     text = item.subtitle,
                     style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 11.5.sp
+                        fontSize = 11.sp
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                     maxLines = 1,
@@ -325,7 +326,12 @@ fun HomeScreen(
     val selectedChip by viewModel.selectedChip.collectAsState()
 
     val isLoading: Boolean by viewModel.isLoading.collectAsState()
-    val isMoodAndGenresLoading = isLoading && explorePage?.moodAndGenres == null
+    val hasHomeContent = !homePage?.sections.isNullOrEmpty() ||
+        !quickPicks.isNullOrEmpty() ||
+        !keepListening.isNullOrEmpty() ||
+        !similarRecommendations.isNullOrEmpty() ||
+        explorePage?.moodAndGenres != null
+    val isMoodAndGenresLoading = isLoading && !hasHomeContent && explorePage?.moodAndGenres == null
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val pullRefreshState = rememberPullToRefreshState()
 
@@ -1568,7 +1574,7 @@ fun HomeScreen(
                 }
             }
 
-            if (isLoading || homePage?.continuation != null && homePage?.sections?.isNotEmpty() == true) {
+            if (isLoading && !hasHomeContent) {
                 item(key = "loading_shimmer") {
                     ShimmerHost(
                         modifier = Modifier.animateItem()
