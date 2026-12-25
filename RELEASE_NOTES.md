@@ -1,20 +1,28 @@
-# Wavyn Music v4.5.9
+# Wavyn Music v4.6.0
 
 ### What's New
 
-- **Redesigned Party Page**: completely refreshed Listen Together experience with a compact live status pill in the top bar, clean **Start party | Join party** switcher, large one-tap copyable room code hero card, grouped participants list, inline waiting-for-approval banner, and full Light & Dark theme support.
-- **Faster Music Loading**: cut sequential stream validation probes from 2–3 HTTP requests down to a single `bytes=0-0` probe, forwarded PO-token/visitor data params properly, scoped client backoff per video, pruned expired URL cache entries, and fixed metered `AUTO` audio quality.
-- **Top Spacing & Search Page Fixes**: removed the extra `64dp` blank gap at the top of screens without the global top bar, fixed Light/Dark theme colors on Search, switched search navigation URL encoding to `%20`, added duplicate-key crash protection, and added loading/empty states.
+- **Search Page Overhaul**:
+  - Faster cover image loading (`300x300` resized with Coil memory/disk caching and crossfade).
+  - Hides the duplicate pill search bar when the search overlay is open.
+  - Replaced recently *played* songs with real **Recent Searches** (`searchHistory`) with one-tap **Clear** and per-item delete.
+  - Searches now open directly on **Songs** instead of sparse `"All"` mashups, and restrict results & chips to **Songs** and **Albums** only (no Videos or Artists).
+- **Redesigned Profile / Account Sidebar**:
+  - Clean priority-first layout grouped into **Profile**, **Listening**, **Sync**, and **App** cards.
+  - Removed Discord, Last.fm, and redundant Listen Together entries (Party already has its own tab).
+  - Tucked `Advanced login` neatly out of the primary profile card.
+- **Reorganized Settings Screen**:
+  - Grouped 11 scattered single-item cards into **4 clear categories** with helpful subtitles: **Playback & Experience**, **Data & Backup**, **Privacy & Diagnostics**, and **App & System**.
+  - Replaced the laggy blurred header overlay with a clean solid theme-matched `TopAppBar`.
+- **Top Inset Fix Across All Screens**:
+  - Restored proper `AppBarHeight` top clearance for Settings, sub-screens, Playlists, Albums, Artists, History, Stats, and LocalMedia so content never overlaps the top bar, while keeping Search, Party, `youtube_browse/`, Ambient, Wrapped, and Login clean.
 
-### Bug Fixes, Performance & Stability
+### Under the Hood
 
-- **Playback & Sync**: kept Party sync connected when backgrounded, eliminated `0.95x`/`1.05x` drift speed warping, fixed Android Auto resumption hang, guarded queue/shuffle/`C.INDEX_UNSET` crashers, removed `&range=` download truncation and unsafe `codecs=`/`contentLength!!` crashes, moved `saveQueueToDisk()` and `setupProAudioEffects()` off the main thread, narrowed `volumeObserver`, added network check & exponential backoff in `onPlayerError`, replaced `Process.killProcess` with graceful `stopSelf()`, and cancelled `MusicService.scope` in `onDestroy()`.
-- **Honest Settings**: disabled non-functional Crossfade controls and restricted `AudioEngineMode` to `STANDARD` until real implementations land.
-- **Light Mode, Accessibility & Smoothness**: theme-native colors and TalkBack labels across `MiniPlayer`, `FluidSlidingNavigationBar`, and backgrounds; cached `RenderEffect` blurs; moved `WaveformSeekbar` animation into draw scope; paused offscreen player backgrounds when collapsed; removed duplicate nested clicks in `AppNavigation`.
-- **Shared `UpdateManager` & Permissions**: unified in-app updater code across Settings & Updater screens (fixing a mojibake bullet too) and removed unnecessary cold-start `RECORD_AUDIO`, Location, Bluetooth, and Nearby WiFi permission prompts.
-- **Repo & Build Cleanup**: removed unused `:lrclib` module, orphaned `shazam.so/` binaries, duplicate `app/schemas/assets/`, 13 dead Kotlin files, unused dependencies, and added Gradle caching to CI.
+- Added stale APK pruning in `UpdateManager` so old update files don't accumulate in storage.
+- Added JUnit unit tests (`UpdateManagerTest`, `UpdateVerifierTest`) and wired `testUniversalDebugUnitTest` into CI.
 
 ### Notes
 
-- Update in the app: **Settings > About > Check for updates**, or download `Wavyn-Music-v4.5.9-universal.apk` below.
-- Signed with **APK Signature Scheme v2 + v3** using the same certificate as `v4.5.6–v4.5.8` for clean in-place upgrades.
+- Update in the app: **Settings > Updater** or **Settings > About**, or download `Wavyn-Music-v4.6.0-universal.apk` below.
+- Signed with **APK Signature Scheme v2 + v3** using the same certificate as `v4.5.6–v4.5.9` for clean in-place upgrades.
