@@ -1,10 +1,14 @@
 package iad1tya.echo.music.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -14,26 +18,34 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -42,27 +54,27 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
+import coil3.compose.AsyncImage
 import com.echo.innertube.models.WatchEndpoint
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.StatPeriod
-import iad1tya.echo.music.extensions.togglePlayPause
 import iad1tya.echo.music.extensions.toMediaItem
+import iad1tya.echo.music.extensions.togglePlayPause
 import iad1tya.echo.music.models.toMediaMetadata
 import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.ui.component.ChoiceChipsRow
-import iad1tya.echo.music.ui.component.HideOnScrollFAB
+import iad1tya.echo.music.ui.component.EmptyPlaceholder
 import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.ui.component.LocalAlbumsGrid
 import iad1tya.echo.music.ui.component.LocalArtistsGrid
 import iad1tya.echo.music.ui.component.LocalMenuState
-import iad1tya.echo.music.ui.component.LocalSongsGrid
-import iad1tya.echo.music.ui.component.NavigationTitle
 import iad1tya.echo.music.ui.menu.AlbumMenu
 import iad1tya.echo.music.ui.menu.ArtistMenu
 import iad1tya.echo.music.ui.menu.SongMenu
@@ -85,6 +97,7 @@ fun StatsScreen(
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val context = LocalContext.current
+    val colorScheme = MaterialTheme.colorScheme
 
     val indexChips by viewModel.indexChips.collectAsState()
     val mostPlayedSongs by viewModel.mostPlayedSongs.collectAsState()
@@ -99,10 +112,10 @@ fun StatsScreen(
     val selectedOption by viewModel.selectedOption.collectAsState()
 
     val dailyDates =
-        if (currentDate != null && firstEvent != null) {
+        if (firstEvent != null) {
             generateSequence(currentDate) { it.minusDays(1) }
                 .takeWhile { it.isAfter(firstEvent?.event?.timestamp?.minusDays(1)) }
-                .take(7) // Limit to 7 days
+                .take(7)
                 .mapIndexed { index, date ->
                     val formatter = DateTimeFormatter.ofPattern("dd MMM")
                     val formattedDate = formatter.format(date)
@@ -119,27 +132,19 @@ fun StatsScreen(
         }
 
     val weeklyDates =
-        if (currentDate != null && firstEvent != null) {
+        if (firstEvent != null) {
             generateSequence(currentDate) { it.minusWeeks(1) }
                 .takeWhile { it.isAfter(firstEvent?.event?.timestamp?.minusWeeks(1)) }
                 .mapIndexed { index, date ->
                     val endDate = date.plusWeeks(1).minusDays(1).coerceAtMost(currentDate)
                     val formatter = DateTimeFormatter.ofPattern("dd MMM")
-
                     val startDateFormatted = formatter.format(date)
                     val endDateFormatted = formatter.format(endDate)
-
-                    val startMonth = date.month
-                    val endMonth = endDate.month
-                    val startYear = date.year
-                    val endYear = endDate.year
-
-                    val text =
-                        when {
-                            startYear != currentDate.year -> "$startDateFormatted, $startYear - $endDateFormatted, $endYear"
-                            startMonth != endMonth -> "$startDateFormatted - $endDateFormatted"
-                            else -> "${date.dayOfMonth} - $endDateFormatted"
-                        }
+                    val text = when {
+                        date.year != currentDate.year -> "$startDateFormatted, ${date.year} - $endDateFormatted, ${endDate.year}"
+                        date.month != endDate.month -> "$startDateFormatted - $endDateFormatted"
+                        else -> "${date.dayOfMonth} - $endDateFormatted"
+                    }
                     Pair(index, text)
                 }.toList()
         } else {
@@ -147,52 +152,29 @@ fun StatsScreen(
         }
 
     val monthlyDates =
-        if (currentDate != null && firstEvent != null) {
-            generateSequence(
-                currentDate.plusMonths(1).withDayOfMonth(1).minusDays(1)
-            ) { it.minusMonths(1) }
-                .takeWhile {
-                    it.isAfter(
-                        firstEvent
-                            ?.event
-                            ?.timestamp
-                            ?.withDayOfMonth(1),
-                    )
-                }.mapIndexed { index, date ->
-                    val formatter = DateTimeFormatter.ofPattern("MMM")
-                    val formattedDate = formatter.format(date)
-                    val text =
-                        if (date.year != currentDate.year) {
-                            "$formattedDate ${date.year}"
-                        } else {
-                            formattedDate
-                        }
-                    Pair(index, text)
+        if (firstEvent != null) {
+            generateSequence(currentDate.plusMonths(1).withDayOfMonth(1).minusDays(1)) { it.minusMonths(1) }
+                .takeWhile { it.isAfter(firstEvent?.event?.timestamp?.withDayOfMonth(1)) }
+                .mapIndexed { index, date ->
+                    val formattedDate = DateTimeFormatter.ofPattern("MMM").format(date)
+                    Pair(index, if (date.year != currentDate.year) "$formattedDate ${date.year}" else formattedDate)
                 }.toList()
         } else {
             emptyList()
         }
 
     val yearlyDates =
-        if (currentDate != null && firstEvent != null) {
-            generateSequence(
-                currentDate
-                    .plusYears(1)
-                    .withDayOfYear(1)
-                    .minusDays(1),
-            ) { it.minusYears(1) }
-                .takeWhile {
-                    it.isAfter(
-                        firstEvent
-                            ?.event
-                            ?.timestamp,
-                    )
-                }.mapIndexed { index, date ->
-                    Pair(index, "${date.year}")
-                }.toList()
+        if (firstEvent != null) {
+            generateSequence(currentDate.plusYears(1).withDayOfYear(1).minusDays(1)) { it.minusYears(1) }
+                .takeWhile { it.isAfter(firstEvent?.event?.timestamp) }
+                .mapIndexed { index, date -> Pair(index, "${date.year}") }
+                .toList()
         } else {
             emptyList()
         }
+
+    val totalTime = mostPlayedSongsStats.sumOf { it.timeListened ?: 0L }
+    val totalPlays = mostPlayedSongsStats.sumOf { it.songCountListened.toLong() }
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -200,51 +182,28 @@ fun StatsScreen(
             contentPadding = LocalPlayerAwareWindowInsets.current
                 .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
                 .asPaddingValues(),
-            modifier = Modifier.windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)
-            )
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)),
         ) {
             item(key = "choice_chips") {
                 ChoiceChipsRow(
-                    chips =
-                    when (selectedOption) {
+                    chips = when (selectedOption) {
                         OptionStats.DAYS -> dailyDates
                         OptionStats.WEEKS -> weeklyDates
                         OptionStats.MONTHS -> monthlyDates
                         OptionStats.YEARS -> yearlyDates
-                        OptionStats.CONTINUOUS -> {
-                            listOf(
-                                StatPeriod.WEEK_1.ordinal to pluralStringResource(
-                                    R.plurals.n_week,
-                                    1,
-                                    1
-                                ),
-                                StatPeriod.MONTH_1.ordinal to pluralStringResource(
-                                    R.plurals.n_month,
-                                    1,
-                                    1
-                                ),
-                                StatPeriod.MONTH_3.ordinal to pluralStringResource(
-                                    R.plurals.n_month,
-                                    3,
-                                    3
-                                ),
-                                StatPeriod.MONTH_6.ordinal to pluralStringResource(
-                                    R.plurals.n_month,
-                                    6,
-                                    6
-                                ),
-                                StatPeriod.YEAR_1.ordinal to pluralStringResource(
-                                    R.plurals.n_year,
-                                    1,
-                                    1
-                                ),
-                                StatPeriod.ALL.ordinal to stringResource(R.string.filter_all),
-                            )
-                        }
+                        OptionStats.CONTINUOUS -> listOf(
+                            StatPeriod.WEEK_1.ordinal to pluralStringResource(R.plurals.n_week, 1, 1),
+                            StatPeriod.MONTH_1.ordinal to pluralStringResource(R.plurals.n_month, 1, 1),
+                            StatPeriod.MONTH_3.ordinal to pluralStringResource(R.plurals.n_month, 3, 3),
+                            StatPeriod.MONTH_6.ordinal to pluralStringResource(R.plurals.n_month, 6, 6),
+                            StatPeriod.YEAR_1.ordinal to pluralStringResource(R.plurals.n_year, 1, 1),
+                            StatPeriod.ALL.ordinal to stringResource(R.string.filter_all),
+                        )
                     },
-                    options =
-                    listOf(
+                    options = listOf(
                         OptionStats.CONTINUOUS to stringResource(id = R.string.continuous),
                         OptionStats.DAYS to stringResource(R.string.days),
                         OptionStats.WEEKS to stringResource(R.string.weeks),
@@ -261,252 +220,374 @@ fun StatsScreen(
                 )
             }
 
-            item(key = "stats_summary") {
-                val totalTime = mostPlayedSongsStats.sumOf { it.timeListened ?: 0L }
-                val totalPlays = mostPlayedSongsStats.sumOf { it.songCountListened.toLong() }
-                if (mostPlayedSongsStats.isNotEmpty()) {
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                        ),
-                        elevation = CardDefaults.cardElevation(0.dp),
+            if (mostPlayedSongsStats.isEmpty() && mostPlayedArtists.isEmpty()) {
+                item(key = "empty_stats") {
+                    EmptyPlaceholder(
+                        icon = R.drawable.stats,
+                        text = stringResource(R.string.no_results_found),
+                        modifier = Modifier.padding(top = 64.dp),
+                    )
+                }
+            } else {
+                // 1. Hero Overview Card — Listening Time as the main attraction
+                item(key = "hero_summary") {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = colorScheme.surfaceContainer.copy(alpha = 0.88f),
+                        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .padding(horizontal = 16.dp),
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
-                            Column {
-                                Text(
-                                    text = "$totalPlays",
-                                    style = MaterialTheme.typography.headlineMedium.copy(
-                                        fontWeight = FontWeight.Bold
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column {
+                                    Text(
+                                        text = stringResource(R.string.stat_listening_time).uppercase(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colorScheme.primary,
                                     )
-                                )
-                                Text(
-                                    text = stringResource(R.string.stat_total_plays),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                    Text(
+                                        text = makeTimeString(totalTime),
+                                        style = MaterialTheme.typography.displaySmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = colorScheme.onSurface,
+                                    )
+                                }
+                                if (mostPlayedSongs.isNotEmpty()) {
+                                    Button(
+                                        onClick = {
+                                            playerConnection.playQueue(
+                                                ListQueue(
+                                                    title = context.getString(R.string.most_played_songs),
+                                                    items = mostPlayedSongs
+                                                        .map { it.toMediaMetadata().toMediaItem() }
+                                                        .shuffled(),
+                                                )
+                                            )
+                                        },
+                                        shape = CircleShape,
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.shuffle),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Shuffle", fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
                             }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = makeTimeString(totalTime),
-                                    style = MaterialTheme.typography.headlineMedium.copy(
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                )
-                                Text(
-                                    text = stringResource(R.string.stat_listening_time),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+
+                            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                            ) {
+                                MetricStat(value = "$totalPlays", label = stringResource(R.string.stat_total_plays))
+                                MetricStat(value = "${mostPlayedSongsStats.size}", label = stringResource(R.string.songs))
+                                MetricStat(value = "${mostPlayedArtists.size}", label = stringResource(R.string.artists))
+                                MetricStat(value = "${mostPlayedAlbums.size}", label = stringResource(R.string.albums))
                             }
                         }
                     }
                 }
-            }
 
-            item(key = "mostPlayedSongs") {
-                NavigationTitle(
-                    title = "${mostPlayedSongsStats.size} ${stringResource(id = R.string.songs)}",
-                    modifier = Modifier.animateItem(),
-                )
-
-                LazyRow(
-                    modifier = Modifier.animateItem(),
-                ) {
-                    itemsIndexed(
-                        items = mostPlayedSongsStats,
-                        key = { _, song -> song.id },
-                    ) { index, song ->
-                        LocalSongsGrid(
-                            title = "${index + 1}. ${song.title}",
-                            subtitle =
-                            joinByBullet(
-                                pluralStringResource(
-                                    R.plurals.n_time,
-                                    song.songCountListened,
-                                    song.songCountListened,
-                                ),
-                                makeTimeString(song.timeListened),
-                            ),
-                            thumbnailUrl = song.thumbnailUrl,
-                            isActive = song.id == mediaMetadata?.id,
-                            isPlaying = isPlaying,
-                            modifier =
-                            Modifier
+                // 2. #1 Spotlight Row (Top Song & Top Artist highlighted bigger)
+                val topSong = mostPlayedSongsStats.firstOrNull()
+                val topArtist = mostPlayedArtists.firstOrNull()
+                if (topSong != null || topArtist != null) {
+                    item(key = "spotlight") {
+                        Row(
+                            modifier = Modifier
                                 .fillMaxWidth()
-                                .combinedClickable(
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            if (topSong != null) {
+                                SpotlightCard(
+                                    badge = "#1 SONG",
+                                    title = topSong.title,
+                                    subtitle = makeTimeString(topSong.timeListened),
+                                    imageUrl = topSong.thumbnailUrl,
+                                    isCircle = false,
                                     onClick = {
-                                        if (song.id == mediaMetadata?.id) {
+                                        if (topSong.id == mediaMetadata?.id) {
                                             playerConnection.player.togglePlayPause()
                                         } else {
                                             playerConnection.playQueue(
                                                 YouTubeQueue(
-                                                    endpoint = WatchEndpoint(song.id),
-                                                    preloadItem = mostPlayedSongs[index].toMediaMetadata(),
-                                                ),
+                                                    endpoint = WatchEndpoint(topSong.id),
+                                                    preloadItem = mostPlayedSongs[0].toMediaMetadata(),
+                                                )
                                             )
                                         }
                                     },
-                                    onLongClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        menuState.show {
-                                            SongMenu(
-                                                originalSong = mostPlayedSongs[index],
-                                                navController = navController,
-                                                onDismiss = menuState::dismiss,
-                                            )
-                                        }
-                                    },
+                                    modifier = Modifier.weight(1f),
                                 )
-                                .animateItem(),
-                        )
-                    }
-                }
-            }
-
-            item(key = "songs_artists_spacer") {
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-
-            item(key = "mostPlayedArtists") {
-                NavigationTitle(
-                    title = "${mostPlayedArtists.size} ${stringResource(id = R.string.artists)}",
-                    modifier = Modifier.animateItem(),
-                )
-
-                LazyRow(
-                    modifier = Modifier.animateItem(),
-                ) {
-                    itemsIndexed(
-                        items = mostPlayedArtists,
-                        key = { _, artist -> artist.id },
-                    ) { index, artist ->
-                        LocalArtistsGrid(
-                            title = "${index + 1}. ${artist.artist.name}",
-                            subtitle =
-                            joinByBullet(
-                                pluralStringResource(
-                                    R.plurals.n_time,
-                                    artist.songCount,
-                                    artist.songCount
-                                ),
-                                makeTimeString(artist.timeListened?.toLong()),
-                            ),
-                            thumbnailUrl = artist.artist.thumbnailUrl,
-                            modifier =
-                            Modifier
-                                .combinedClickable(
-                                    onClick = {
-                                        navController.navigate("artist/${artist.id}")
-                                    },
-                                    onLongClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        menuState.show {
-                                            ArtistMenu(
-                                                originalArtist = artist,
-                                                coroutineScope = coroutineScope,
-                                                onDismiss = menuState::dismiss,
-                                            )
-                                        }
-                                    },
-                                )
-                                .animateItem(),
-                        )
-                    }
-                }
-            }
-
-            item(key = "artists_albums_spacer") {
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-
-            item(key = "mostPlayedAlbums") {
-                NavigationTitle(
-                    title = "${mostPlayedAlbums.size} ${stringResource(id = R.string.albums)}",
-                    modifier = Modifier.animateItem(),
-                )
-
-                if (mostPlayedAlbums.isNotEmpty()) {
-                    LazyRow(
-                        modifier = Modifier.animateItem(),
-                    ) {
-                        itemsIndexed(
-                            items = mostPlayedAlbums,
-                            key = { _, album -> album.id },
-                        ) { index, album ->
-                            LocalAlbumsGrid(
-                                title = "${index + 1}. ${album.album.title}",
-                                subtitle =
-                                joinByBullet(
-                                    pluralStringResource(
+                            }
+                            if (topArtist != null) {
+                                SpotlightCard(
+                                    badge = "#1 ARTIST",
+                                    title = topArtist.artist.name,
+                                    subtitle = pluralStringResource(
                                         R.plurals.n_time,
-                                        album.songCountListened!!,
-                                        album.songCountListened
+                                        topArtist.songCount,
+                                        topArtist.songCount,
                                     ),
-                                    makeTimeString(album.timeListened?.toLong()),
-                                ),
-                                thumbnailUrl = album.album.thumbnailUrl,
-                                isActive = album.id == mediaMetadata?.album?.id,
-                                isPlaying = isPlaying,
-                                modifier =
-                                Modifier
+                                    imageUrl = topArtist.artist.thumbnailUrl,
+                                    isCircle = true,
+                                    onClick = { navController.navigate("artist/${topArtist.id}") },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 3. Top Artists (Clean Circular Row)
+                if (mostPlayedArtists.isNotEmpty()) {
+                    item(key = "artists_section") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SectionHeading(
+                                title = "Top Artists",
+                                count = mostPlayedArtists.size,
+                            )
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                itemsIndexed(
+                                    items = mostPlayedArtists,
+                                    key = { _, artist -> artist.id },
+                                ) { index, artist ->
+                                    LocalArtistsGrid(
+                                        title = "${index + 1}. ${artist.artist.name}",
+                                        subtitle = joinByBullet(
+                                            pluralStringResource(
+                                                R.plurals.n_time,
+                                                artist.songCount,
+                                                artist.songCount,
+                                            ),
+                                            makeTimeString(artist.timeListened?.toLong()),
+                                        ),
+                                        thumbnailUrl = artist.artist.thumbnailUrl,
+                                        modifier = Modifier
+                                            .combinedClickable(
+                                                onClick = { navController.navigate("artist/${artist.id}") },
+                                                onLongClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    menuState.show {
+                                                        ArtistMenu(
+                                                            originalArtist = artist,
+                                                            coroutineScope = coroutineScope,
+                                                            onDismiss = menuState::dismiss,
+                                                        )
+                                                    }
+                                                },
+                                            )
+                                            .animateItem(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 4. Ranked Top Songs List (Easy to read, no clipped horizontal cards)
+                if (mostPlayedSongsStats.isNotEmpty()) {
+                    item(key = "songs_card") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SectionHeading(
+                                title = "Top Songs",
+                                count = mostPlayedSongsStats.size,
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = colorScheme.surfaceContainer.copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                                modifier = Modifier
                                     .fillMaxWidth()
-                                    .combinedClickable(
-                                        onClick = {
-                                            navController.navigate("album/${album.id}")
-                                        },
-                                        onLongClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            menuState.show {
-                                                AlbumMenu(
-                                                    originalAlbum = album,
-                                                    navController = navController,
-                                                    onDismiss = menuState::dismiss,
+                                    .padding(horizontal = 16.dp),
+                            ) {
+                                Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                                    val visibleSongs = mostPlayedSongsStats.take(15)
+                                    visibleSongs.forEachIndexed { index, song ->
+                                        if (index > 0) {
+                                            HorizontalDivider(
+                                                color = colorScheme.outlineVariant.copy(alpha = 0.3f),
+                                                modifier = Modifier.padding(horizontal = 14.dp),
+                                            )
+                                        }
+                                        val isCurrent = song.id == mediaMetadata?.id
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .combinedClickable(
+                                                    onClick = {
+                                                        if (isCurrent) {
+                                                            playerConnection.player.togglePlayPause()
+                                                        } else {
+                                                            playerConnection.playQueue(
+                                                                YouTubeQueue(
+                                                                    endpoint = WatchEndpoint(song.id),
+                                                                    preloadItem = mostPlayedSongs[index].toMediaMetadata(),
+                                                                )
+                                                            )
+                                                        }
+                                                    },
+                                                    onLongClick = {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        menuState.show {
+                                                            SongMenu(
+                                                                originalSong = mostPlayedSongs[index],
+                                                                navController = navController,
+                                                                onDismiss = menuState::dismiss,
+                                                            )
+                                                        }
+                                                    },
+                                                )
+                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Text(
+                                                text = "${index + 1}",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (index < 3) colorScheme.primary else colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.width(22.dp),
+                                            )
+                                            AsyncImage(
+                                                model = song.thumbnailUrl,
+                                                contentDescription = song.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .size(46.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(colorScheme.surfaceContainerHigh),
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = song.title,
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (isCurrent) colorScheme.primary else colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = joinByBullet(
+                                                        pluralStringResource(
+                                                            R.plurals.n_time,
+                                                            song.songCountListened,
+                                                            song.songCountListened,
+                                                        ),
+                                                        makeTimeString(song.timeListened),
+                                                    ),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                 )
                                             }
-                                        },
-                                    )
-                                    .animateItem(),
+                                            IconButton(
+                                                onClick = {
+                                                    menuState.show {
+                                                        SongMenu(
+                                                            originalSong = mostPlayedSongs[index],
+                                                            navController = navController,
+                                                            onDismiss = menuState::dismiss,
+                                                        )
+                                                    }
+                                                },
+                                                onLongClick = {},
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.more_vert),
+                                                    contentDescription = "More options",
+                                                    tint = colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 5. Top Albums
+                if (mostPlayedAlbums.isNotEmpty()) {
+                    item(key = "albums_section") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SectionHeading(
+                                title = "Top Albums",
+                                count = mostPlayedAlbums.size,
                             )
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                itemsIndexed(
+                                    items = mostPlayedAlbums,
+                                    key = { _, album -> album.id },
+                                ) { index, album ->
+                                    val count = album.songCountListened ?: 0
+                                    LocalAlbumsGrid(
+                                        title = "${index + 1}. ${album.album.title}",
+                                        subtitle = joinByBullet(
+                                            pluralStringResource(R.plurals.n_time, count, count),
+                                            makeTimeString(album.timeListened?.toLong()),
+                                        ),
+                                        thumbnailUrl = album.album.thumbnailUrl,
+                                        isActive = album.id == mediaMetadata?.album?.id,
+                                        isPlaying = isPlaying,
+                                        modifier = Modifier
+                                            .combinedClickable(
+                                                onClick = { navController.navigate("album/${album.id}") },
+                                                onLongClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    menuState.show {
+                                                        AlbumMenu(
+                                                            originalAlbum = album,
+                                                            navController = navController,
+                                                            onDismiss = menuState::dismiss,
+                                                        )
+                                                    }
+                                                },
+                                            )
+                                            .animateItem(),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
+
+            item { Spacer(Modifier.height(16.dp)) }
         }
 
-        // FAB to shuffle most played songs
-        if (mostPlayedSongs.isNotEmpty()) {
-            HideOnScrollFAB(
-                visible = true,
-                lazyListState = lazyListState,
-                icon = R.drawable.shuffle,
-                onClick = {
-                    playerConnection.playQueue(
-                        ListQueue(
-                            title = context.getString(R.string.most_played_songs),
-                            items = mostPlayedSongs.map { it.toMediaMetadata().toMediaItem() }.shuffled()
-                        )
-                    )
-                }
-            )
-        }
-
+        // Transparent TopAppBar so the animated mesh gradient flows seamlessly
         TopAppBar(
-            title = { 
+            title = {
                 Text(
                     text = stringResource(R.string.stats),
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontFamily = FontFamily(Font(R.font.zalando_sans_expanded)),
-                        fontWeight = FontWeight.Bold
-                    )
+                        fontWeight = FontWeight.Bold,
+                    ),
                 )
             },
             navigationIcon = {
@@ -516,11 +597,121 @@ fun StatsScreen(
                 ) {
                     Icon(
                         painterResource(R.drawable.arrow_back),
-                        contentDescription = null,
+                        contentDescription = "Back",
                     )
                 }
             },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = Color.Transparent,
+                scrolledContainerColor = colorScheme.background.copy(alpha = 0.85f),
+                titleContentColor = colorScheme.onBackground,
+            ),
         )
+    }
+}
+
+@Composable
+private fun MetricStat(
+    value: String,
+    label: String,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SectionHeading(
+    title: String,
+    count: Int,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Text(
+            text = "$count",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SpotlightCard(
+    badge: String,
+    title: String,
+    subtitle: String,
+    imageUrl: String?,
+    isCircle: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        color = colorScheme.surfaceContainer.copy(alpha = 0.88f),
+        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = badge,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = colorScheme.primary,
+            )
+            AsyncImage(
+                model = imageUrl,
+                contentDescription = title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(if (isCircle) CircleShape else RoundedCornerShape(14.dp))
+                    .background(colorScheme.surfaceContainerHigh),
+            )
+            Column {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 

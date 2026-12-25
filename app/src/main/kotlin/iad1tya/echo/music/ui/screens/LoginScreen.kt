@@ -61,11 +61,9 @@ fun LoginScreen(
             .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
             .fillMaxSize(),
         factory = { context ->
-            // Clear all cookies before login to ensure fresh session
-            CookieManager.getInstance().removeAllCookies(null)
-            CookieManager.getInstance().flush()
-            
             WebView(context).apply {
+                CookieManager.getInstance().setAcceptCookie(true)
+                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String?) {
                         loadUrl("javascript:Android.onRetrieveVisitorData(window.yt.config_.VISITOR_DATA)")

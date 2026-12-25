@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -239,7 +240,7 @@ fun OnlineSearchResult(
         contentPadding =
         LocalPlayerAwareWindowInsets.current
             .add(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
-            .add(WindowInsets(top = AppBarHeight + SearchFilterHeight))
+            .add(WindowInsets(top = SearchFilterHeight))
             .asPaddingValues(),
     ) {
         if (searchFilter == null) {
@@ -318,7 +319,7 @@ fun OnlineSearchResult(
         },
         modifier =
         Modifier
-            .background(MaterialTheme.colorScheme.surface)
+            .background(Color.Transparent)
             .windowInsetsPadding(
                 WindowInsets.systemBars
                     .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
