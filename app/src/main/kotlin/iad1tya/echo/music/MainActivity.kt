@@ -357,7 +357,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        listenTogetherManager.setPlayerConnection(null)
+        // Keep ListenTogetherManager attached while backgrounded so Party host/guest
+        // playback sync continues when the screen locks or the user switches apps.
         super.onStop()
     }
 

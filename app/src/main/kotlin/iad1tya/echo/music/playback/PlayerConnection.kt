@@ -137,12 +137,10 @@ class PlayerConnection(
     }
 
     fun play() {
-        if (!allowInternalSync && shouldBlockPlaybackChanges?.invoke() == true) return
         player.playWhenReady = true
     }
 
     fun pause() {
-        if (!allowInternalSync && shouldBlockPlaybackChanges?.invoke() == true) return
         player.playWhenReady = false
     }
 

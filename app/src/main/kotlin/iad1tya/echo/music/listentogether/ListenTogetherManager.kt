@@ -462,13 +462,13 @@ class ListenTogetherManager @Inject constructor(
                     } else {
                         event.state.position
                     }
-                // Apply the full initial state including queue
+                // Apply the full initial state immediately so guest jumps straight to host's live track & timestamp
                 applyPlaybackState(
                     currentTrack = event.state.currentTrack,
                     isPlaying = event.state.isPlaying,
                     position = adjustedJoinPosition,
-                    queue = event.state.queue
-                    // bypassBuffer=false (default) for initial join buffer sync
+                    queue = event.state.queue,
+                    bypassBuffer = true
                 )
                 applyHostVolumeIfNeeded(event.state.volume)
                 updateGuestMuteState()
@@ -1314,6 +1314,7 @@ class ListenTogetherManager @Inject constructor(
                     player.setMediaItems(listOf(item), 0, position)
                 }
                 
+                player.prepare()
                 connection.seekTo(position)  // Always seek immediately to target pos
 
                 // Sync queue title
@@ -1324,10 +1325,10 @@ class ListenTogetherManager @Inject constructor(
                 }
                 
                 if (bypassBuffer) {
-                    // Manual sync/reconnect: apply play/pause immediately, no buffer protocol
+                    // Manual sync/reconnect/join: prepare & apply play/pause immediately at host's timestamp
                     Timber.tag(TAG).d("Bypass buffer: immediately applying play=$isPlaying at pos=$position")
-                    
-                    // Wait for player to be ready before seek/play
+
+                    // Wait briefly for player to prepare before final exact seek
                     var attempts = 0
                     while (player.playbackState != Player.STATE_READY && attempts < 100) {
                         delay(50)
@@ -1336,26 +1337,27 @@ class ListenTogetherManager @Inject constructor(
                     if (player.playbackState == Player.STATE_READY) {
                         Timber.tag(TAG).d("Player ready after ${attempts * 50}ms, seeking to $position")
                         player.seekTo(position)
-                        
-                        // Initialize anchors for drift correction
-                        anchorPosition = position
-                        anchorTime = System.currentTimeMillis()
-                        
-                        if (isPlaying) {
-                            connection.allowInternalSync = true
-                            connection.play()
-                            connection.allowInternalSync = false
-                            startDriftCorrectionJob()
-                            Timber.tag(TAG).d("Bypass: PLAY issued with drift correction")
-                        } else {
-                            connection.allowInternalSync = true
-                            connection.pause()
-                            connection.allowInternalSync = false
-                            stopDriftCorrection()
-                            Timber.tag(TAG).d("Bypass: PAUSE issued")
-                        }
                     } else {
-                        Timber.tag(TAG).w("Player not ready after 5s timeout during bypass sync")
+                        Timber.tag(TAG).w("Player not ready after 5s timeout during bypass sync, applying playWhenReady=$isPlaying anyway")
+                        player.seekTo(position)
+                    }
+
+                    // Initialize anchors for drift correction
+                    anchorPosition = position
+                    anchorTime = System.currentTimeMillis()
+
+                    if (isPlaying) {
+                        connection.allowInternalSync = true
+                        connection.play()
+                        connection.allowInternalSync = false
+                        startDriftCorrectionJob()
+                        Timber.tag(TAG).d("Bypass: PLAY issued with drift correction")
+                    } else {
+                        connection.allowInternalSync = true
+                        connection.pause()
+                        connection.allowInternalSync = false
+                        stopDriftCorrection()
+                        Timber.tag(TAG).d("Bypass: PAUSE issued")
                     }
                     
                     // Clear sync state
