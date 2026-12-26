@@ -31,8 +31,8 @@ android {
         applicationId = "com.manthan.wavyn.music"
         minSdk = 26
         targetSdk = 35
-        versionCode = 522
-        versionName = "5.2.2"
+        versionCode = 530
+        versionName = "5.3.0"
 
         val lastFmKey = localProperties.getProperty("LASTFM_API_KEY") ?: System.getenv("LASTFM_API_KEY") ?: ""
         val lastFmSecret = localProperties.getProperty("LASTFM_SECRET") ?: System.getenv("LASTFM_SECRET") ?: ""

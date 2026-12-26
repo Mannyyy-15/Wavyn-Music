@@ -263,7 +263,7 @@ fun SpotifyLoginScreen(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
-                        text = "Sign in securely via your browser to sync your playlists, liked songs, and top tracks in Wavyn Music.",
+                        text = "Sign in via the free Web Player to sync your playlists, liked songs, and top tracks in Wavyn Music.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -274,15 +274,9 @@ fun SpotifyLoginScreen(
                     Button(
                         onClick = {
                             errorMessage = null
-                            try {
-                                SpotifyOAuthHelper.launchLogin(context)
-                            } catch (e: Exception) {
-                                Toast.makeText(
-                                    context,
-                                    "Could not open browser: ${e.message}",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
+                            isLoading = true
+                            tokenFetchStarted.set(false)
+                            useWebViewMode = true
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -301,7 +295,7 @@ fun SpotifyLoginScreen(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Continue with Spotify",
+                            text = "Sign in with Spotify (Free)",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -312,9 +306,15 @@ fun SpotifyLoginScreen(
                     OutlinedButton(
                         onClick = {
                             errorMessage = null
-                            isLoading = true
-                            tokenFetchStarted.set(false)
-                            useWebViewMode = true
+                            try {
+                                SpotifyOAuthHelper.launchLogin(context)
+                            } catch (e: Exception) {
+                                Toast.makeText(
+                                    context,
+                                    "Could not open browser: ${e.message}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -322,7 +322,7 @@ fun SpotifyLoginScreen(
                         shape = RoundedCornerShape(24.dp)
                     ) {
                         Text(
-                            text = "Use WebView / Cookie instead",
+                            text = "Use Spotify OAuth (Requires Premium dev app)",
                             style = MaterialTheme.typography.labelLarge
                         )
                     }

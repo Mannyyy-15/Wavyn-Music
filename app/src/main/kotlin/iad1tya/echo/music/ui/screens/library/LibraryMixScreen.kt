@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -860,12 +861,21 @@ private fun HeroLikedCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val accent = MaterialTheme.colorScheme.onSurface
+    val cardBorderColor = if (isDark) {
+        Color.White.copy(alpha = 0.14f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+    }
+    val cardFillColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+        alpha = if (isDark) 0.58f else 0.78f,
+    )
 
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.68f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f)),
+        color = cardFillColor,
+        border = BorderStroke(1.dp, cardBorderColor),
         modifier = modifier
             .clip(RoundedCornerShape(22.dp))
             .clickable(onClick = onClick),
@@ -875,11 +885,18 @@ private fun HeroLikedCard(
                 .fillMaxSize()
                 .background(
                     Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.08f),
-                            Color.White.copy(alpha = 0.02f),
-                            Color.Transparent,
-                        ),
+                        colors = if (isDark) {
+                            listOf(
+                                Color.White.copy(alpha = 0.10f),
+                                Color.White.copy(alpha = 0.03f),
+                                Color.Transparent,
+                            )
+                        } else {
+                            listOf(
+                                Color.White.copy(alpha = 0.35f),
+                                Color.Transparent,
+                            )
+                        },
                     ),
                 )
                 .padding(16.dp),
@@ -889,13 +906,13 @@ private fun HeroLikedCard(
                     .align(Alignment.TopEnd)
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f)),
+                    .background(Color.White.copy(alpha = if (isDark) 0.10f else 0.45f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(R.drawable.arrow_forward),
                     contentDescription = null,
-                    tint = accent.copy(alpha = 0.7f),
+                    tint = accent.copy(alpha = 0.78f),
                     modifier = Modifier.size(16.dp),
                 )
             }
@@ -905,14 +922,14 @@ private fun HeroLikedCard(
                     .align(Alignment.TopStart)
                     .size(48.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f)),
+                    .background(Color.White.copy(alpha = if (isDark) 0.10f else 0.45f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)),
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.92f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -959,10 +976,20 @@ private fun CompactAccentCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val cardBorderColor = if (isDark) {
+        Color.White.copy(alpha = 0.14f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+    }
+    val cardFillColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+        alpha = if (isDark) 0.55f else 0.76f,
+    )
+
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.68f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)),
+        color = cardFillColor,
+        border = BorderStroke(1.dp, cardBorderColor),
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
@@ -970,6 +997,15 @@ private fun CompactAccentCard(
         Row(
             modifier = Modifier
                 .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = if (isDark) {
+                            listOf(Color.White.copy(alpha = 0.06f), Color.Transparent)
+                        } else {
+                            listOf(Color.White.copy(alpha = 0.25f), Color.Transparent)
+                        },
+                    ),
+                )
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -978,7 +1014,7 @@ private fun CompactAccentCard(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(accentColor.copy(alpha = 0.12f)),
+                    .background(accentColor.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -1023,6 +1059,16 @@ private fun CollectionSectionHeader(
     onToggleView: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val pillBorderColor = if (isDark) {
+        Color.White.copy(alpha = 0.14f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+    }
+    val pillFillColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+        alpha = if (isDark) 0.62f else 0.80f,
+    )
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.fillMaxWidth(),
@@ -1043,11 +1089,8 @@ private fun CollectionSectionHeader(
         Box {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f),
-                border = BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                ),
+                color = pillFillColor,
+                border = BorderStroke(1.dp, pillBorderColor),
                 modifier = Modifier.height(38.dp),
             ) {
                 Row(
@@ -1129,11 +1172,8 @@ private fun CollectionSectionHeader(
 
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f),
-            border = BorderStroke(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-            ),
+            color = pillFillColor,
+            border = BorderStroke(1.dp, pillBorderColor),
         ) {
             IconButton(
                 onClick = onToggleView,
@@ -1199,13 +1239,35 @@ private fun GlassGridCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val cardBorderColor = if (isDark) {
+        Color.White.copy(alpha = 0.14f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+    }
+    val cardFillColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+        alpha = if (isDark) 0.52f else 0.72f,
+    )
+
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+        color = cardFillColor,
+        border = BorderStroke(1.dp, cardBorderColor),
         modifier = modifier,
     ) {
-        Box(modifier = Modifier.padding(4.dp)) {
+        Box(
+            modifier = Modifier
+                .background(
+                    Brush.verticalGradient(
+                        colors = if (isDark) {
+                            listOf(Color.White.copy(alpha = 0.055f), Color.Transparent)
+                        } else {
+                            listOf(Color.White.copy(alpha = 0.22f), Color.Transparent)
+                        },
+                    ),
+                )
+                .padding(4.dp),
+        ) {
             content()
         }
     }
@@ -1215,10 +1277,20 @@ private fun GlassGridCard(
 private fun LibraryEmptyState(
     modifier: Modifier = Modifier,
 ) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val cardBorderColor = if (isDark) {
+        Color.White.copy(alpha = 0.14f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+    }
+    val cardFillColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+        alpha = if (isDark) 0.55f else 0.76f,
+    )
+
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.65f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+        color = cardFillColor,
+        border = BorderStroke(1.dp, cardBorderColor),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(

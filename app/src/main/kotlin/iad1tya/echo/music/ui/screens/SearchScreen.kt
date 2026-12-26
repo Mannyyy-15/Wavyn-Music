@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -29,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +57,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
@@ -64,11 +67,14 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
+import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.PauseSearchHistoryKey
 import iad1tya.echo.music.constants.SearchSource
 import iad1tya.echo.music.constants.SearchSourceKey
 import iad1tya.echo.music.db.entities.SearchHistory
+import iad1tya.echo.music.extensions.toMediaItem
+import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.ui.screens.search.LocalSearchScreen
 import iad1tya.echo.music.ui.screens.search.OnlineSearchScreen
 import iad1tya.echo.music.utils.dataStore
@@ -86,11 +92,30 @@ data class SearchCategory(
     val browseId: String = "FEmusic_moods_and_genres_category"
 )
 
+data class ExploreCardItem(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val badge: String,
+    val imageUrl: String?,
+    val gradientColors: List<Color>,
+    val onClick: () -> Unit,
+)
+
 data class FeaturedTag(
     val tag: String,
     val query: String,
     val imageUrl: String,
     val gradientColors: List<Color>
+)
+
+private val ExploreFallbackGradients = listOf(
+    listOf(Color(0xFF1E1B4B), Color(0xFF4F46E5), Color(0xFF06B6D4)),
+    listOf(Color(0xFF4A044E), Color(0xFFBE185D), Color(0xFFF97316)),
+    listOf(Color(0xFF064E3B), Color(0xFF059669), Color(0xFF14B8A6)),
+    listOf(Color(0xFF0F172A), Color(0xFF0284C7), Color(0xFF38BDF8)),
+    listOf(Color(0xFF3B0764), Color(0xFF7E22CE), Color(0xFFEC4899)),
+    listOf(Color(0xFF450A0A), Color(0xFFB91C1C), Color(0xFFF59E0B)),
 )
 
 private val FeaturedTags = listOf(
@@ -124,112 +149,112 @@ private val MoodAndGenres = listOf(
     SearchCategory(
         title = "Rock",
         searchQuery = "Rock Anthems Classics",
-        gradientColors = listOf(Color(0xFFEF4444), Color(0xFF991B1B)),
+        gradientColors = listOf(Color(0xFFDC2626), Color(0xFF991B1B), Color(0xFF450A0A)),
         coverImageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/4d/08/2a/4d082a9e-7898-1aa1-a02f-339810058d9e/14DMGIM05632.rgb.jpg/300x300bb.jpg",
         params = "ggMPOg1uXzJKTm5jUEZ5Uzlu"
     ),
     SearchCategory(
         title = "Hip Hop",
         searchQuery = "Hip Hop Hits",
-        gradientColors = listOf(Color(0xFF0284C7), Color(0xFF0369A1)),
+        gradientColors = listOf(Color(0xFF2563EB), Color(0xFF0284C7), Color(0xFF0F172A)),
         coverImageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/7d/4f/94/7d4f9468-56e1-3a2d-7186-c8088170ef58/196871341899.jpg/300x300bb.jpg",
         params = "ggMPOg1uX0M2dmRieXNxTW1s"
     ),
     SearchCategory(
         title = "Pop",
         searchQuery = "Pop Hits",
-        gradientColors = listOf(Color(0xFF10B981), Color(0xFF047857)),
+        gradientColors = listOf(Color(0xFF10B981), Color(0xFF0D9488), Color(0xFF064E3B)),
         coverImageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/11/a6/80/11a680e6-2e48-08fa-5e87-3f18e838d31f/23UM1IM11868.rgb.jpg/300x300bb.jpg",
         params = "ggMPOg1uX1lLQkxHbHhWQUUy"
     ),
     SearchCategory(
         title = "Dance & EDM",
         searchQuery = "Electronic Dance Music",
-        gradientColors = listOf(Color(0xFF8B5CF6), Color(0xFF6D28D9)),
+        gradientColors = listOf(Color(0xFF9333EA), Color(0xFF6366F1), Color(0xFF1E1B4B)),
         coverImageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/e8/43/5f/e8435ffa-b6b9-b171-40ab-4ff3959ab661/886443919266.jpg/300x300bb.jpg",
         params = "ggMPOg1uX1NPTld3SDN3WGs4"
     ),
     SearchCategory(
         title = "R&B & Soul",
         searchQuery = "R&B Soul Hits",
-        gradientColors = listOf(Color(0xFFA855F7), Color(0xFF7E22CE)),
+        gradientColors = listOf(Color(0xFFC026D3), Color(0xFF7E22CE), Color(0xFF2E1065)),
         coverImageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/2b/b9/fe/2bb9fef5-d7f3-8345-25a9-db0e79fde4e4/20UMGIM11048.rgb.jpg/300x300bb.jpg",
         params = "ggMPOg1uX2JxQ2hxc2J5UFhR"
     ),
     SearchCategory(
         title = "Chill",
         searchQuery = "Chill Relaxing Music",
-        gradientColors = listOf(Color(0xFF0EA5E9), Color(0xFF0369A1)),
+        gradientColors = listOf(Color(0xFF06B6D4), Color(0xFF0284C7), Color(0xFF0C4A6E)),
         coverImageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/8f/ff/17/8fff17fc-c83d-1c8d-89d7-d9de8a587e1b/5060781128268.png/300x300bb.jpg",
         params = "ggMPOg1uX1JOQWZFeDByc2Jm"
     ),
     SearchCategory(
         title = "Party",
         searchQuery = "Party Club Hits",
-        gradientColors = listOf(Color(0xFFF43F5E), Color(0xFFBE123C)),
+        gradientColors = listOf(Color(0xFFF43F5E), Color(0xFFDB2777), Color(0xFF4C0519)),
         coverImageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/81/f4/ce/81f4ce8e-4ee2-64f4-aa3e-4001daa667f8/1200220041756.jpg/300x300bb.jpg",
         params = "ggMPOg1uX0pmQ0s2V0JRclZs"
     ),
     SearchCategory(
         title = "Workout",
         searchQuery = "Workout Motivation Hits",
-        gradientColors = listOf(Color(0xFFF97316), Color(0xFFC2410C)),
+        gradientColors = listOf(Color(0xFFF97316), Color(0xFFEA580C), Color(0xFF7C2D12)),
         coverImageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music118/v4/dd/5c/e6/dd5ce621-f7d2-f767-7a08-e7a7eaa7870b/00602537526994.rgb.jpg/300x300bb.jpg",
         params = "ggMPOg1uX09LWkhnTjRGRUJh"
     ),
     SearchCategory(
         title = "Romance",
         searchQuery = "Romantic Love Songs",
-        gradientColors = listOf(Color(0xFFFB7185), Color(0xFFE11D48)),
+        gradientColors = listOf(Color(0xFFFB7185), Color(0xFFE11D48), Color(0xFF881337)),
         coverImageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/15/e6/e8/15e6e8a4-4190-6a8b-86c3-ab4a51b88288/190295851286.jpg/300x300bb.jpg",
         params = "ggMPOg1uX0FzQ2FhZWtUY211"
     ),
     SearchCategory(
         title = "Indie",
         searchQuery = "Indie Alternative Rock",
-        gradientColors = listOf(Color(0xFF6366F1), Color(0xFF4338CA)),
+        gradientColors = listOf(Color(0xFF6366F1), Color(0xFF4338CA), Color(0xFF1E1B4B)),
         coverImageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/69/9c/b5/699cb5d6-115c-ff73-9d26-e57ea4350d72/887828031795.png/300x300bb.jpg",
         params = "ggMPOg1uX21NWWpBbU01SDgy"
     ),
     SearchCategory(
         title = "Bollywood",
         searchQuery = "Bollywood Hits Hindi",
-        gradientColors = listOf(Color(0xFFF59E0B), Color(0xFFB45309)),
+        gradientColors = listOf(Color(0xFFF59E0B), Color(0xFFD97706), Color(0xFF78350F)),
         coverImageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/fc/50/b3/fc50b3ca-c94b-58eb-a10c-80287d82eba3/8903431981196_cover.jpg/300x300bb.jpg",
         params = "ggMPOg1uX2ZvbzNJMzJwRkFT"
     ),
     SearchCategory(
         title = "Punjabi",
         searchQuery = "Punjabi Hits",
-        gradientColors = listOf(Color(0xFFEC4899), Color(0xFF9D174D)),
+        gradientColors = listOf(Color(0xFFEC4899), Color(0xFFBE185D), Color(0xFF500724)),
         coverImageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/97/69/58/976958ae-725e-bd41-6755-f0921c697840/810063889609_cover.jpg/300x300bb.jpg",
         params = "ggMPOg1uX1ZKNkRodjF2YWxv"
     ),
     SearchCategory(
         title = "Metal",
         searchQuery = "Heavy Metal Hits",
-        gradientColors = listOf(Color(0xFF475569), Color(0xFF1E293B)),
+        gradientColors = listOf(Color(0xFF64748B), Color(0xFF334155), Color(0xFF0F172A)),
         coverImageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/0f/7a/74/0f7a7472-92fa-e77d-384a-1e4304705e83/dj.jbiruenb.png/300x300bb.jpg",
         params = "ggMPOg1uXzdlSXhKZ0hMV1Z4"
     ),
     SearchCategory(
         title = "Jazz",
         searchQuery = "Jazz Classics",
-        gradientColors = listOf(Color(0xFFD97706), Color(0xFF92400E)),
+        gradientColors = listOf(Color(0xFFD97706), Color(0xFFB45309), Color(0xFF451A03)),
         coverImageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music/7f/9f/d6/mzi.vtnaewef.jpg/300x300bb.jpg",
         params = "ggMPOg1uX3lPcDFRaE9wM1BS"
     ),
     SearchCategory(
         title = "Feel Good",
         searchQuery = "Feel Good Happy Hits",
-        gradientColors = listOf(Color(0xFF14B8A6), Color(0xFF0F766E)),
+        gradientColors = listOf(Color(0xFF2DD4BF), Color(0xFF0D9488), Color(0xFF134E4A)),
         coverImageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/e3/47/a0/e347a0cc-87ce-5d05-d560-176c7d48f66e/075679904119.jpg/300x300bb.jpg",
         params = "ggMPOg1uXzZQbDB5eThLRTQ3"
     ),
     SearchCategory(
         title = "Sad",
         searchQuery = "Sad Melancholic Songs",
-        gradientColors = listOf(Color(0xFF3B82F6), Color(0xFF1D4ED8)),
+        gradientColors = listOf(Color(0xFF3B82F6), Color(0xFF1D4ED8), Color(0xFF172554)),
         coverImageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/02/ed/8c/02ed8cab-c089-2fdd-7ce6-ab334a9a4e19/21UMGIM26093.rgb.jpg/300x300bb.jpg",
         params = "ggMPOg1uX0JLQ0gySWZKZVY1"
     )
@@ -243,12 +268,124 @@ fun SearchScreen(
 ) {
     val context = LocalContext.current
     val database = LocalDatabase.current
+    val playerConnection = LocalPlayerConnection.current
     val colorScheme = MaterialTheme.colorScheme
     val playerAwareInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val coroutineScope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
+
+    val mostPlayedArtists by remember(database) {
+        database.mostPlayedArtists(fromTimeStamp = 0L, limit = 4)
+    }.collectAsState(initial = emptyList())
+    val mostPlayedSongs by remember(database) {
+        database.mostPlayedSongs(fromTimeStamp = 0L, limit = 4)
+    }.collectAsState(initial = emptyList())
+    val recentEvents by remember(database) {
+        database.recentEvents(limit = 10)
+    }.collectAsState(initial = emptyList())
+
+    val exploreItems = remember(mostPlayedArtists, mostPlayedSongs, recentEvents, playerConnection) {
+        val items = mutableListOf<ExploreCardItem>()
+        val seenIds = mutableSetOf<String>()
+
+        mostPlayedArtists.take(3).forEachIndexed { idx, artist ->
+            val name = artist.artist.name.trim()
+            if (name.isNotEmpty() && seenIds.add("artist_${artist.id}")) {
+                items.add(
+                    ExploreCardItem(
+                        id = "artist_${artist.id}",
+                        title = name,
+                        subtitle = "Most played artist",
+                        badge = "Top Artist",
+                        imageUrl = artist.artist.thumbnailUrl,
+                        gradientColors = ExploreFallbackGradients[idx % ExploreFallbackGradients.size],
+                        onClick = { navController.navigate("artist/${artist.id}") },
+                    )
+                )
+            }
+        }
+
+        mostPlayedSongs.take(3).forEachIndexed { idx, song ->
+            val title = song.song.title.trim()
+            if (title.isNotEmpty() && seenIds.add("song_${song.id}")) {
+                val artistName = song.artists.firstOrNull()?.name ?: "Your mix"
+                items.add(
+                    ExploreCardItem(
+                        id = "song_${song.id}",
+                        title = title,
+                        subtitle = artistName,
+                        badge = "On Repeat",
+                        imageUrl = song.song.thumbnailUrl,
+                        gradientColors = ExploreFallbackGradients[(idx + 3) % ExploreFallbackGradients.size],
+                        onClick = {
+                            if (playerConnection != null) {
+                                playerConnection.playQueue(
+                                    ListQueue(
+                                        title = title,
+                                        items = listOf(song.toMediaItem()),
+                                    )
+                                )
+                            } else {
+                                navController.navigate("search/${Uri.encode("$title $artistName".trim())}")
+                            }
+                        },
+                    )
+                )
+            }
+        }
+
+        if (items.size < 4) {
+            recentEvents.map { it.song }.distinctBy { it.id }.forEachIndexed { idx, song ->
+                if (items.size >= 6) return@forEachIndexed
+                val title = song.song.title.trim()
+                if (title.isNotEmpty() && seenIds.add("song_${song.id}")) {
+                    val artistName = song.artists.firstOrNull()?.name ?: "Recently played"
+                    items.add(
+                        ExploreCardItem(
+                            id = "recent_${song.id}",
+                            title = title,
+                            subtitle = artistName,
+                            badge = "Recent",
+                            imageUrl = song.song.thumbnailUrl,
+                            gradientColors = ExploreFallbackGradients[(idx + 1) % ExploreFallbackGradients.size],
+                            onClick = {
+                                if (playerConnection != null) {
+                                    playerConnection.playQueue(
+                                        ListQueue(
+                                            title = title,
+                                            items = listOf(song.toMediaItem()),
+                                        )
+                                    )
+                                } else {
+                                    navController.navigate("search/${Uri.encode("$title $artistName".trim())}")
+                                }
+                            },
+                        )
+                    )
+                }
+            }
+        }
+
+        if (items.isEmpty()) {
+            FeaturedTags.mapIndexed { idx, featured ->
+                ExploreCardItem(
+                    id = "curated_${featured.tag}",
+                    title = featured.tag,
+                    subtitle = featured.query,
+                    badge = "Curated",
+                    imageUrl = featured.imageUrl,
+                    gradientColors = ExploreFallbackGradients[idx % ExploreFallbackGradients.size],
+                    onClick = {
+                        navController.navigate("search/${Uri.encode(featured.query)}?filter=playlists")
+                    },
+                )
+            }
+        } else {
+            items.take(6)
+        }
+    }
 
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
@@ -513,39 +650,46 @@ fun SearchScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             contentPadding = PaddingValues(vertical = 4.dp)
                         ) {
-                            items(FeaturedTags) { featured ->
+                            items(exploreItems, key = { it.id }) { item ->
                                 Box(
                                     modifier = Modifier
-                                        .width(135.dp)
-                                        .height(180.dp)
+                                        .width(142.dp)
+                                        .height(186.dp)
                                         .shadow(
-                                            elevation = 6.dp,
-                                            shape = RoundedCornerShape(16.dp),
-                                            ambientColor = Color.Black.copy(alpha = 0.40f)
+                                            elevation = 8.dp,
+                                            shape = RoundedCornerShape(18.dp),
+                                            ambientColor = Color.Black.copy(alpha = 0.45f)
                                         )
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(RoundedCornerShape(18.dp))
                                         .border(
-                                            width = 0.8.dp,
-                                            color = Color.White.copy(alpha = 0.10f),
-                                            shape = RoundedCornerShape(16.dp)
+                                            width = 0.9.dp,
+                                            brush = Brush.verticalGradient(
+                                                listOf(
+                                                    Color.White.copy(alpha = 0.24f),
+                                                    Color.White.copy(alpha = 0.08f)
+                                                )
+                                            ),
+                                            shape = RoundedCornerShape(18.dp)
                                         )
-                                        .background(Color(0xFF151922))
-                                        .clickable {
-                                            navController.navigate("search/${Uri.encode(featured.query)}?filter=playlists")
-                                        }
+                                        .background(
+                                            Brush.linearGradient(colors = item.gradientColors)
+                                        )
+                                        .clickable(onClick = item.onClick)
                                 ) {
-                                    AsyncImage(
-                                        model = ImageRequest.Builder(context)
-                                            .data(featured.imageUrl)
-                                            .size(300, 300)
-                                            .crossfade(150)
-                                            .memoryCachePolicy(CachePolicy.ENABLED)
-                                            .diskCachePolicy(CachePolicy.ENABLED)
-                                            .build(),
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
+                                    if (!item.imageUrl.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = ImageRequest.Builder(context)
+                                                .data(item.imageUrl)
+                                                .size(300, 300)
+                                                .crossfade(180)
+                                                .memoryCachePolicy(CachePolicy.ENABLED)
+                                                .diskCachePolicy(CachePolicy.ENABLED)
+                                                .build(),
+                                            contentDescription = item.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
 
                                     Box(
                                         modifier = Modifier
@@ -553,23 +697,60 @@ fun SearchScreen(
                                             .background(
                                                 Brush.verticalGradient(
                                                     colors = listOf(
-                                                        Color.Transparent,
-                                                        Color.Black.copy(alpha = 0.35f),
-                                                        Color.Black.copy(alpha = 0.85f)
+                                                        Color.Black.copy(alpha = 0.16f),
+                                                        Color.Black.copy(alpha = 0.28f),
+                                                        Color.Black.copy(alpha = 0.88f)
                                                     )
                                                 )
                                             )
                                     )
 
-                                    Text(
-                                        text = featured.tag,
-                                        color = Color.White,
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.Bold,
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(10.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.Black.copy(alpha = 0.42f))
+                                            .border(
+                                                width = 0.7.dp,
+                                                color = Color.White.copy(alpha = 0.18f),
+                                                shape = CircleShape
+                                            )
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = item.badge,
+                                            color = Color.White.copy(alpha = 0.92f),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
+
+                                    Column(
                                         modifier = Modifier
                                             .align(Alignment.BottomStart)
-                                            .padding(12.dp)
-                                    )
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = item.title,
+                                            color = Color.White,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            lineHeight = 16.sp
+                                        )
+                                        Text(
+                                            text = item.subtitle,
+                                            color = Color.White.copy(alpha = 0.74f),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Normal,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -599,11 +780,11 @@ fun SearchScreen(
                                 )
                                 .clip(RoundedCornerShape(16.dp))
                                 .border(
-                                    width = 0.8.dp,
+                                    width = 0.9.dp,
                                     brush = Brush.verticalGradient(
                                         listOf(
-                                            Color.White.copy(alpha = 0.22f),
-                                            Color.White.copy(alpha = 0.05f)
+                                            Color.White.copy(alpha = 0.28f),
+                                            Color.White.copy(alpha = 0.10f)
                                         )
                                     ),
                                     shape = RoundedCornerShape(16.dp)
@@ -623,6 +804,41 @@ fun SearchScreen(
                                     }
                                 }
                         ) {
+                            // Soft radial glow behind artwork for depth
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .offset(x = 18.dp, y = 20.dp)
+                                    .size(96.dp)
+                                    .background(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = 0.28f),
+                                                Color.White.copy(alpha = 0.06f),
+                                                Color.Transparent,
+                                            )
+                                        ),
+                                        shape = CircleShape
+                                    )
+                            )
+
+                            // Subtle top-left sheen highlight
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .offset(x = (-24).dp, y = (-24).dp)
+                                    .size(72.dp)
+                                    .background(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = 0.18f),
+                                                Color.Transparent,
+                                            )
+                                        ),
+                                        shape = CircleShape
+                                    )
+                            )
+
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
@@ -630,12 +846,17 @@ fun SearchScreen(
                                     .rotate(18f)
                                     .size(68.dp)
                                     .shadow(
-                                        elevation = 8.dp,
+                                        elevation = 10.dp,
                                         shape = RoundedCornerShape(10.dp),
-                                        ambientColor = Color.Black.copy(alpha = 0.60f),
-                                        spotColor = Color.Black.copy(alpha = 0.80f)
+                                        ambientColor = Color.Black.copy(alpha = 0.65f),
+                                        spotColor = Color.Black.copy(alpha = 0.85f)
                                     )
                                     .clip(RoundedCornerShape(10.dp))
+                                    .border(
+                                        width = 0.6.dp,
+                                        color = Color.White.copy(alpha = 0.22f),
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
                                     .background(Color(0xFF1E222D))
                             ) {
                                 AsyncImage(

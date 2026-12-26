@@ -7,6 +7,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -119,6 +121,9 @@ fun FluidSlidingNavigationBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .pointerInput(Unit) {
+                detectTapGestures { }
+            }
             .onGloballyPositioned { coordinates ->
                 dockCoordinates = coordinates
             }
@@ -272,6 +277,12 @@ fun FluidSlidingNavigationBar(
                         modifier = Modifier
                             .weight(tabWeight)
                             .fillMaxHeight()
+                            .combinedClickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(bounded = false, radius = 32.dp),
+                                onClick = { onTabSelected(item) },
+                                onLongClick = onTabLongClick?.let { { it(item) } }
+                            )
                             .onGloballyPositioned { coordinates ->
                                 val dock = dockCoordinates
                                 if (dock != null && dock.isAttached && coordinates.isAttached) {
@@ -316,12 +327,6 @@ fun FluidSlidingNavigationBar(
                                         ),
                                         shape = RoundedCornerShape(24.dp)
                                     )
-                                    .combinedClickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = ripple(bounded = true, radius = 34.dp),
-                                        onClick = { onTabSelected(item) },
-                                        onLongClick = onTabLongClick?.let { { it(item) } }
-                                    )
                                     .padding(horizontal = 18.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -348,13 +353,7 @@ fun FluidSlidingNavigationBar(
                                 modifier = Modifier
                                     .offset(y = (-2).dp)
                                     .size(48.dp)
-                                    .clip(RoundedCornerShape(24.dp))
-                                    .combinedClickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = ripple(bounded = true, radius = 24.dp),
-                                        onClick = { onTabSelected(item) },
-                                        onLongClick = onTabLongClick?.let { { it(item) } }
-                                    ),
+                                    .clip(RoundedCornerShape(24.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(

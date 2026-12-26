@@ -549,19 +549,87 @@ fun SpotifyHubScreen(
                         )
 
                         if (playlists.isEmpty()) {
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp),
-                            ) {
-                                Text(
-                                    text = apiError ?: "No playlists found on this Spotify account.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (apiError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(16.dp)
-                                )
+                            val isPremiumBlocked = apiError?.let {
+                                it.contains("403", ignoreCase = true) ||
+                                    it.contains("premium", ignoreCase = true)
+                            } == true
+
+                            if (isPremiumBlocked) {
+                                Card(
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp),
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(18.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(
+                                                painter = rememberVectorPainter(Icons.Rounded.Info),
+                                                contentDescription = null,
+                                                tint = Color(0xFF1DB954),
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                            Text(
+                                                text = "Spotify API Requires Premium Dev App",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        Text(
+                                            text = "Spotify's official Web API requires an active Premium subscription for the developer app owner (HTTP 403). Switch to the free Web Player sign-in to sync your playlists and liked songs.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Button(
+                                            onClick = {
+                                                scope.launch {
+                                                    SpotifyAuthManager.logout()
+                                                    navController.navigate("spotify_login") {
+                                                        popUpTo("spotify_hub") { inclusive = true }
+                                                        launchSingleTop = true
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(24.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Color(0xFF1DB954),
+                                                contentColor = Color.Black
+                                            )
+                                        ) {
+                                            Text(
+                                                text = "Switch to Web Player Sign-In",
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp),
+                                ) {
+                                    Text(
+                                        text = apiError ?: "No playlists found on this Spotify account.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (apiError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(16.dp)
+                                    )
+                                }
                             }
                         } else {
                             LazyRow(

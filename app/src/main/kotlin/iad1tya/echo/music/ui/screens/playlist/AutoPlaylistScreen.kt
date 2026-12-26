@@ -35,10 +35,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -278,13 +280,18 @@ fun AutoPlaylistScreen(
     }
 
     val state = rememberLazyListState()
+    val showTopBarTitle by remember {
+        derivedStateOf {
+            state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 60
+        }
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyColumn(
             state = state,
-            contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+            contentPadding = LocalPlayerAwareWindowInsets.current.union(WindowInsets.ime).asPaddingValues(),
         ) {
             if (songs != null) {
                 if (songs!!.isEmpty()) {
@@ -307,7 +314,7 @@ fun AutoPlaylistScreen(
                         item(key = "playlist_header") {
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.padding(12.dp),
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
                             ) {
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -318,7 +325,6 @@ fun AutoPlaylistScreen(
                                     modifier = Modifier
                                         .size(AlbumThumbnailSize)
                                         .clip(RoundedCornerShape(ThumbnailCornerRadius))
-                                        .fillMaxWidth()
                                         .then(
                                             if (playlistType == PlaylistType.LOCAL) {
                                                 Modifier.background(Color.Black)
@@ -640,10 +646,14 @@ fun AutoPlaylistScreen(
                         )
                     }
                     else -> {
-                        Text(
-                            text = playlist,
-                            style = MaterialTheme.typography.titleLarge
-                        )
+                        if (showTopBarTitle) {
+                            Text(
+                                text = playlist,
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             },
@@ -725,7 +735,16 @@ fun AutoPlaylistScreen(
                         )
                     }
                 }
-            }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = if (showTopBarTitle || isSearching || selection) {
+                    MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.94f)
+                } else {
+                    Color.Transparent
+                },
+                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.94f),
+            ),
+            scrollBehavior = scrollBehavior,
         )
     }
 }
