@@ -1051,8 +1051,10 @@ class MainActivity : ComponentActivity() {
                     BackHandler(enabled = !active && (isOnSearchTab || isOnSearchResults)) {
                         navController.navigate(Screens.Home.route) {
                             popUpTo(navController.graph.id) {
-                                inclusive = true
+                                saveState = true
                             }
+                            launchSingleTop = true
+                            restoreState = true
                         }
                     }
 
@@ -1067,8 +1069,10 @@ class MainActivity : ComponentActivity() {
                     BackHandler(enabled = isPartyTab) {
                         navController.navigate(Screens.Home.route) {
                             popUpTo(navController.graph.id) {
-                                inclusive = true
+                                saveState = true
                             }
+                            launchSingleTop = true
+                            restoreState = true
                         }
                     }
 
@@ -1493,20 +1497,12 @@ class MainActivity : ComponentActivity() {
                                                         if (navBackStackEntry?.destination?.route == Screens.Search.route && screen.route != Screens.Search.route) {
                                                             onActiveChange(false)
                                                         }
-                                                        if (screen.route == Screens.Home.route) {
-                                                            navController.navigate(screen.route) {
-                                                                popUpTo(navController.graph.id) {
-                                                                    inclusive = true
-                                                                }
+                                                        navController.navigate(screen.route) {
+                                                            popUpTo(navController.graph.id) {
+                                                                saveState = true
                                                             }
-                                                        } else {
-                                                            navController.navigate(screen.route) {
-                                                                popUpTo(navController.graph.id) {
-                                                                    saveState = true
-                                                                }
-                                                                launchSingleTop = true
-                                                                restoreState = true
-                                                            }
+                                                            launchSingleTop = true
+                                                            restoreState = true
                                                         }
                                                     }
                                                 }
@@ -1625,20 +1621,12 @@ class MainActivity : ComponentActivity() {
                                                             onActiveChange(false)
                                                         }
                                                         // Navigate to the screen
-                                                        if (screen.route == Screens.Home.route) {
-                                                            navController.navigate(screen.route) {
-                                                                popUpTo(navController.graph.id) {
-                                                                    inclusive = true
-                                                                }
+                                                        navController.navigate(screen.route) {
+                                                            popUpTo(navController.graph.id) {
+                                                                saveState = true
                                                             }
-                                                        } else {
-                                                            navController.navigate(screen.route) {
-                                                                popUpTo(navController.graph.id) {
-                                                                    saveState = true
-                                                                }
-                                                                launchSingleTop = true
-                                                                restoreState = true
-                                                            }
+                                                            launchSingleTop = true
+                                                            restoreState = true
                                                         }
                                                     }
                                                 },
