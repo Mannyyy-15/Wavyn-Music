@@ -222,12 +222,16 @@ fun SpotifyLoginScreen(
                 )
             )
         },
-        modifier = Modifier.windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
     ) { innerPadding ->
+        val bottomInset = LocalPlayerAwareWindowInsets.current
+            .only(WindowInsetsSides.Bottom)
+            .asPaddingValues()
+            .calculateBottomPadding()
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .padding(bottom = bottomInset)
                 .background(if (useWebViewMode) Color(0xFF121212) else MaterialTheme.colorScheme.surface)
         ) {
             if (!useWebViewMode) {

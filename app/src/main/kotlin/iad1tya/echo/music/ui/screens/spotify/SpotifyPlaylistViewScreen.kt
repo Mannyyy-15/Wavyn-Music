@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.core.net.toUri
@@ -55,6 +56,25 @@ fun SpotifyPlaylistViewScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val playerConnection = LocalPlayerConnection.current
+    val mediaMetadata by (playerConnection?.mediaMetadata?.collectAsState()
+        ?: remember { mutableStateOf(null) })
+    val isPlaying by (playerConnection?.isPlaying?.collectAsState()
+        ?: remember { mutableStateOf(false) })
+
+    fun isTrackCurrentlyPlaying(track: SpotifyTrack): Boolean {
+        val meta = mediaMetadata ?: return false
+        if (meta.id == track.id) return true
+        val metaTitle = meta.title.trim().lowercase()
+        val trackTitle = track.title.trim().lowercase()
+        if (metaTitle.isBlank() || trackTitle.isBlank()) return false
+        val titleMatches = metaTitle == trackTitle ||
+            metaTitle.startsWith(trackTitle) ||
+            trackTitle.startsWith(metaTitle)
+        if (!titleMatches) return false
+        val trackArtist = track.artists.firstOrNull()?.trim()?.lowercase().orEmpty()
+        val metaArtist = meta.artists.joinToString(" ") { it.name }.lowercase()
+        return trackArtist.isBlank() || metaArtist.contains(trackArtist)
+    }
 
     var playlistTitle by remember { mutableStateOf("Spotify Playlist") }
     var playlistCover by remember { mutableStateOf<String?>(null) }
@@ -133,12 +153,16 @@ fun SpotifyPlaylistViewScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.94f),
                 )
             )
         },
-        modifier = Modifier.windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
     ) { innerPadding ->
+        val bottomInset = LocalPlayerAwareWindowInsets.current
+            .only(WindowInsetsSides.Bottom)
+            .asPaddingValues()
+            .calculateBottomPadding()
         if (isLoading) {
             Box(
                 modifier = Modifier
@@ -153,7 +177,7 @@ fun SpotifyPlaylistViewScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
-                contentPadding = PaddingValues(bottom = 80.dp)
+                contentPadding = PaddingValues(top = 4.dp, bottom = bottomInset + 24.dp)
             ) {
                 // Header item
                 item {
@@ -375,31 +399,49 @@ fun SpotifyPlaylistViewScreen(
                 // Track items
                 itemsIndexed(tracks) { index, track ->
                     val isCurrentResolving = resolvingIndex == index
+                    val isCurrentTrack = isTrackCurrentlyPlaying(track)
+                    val spotifyGreen = Color(0xFF1DB954)
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                if (isCurrentTrack) spotifyGreen.copy(alpha = 0.14f) else Color.Transparent
+                            )
                             .clickable { playTrackAtIndex(index) }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Track number or resolving indicator
+                        // Track number, resolving spinner, or now-playing indicator
                         Box(
                             modifier = Modifier.width(32.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (isCurrentResolving) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = Color(0xFF1DB954)
-                                )
-                            } else {
-                                Text(
-                                    text = "${index + 1}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            when {
+                                isCurrentResolving -> {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = spotifyGreen
+                                    )
+                                }
+                                isCurrentTrack -> {
+                                    Icon(
+                                        imageVector = if (isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow,
+                                        contentDescription = "Now playing",
+                                        tint = spotifyGreen,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                else -> {
+                                    Text(
+                                        text = "${index + 1}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
 
@@ -422,14 +464,15 @@ fun SpotifyPlaylistViewScreen(
                             Text(
                                 text = track.title,
                                 style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = if (isCurrentTrack) FontWeight.Bold else FontWeight.SemiBold,
+                                color = if (isCurrentTrack) spotifyGreen else MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = track.artistString,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (isCurrentTrack) spotifyGreen.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -441,7 +484,7 @@ fun SpotifyPlaylistViewScreen(
                             Text(
                                 text = formatDuration(track.durationSeconds),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (isCurrentTrack) spotifyGreen else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
