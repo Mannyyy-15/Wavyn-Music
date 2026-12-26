@@ -236,7 +236,7 @@ fun BottomSheetPlayer(
 
     val useNewPlayerDesign by rememberPreference(
         key = UseNewPlayerDesignKey,
-        defaultValue = true
+        defaultValue = false
     )
     val playerBackground by rememberEnumPreference(
         key = PlayerBackgroundStyleKey,
@@ -282,7 +282,7 @@ fun BottomSheetPlayer(
     val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
     val canSkipNext by playerConnection.canSkipNext.collectAsState()
-    val sliderStyle by rememberEnumPreference(SliderStyleKey, SliderStyle.DEFAULT)
+    val sliderStyle by rememberEnumPreference(SliderStyleKey, SliderStyle.SQUIGGLY)
 
     var position by rememberSaveable(playbackState) {
         mutableLongStateOf(playerConnection.player.currentPosition)

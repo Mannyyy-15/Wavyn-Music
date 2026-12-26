@@ -190,7 +190,7 @@ fun AppearanceSettings(
     )
     val (useNewPlayerDesign, onUseNewPlayerDesignChange) = rememberPreference(
         UseNewPlayerDesignKey,
-        defaultValue = true
+        defaultValue = false
     )
     val (useSystemFont, onUseSystemFontChange) = rememberPreference(
         UseSystemFontKey,
@@ -202,7 +202,7 @@ fun AppearanceSettings(
     )
     val (sliderStyle, onSliderStyleChange) = rememberEnumPreference(
         SliderStyleKey,
-        defaultValue = SliderStyle.DEFAULT
+        defaultValue = SliderStyle.SQUIGGLY
     )
     val (playerButtonsStyle, onPlayerButtonsStyleChange) = rememberEnumPreference(
         PlayerButtonsStyleKey,

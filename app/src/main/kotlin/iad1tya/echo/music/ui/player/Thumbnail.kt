@@ -149,7 +149,7 @@ fun Thumbnail(
         key = MaxCanvasCacheSizeKey,
         defaultValue = 256,
     )
-    val visualizerStyle by rememberEnumPreference(VisualizerStyleKey, VisualizerStyle.MULTI_COLOR_LIQUID)
+    val visualizerStyle by rememberEnumPreference(VisualizerStyleKey, VisualizerStyle.HIDDEN)
     val isVisualizerActive = visualizerStyle != VisualizerStyle.HIDDEN
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
     val canSkipNext by playerConnection.canSkipNext.collectAsState()

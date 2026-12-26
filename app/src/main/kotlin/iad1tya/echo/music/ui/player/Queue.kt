@@ -184,7 +184,7 @@ fun Queue(
 
     val useNewPlayerDesign by rememberPreference(
         key = UseNewPlayerDesignKey,
-        defaultValue = true
+        defaultValue = false
     )
 
     val snackbarHostState = remember { SnackbarHostState() }

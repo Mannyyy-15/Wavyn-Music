@@ -66,16 +66,21 @@ fun SpotifyHubScreen(
     var isLoadingData by remember { mutableStateOf(true) }
     var isSyncing by remember { mutableStateOf(false) }
 
+    var apiError by remember { mutableStateOf<String?>(null) }
+
     suspend fun loadHubData() {
         val token = SpotifyAuthManager.getValidAccessToken()
         if (token != null) {
             SpotifyAuthManager.syncLibrary()
-            if (syncedPlaylists.isEmpty()) {
+            if (SpotifyAuthManager.userPlaylists.value.isEmpty()) {
                 localPlaylists = SpotifyApiService.getUserPlaylists(token, limit = 50)
             }
+            apiError = SpotifyApiService.lastApiError
             topArtists = SpotifyApiService.getTopArtists(token, limit = 15)
             topTracks = SpotifyApiService.getTopTracks(token, limit = 15)
             genreSeeds = SpotifyApiService.getAvailableGenreSeeds(token)
+        } else {
+            apiError = "Session expired. Please disconnect and sign in to Spotify again."
         }
     }
 
@@ -164,7 +169,12 @@ fun SpotifyHubScreen(
                                 Toast.makeText(context, "Syncing Spotify library...", Toast.LENGTH_SHORT).show()
                                 loadHubData()
                                 isSyncing = false
-                                Toast.makeText(context, "Spotify library synced!", Toast.LENGTH_SHORT).show()
+                                val err = apiError
+                                if (err != null && playlists.isEmpty() && localPlaylists.isEmpty()) {
+                                    Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+                                } else {
+                                    Toast.makeText(context, "Spotify library synced!", Toast.LENGTH_SHORT).show()
+                                }
                             }
                         }
                     ) {
@@ -198,8 +208,12 @@ fun SpotifyHubScreen(
                 }
             )
         },
-        modifier = Modifier.windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
+        containerColor = Color.Transparent,
     ) { innerPadding ->
+        val bottomInset = LocalPlayerAwareWindowInsets.current
+            .only(WindowInsetsSides.Bottom)
+            .asPaddingValues()
+            .calculateBottomPadding()
         if (isLoadingData) {
             Box(
                 modifier = Modifier
@@ -214,7 +228,7 @@ fun SpotifyHubScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
-                contentPadding = PaddingValues(bottom = 100.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = bottomInset + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp)
             ) {
                 // User Profile Header Card
@@ -535,12 +549,20 @@ fun SpotifyHubScreen(
                         )
 
                         if (playlists.isEmpty()) {
-                            Text(
-                                text = "No playlists found on this Spotify account.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp)
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                            ) {
+                                Text(
+                                    text = apiError ?: "No playlists found on this Spotify account.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (apiError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp)
+                                )
+                            }
                         } else {
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 16.dp),

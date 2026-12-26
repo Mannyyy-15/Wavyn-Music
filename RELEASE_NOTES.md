@@ -1,22 +1,20 @@
-# Wavyn Music v5.2.0
+# Wavyn Music v5.2.1
 
-### Spotify Login Fix, Top Bar Profile Picture & Complete Library Redesign
+### Fixes & Default Tweaks
 
-- **Fixed Spotify Login**:
-  - Updated `SpotifyApiService.getMe()` to call official REST **`GET https://api.spotify.com/v1/me`** first (previously only called internal Web Player GraphQL, which rejected OAuth 2.0 PKCE tokens), and switched REST calls for playlists/liked tracks to clean Bearer headers.
-  - Added `CloudflareDnsResolver` and real Spotify JSON error parsing (`error_description` / `error`) to `SpotifyOAuthHelper` with a standard browser fallback if Chrome Custom Tabs isn't available.
-  - Redesigned `SpotifyLoginScreen` with a clean **Continue with Spotify** button so Chrome Custom Tabs PKCE never fights the legacy WebView `sp_dc` cookie poller (WebView & manual cookie remain available as explicit fallbacks).
-  - Hardened `wavynmusic://spotify-callback` deep-link handling in `MainActivity`.
-- **Top Bar Profile Picture Fix**:
-  - `MainActivity` now reads your Google Sign-In `photoUrl` from `WavynFirebaseAuthManager.currentUser` (prioritizing Google PFP → Spotify avatar → YouTube Music avatar) so your real profile photo appears in the top bar.
-- **Complete Library Redesign (`LibraryScreen` & `LibraryMixScreen`)**:
-  - Stripped dead code & unused placeholders.
-  - New bold **Library** header with live non-zero collection stats subtitle.
-  - Sleek single-row translucent **filter pills** (`Songs`, `Playlists`, `Albums`, `Artists`, `Local Media`).
-  - Signature **bento quick-access layout**: featured gradient **Liked Songs** hero card beside stacked **Downloads** and **My Top** glass cards, plus conditional **Spotify Liked** and **Local Media** cards.
-  - Clean **Your Collection** section with glass sort pill, grid/list toggle, `From Spotify` grouping, translucent grid frames, and a minimal empty-state card — all transparent over the animated mesh background.
+- **Fixed Spotify Hub Blank Top Gap**: removed duplicate `LocalPlayerAwareWindowInsets` from `Scaffold` in `SpotifyHubScreen` so `Spotify Hub` sits cleanly under the status bar.
+- **Fixed Spotify Profile & 0 Playlists (`JsonNull` Crash)**:
+  - Gson's `JsonNull` crashed `.asString` parsing in `SpotifyApiService.getMe()` and `getUserPlaylists()`, causing Spotify to fall back to `"Spotify"` and `0` playlists. Added null-safe `optStringOrNull` / `optIntOrDefault` / `optBoolOrDefault` / `optObjectOrNull` / `optArrayOrNull` helpers and prioritized REST `GET /v1/me/playlists` with pagination before GraphQL fallback.
+  - Surfaced real Spotify API errors in `SpotifyHubScreen` instead of silently showing a false "synced!" toast.
+- **Polished Library Page**:
+  - Removed the duplicate **"Library"** title inside `LibraryMixScreen` (since the top bar already displays it).
+  - Updated the bento quick-access cards to match Wavyn's sleek monochrome translucent glass aesthetic (subtle borders, clean spacing, refined `Downloads / Saved offline` label).
+- **Updated Defaults** (for new installs / unset prefs):
+  - Player slider style default → **`Squiggly`**.
+  - Default music player page → **Old Music Page** (`UseNewPlayerDesignKey = false`).
+  - Default visualizer style → **`Off`** (`VisualizerStyle.HIDDEN`).
 
 ### Notes
 
-- Installs **in place** over `v5.0.0` / `v5.1.x` (`com.manthan.wavyn.music`, `versionCode 520`).
+- Installs **in place** over `v5.0.0` / `v5.1.x` / `v5.2.0` (`com.manthan.wavyn.music`, `versionCode 521`).
 - Signed with **APK Signature Scheme v2 + v3** (`SHA-256: 19c87093b1a6d8649c5e4d572c2b71e99d2832e166a756f217773753c8e20cfd`).

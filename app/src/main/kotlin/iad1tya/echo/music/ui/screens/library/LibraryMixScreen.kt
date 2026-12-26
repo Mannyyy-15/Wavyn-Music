@@ -239,7 +239,7 @@ fun LibraryMixScreen(
     val libraryHeaderBlock: @Composable () -> Unit = {
         LibraryHeader(
             subtitle = statsSubtitle,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
         )
     }
 
@@ -727,26 +727,15 @@ private fun LibraryHeader(
     subtitle: String,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    // TopAppBar in MainActivity already displays "Library", so avoid duplicating it here.
+    Text(
+        text = subtitle,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.filter_library),
-            style = MaterialTheme.typography.headlineMedium.copy(
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.5).sp,
-            ),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+    )
 }
 
 @Composable
@@ -799,10 +788,10 @@ private fun LibraryBentoQuickAccess(
                     ) {
                         if (showDownloaded) {
                             CompactAccentCard(
-                                title = strOffline,
-                                subtitle = "Downloads",
+                                title = "Downloads",
+                                subtitle = "Saved offline",
                                 icon = R.drawable.download,
-                                accentColor = Color(0xFF34D399),
+                                accentColor = MaterialTheme.colorScheme.onSurface,
                                 onClick = { navController.navigate("auto_playlist/downloaded") },
                                 modifier = Modifier
                                     .weight(1f)
@@ -815,7 +804,7 @@ private fun LibraryBentoQuickAccess(
                                 title = strTop,
                                 subtitle = "Most played",
                                 icon = R.drawable.trending_up,
-                                accentColor = Color(0xFFFBBF24),
+                                accentColor = MaterialTheme.colorScheme.onSurface,
                                 onClick = { navController.navigate("top_playlist/$topSize") },
                                 modifier = Modifier
                                     .weight(1f)
@@ -854,7 +843,7 @@ private fun LibraryBentoQuickAccess(
                 title = strLocalMedia,
                 subtitle = "On this device",
                 icon = R.drawable.storage,
-                accentColor = Color(0xFF38BDF8),
+                accentColor = MaterialTheme.colorScheme.onSurface,
                 onClick = { navController.navigate("local_media") },
                 modifier = Modifier
                     .weight(1f)
@@ -871,15 +860,14 @@ private fun HeroLikedCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val rose = Color(0xFFE91E63)
-    val magenta = Color(0xFF9C27B0)
+    val accent = MaterialTheme.colorScheme.onSurface
 
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, rose.copy(alpha = 0.28f)),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.68f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f)),
         modifier = modifier
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(22.dp))
             .clickable(onClick = onClick),
     ) {
         Box(
@@ -888,15 +876,14 @@ private fun HeroLikedCard(
                 .background(
                     Brush.linearGradient(
                         colors = listOf(
-                            rose.copy(alpha = 0.24f),
-                            magenta.copy(alpha = 0.14f),
+                            Color.White.copy(alpha = 0.08f),
+                            Color.White.copy(alpha = 0.02f),
                             Color.Transparent,
                         ),
                     ),
                 )
                 .padding(16.dp),
         ) {
-            // Soft top-right ambient glow
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -908,35 +895,30 @@ private fun HeroLikedCard(
                 Icon(
                     painter = painterResource(R.drawable.arrow_forward),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                    tint = accent.copy(alpha = 0.7f),
                     modifier = Modifier.size(16.dp),
                 )
             }
 
-            // Glowing heart badge
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .size(48.dp)
                     .clip(CircleShape)
-                    .background(rose.copy(alpha = 0.18f)),
+                    .background(Color.White.copy(alpha = 0.08f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(rose, magenta),
-                            ),
-                        ),
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.favorite),
                         contentDescription = title,
-                        tint = Color.White,
+                        tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(19.dp),
                     )
                 }
@@ -978,24 +960,16 @@ private fun CompactAccentCard(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.68f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)),
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            accentColor.copy(alpha = 0.12f),
-                            Color.Transparent,
-                        ),
-                    ),
-                )
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1003,8 +977,8 @@ private fun CompactAccentCard(
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(accentColor.copy(alpha = 0.16f)),
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accentColor.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

@@ -261,7 +261,7 @@ fun PlayerMenu(
     }
 
     if (showVisualizerStyleDialog) {
-        val (currentStyle, onStyleChange) = rememberEnumPreference(VisualizerStyleKey, VisualizerStyle.MULTI_COLOR_LIQUID)
+        val (currentStyle, onStyleChange) = rememberEnumPreference(VisualizerStyleKey, VisualizerStyle.HIDDEN)
         ListDialog(
             onDismiss = { showVisualizerStyleDialog = false },
         ) {
