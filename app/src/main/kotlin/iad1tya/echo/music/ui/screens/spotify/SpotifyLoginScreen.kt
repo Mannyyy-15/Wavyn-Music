@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -20,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
@@ -33,6 +35,7 @@ import iad1tya.echo.music.BuildConfig
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
 import iad1tya.echo.music.spotify.SpotifyAuthManager
+import iad1tya.echo.music.spotify.SpotifyOAuthHelper
 import iad1tya.echo.music.spotify.SpotifyUser
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -41,6 +44,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 private const val SPOTIFY_LOGIN_URL = "https://accounts.spotify.com/en/login"
 private const val USER_AGENT_DESKTOP =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+private val SpotifyGreen = Color(0xFF1DB954)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
@@ -51,6 +56,7 @@ fun SpotifyLoginScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
+    var useWebViewMode by remember { mutableStateOf(false) }
     var webViewInstance by remember { mutableStateOf<WebView?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var loadProgress by remember { mutableFloatStateOf(0.1f) }
@@ -61,34 +67,28 @@ fun SpotifyLoginScreen(
 
     val tokenFetchStarted = remember { AtomicBoolean(false) }
 
-    BackHandler(enabled = webViewInstance?.canGoBack() == true) {
-        webViewInstance?.goBack()
-    }
-
-    // Auto-launch fast Chrome Custom Tabs OAuth PKCE login once on open
-    var oauthLaunched by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (!oauthLaunched) {
-            oauthLaunched = true
-            try {
-                iad1tya.echo.music.spotify.SpotifyOAuthHelper.launchLogin(context)
-            } catch (_: Exception) {
-                // Fallback gracefully to the embedded WebView below
-            }
+    BackHandler(enabled = useWebViewMode) {
+        if (webViewInstance?.canGoBack() == true) {
+            webViewInstance?.goBack()
+        } else {
+            useWebViewMode = false
+            errorMessage = null
         }
     }
 
-    // Enable WebView debugging only in debug builds. Never in release builds.
-    LaunchedEffect(Unit) {
-        if (BuildConfig.DEBUG) {
+    // Enable WebView debugging only in debug builds when WebView mode is active.
+    LaunchedEffect(useWebViewMode) {
+        if (useWebViewMode && BuildConfig.DEBUG) {
             try {
                 WebView.setWebContentsDebuggingEnabled(true)
             } catch (_: Exception) {}
         }
     }
 
-    // Continuous cookie poller across Spotify domains
-    LaunchedEffect(Unit) {
+    // Cookie poller runs ONLY when the user explicitly opts into WebView mode.
+    LaunchedEffect(useWebViewMode) {
+        if (!useWebViewMode) return@LaunchedEffect
+        tokenFetchStarted.set(false)
         while (true) {
             delay(1000)
             if (tokenFetchStarted.get()) continue
@@ -120,6 +120,7 @@ fun SpotifyLoginScreen(
                         ).show()
                         navController.navigate("spotify_hub") {
                             popUpTo("spotify_login") { inclusive = true }
+                            launchSingleTop = true
                         }
                     } else {
                         isAuthenticating = false
@@ -148,16 +149,25 @@ fun SpotifyLoginScreen(
                             painter = painterResource(R.drawable.ic_spotify),
                             contentDescription = null,
                             modifier = Modifier.size(26.dp),
-                            tint = Color(0xFF1DB954)
+                            tint = SpotifyGreen
                         )
                         Text(
-                            text = "Log in to Spotify",
+                            text = if (useWebViewMode) "Log in to Spotify" else "Connect Spotify",
                             fontWeight = FontWeight.Bold
                         )
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = { navController.navigateUp() }) {
+                    IconButton(
+                        onClick = {
+                            if (useWebViewMode) {
+                                useWebViewMode = false
+                                errorMessage = null
+                            } else {
+                                navController.navigateUp()
+                            }
+                        }
+                    ) {
                         Icon(
                             painter = rememberVectorPainter(Icons.AutoMirrored.Rounded.ArrowBack),
                             contentDescription = "Back"
@@ -165,35 +175,35 @@ fun SpotifyLoginScreen(
                     }
                 },
                 actions = {
-                    // Fast Login with Spotify OAuth PKCE (Chrome Custom Tabs)
-                    IconButton(
-                        onClick = {
-                            try {
-                                iad1tya.echo.music.spotify.SpotifyOAuthHelper.launchLogin(context)
-                            } catch (e: Exception) {
-                                Toast.makeText(context, "Could not open Chrome: ${e.message}", Toast.LENGTH_SHORT).show()
+                    if (useWebViewMode) {
+                        IconButton(
+                            onClick = {
+                                try {
+                                    SpotifyOAuthHelper.launchLogin(context)
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, "Could not open browser: ${e.message}", Toast.LENGTH_SHORT).show()
+                                }
                             }
+                        ) {
+                            Icon(
+                                painter = rememberVectorPainter(Icons.AutoMirrored.Rounded.OpenInNew),
+                                contentDescription = "Open in external browser"
+                            )
                         }
-                    ) {
-                        Icon(
-                            painter = rememberVectorPainter(Icons.AutoMirrored.Rounded.OpenInNew),
-                            contentDescription = "Open in external browser"
-                        )
-                    }
 
-                    // Refresh Button
-                    IconButton(
-                        onClick = {
-                            errorMessage = null
-                            tokenFetchStarted.set(false)
-                            isLoading = true
-                            webViewInstance?.loadUrl(SPOTIFY_LOGIN_URL)
+                        IconButton(
+                            onClick = {
+                                errorMessage = null
+                                tokenFetchStarted.set(false)
+                                isLoading = true
+                                webViewInstance?.loadUrl(SPOTIFY_LOGIN_URL)
+                            }
+                        ) {
+                            Icon(
+                                painter = rememberVectorPainter(Icons.Rounded.Refresh),
+                                contentDescription = "Reload"
+                            )
                         }
-                    ) {
-                        Icon(
-                            painter = rememberVectorPainter(Icons.Rounded.Refresh),
-                            contentDescription = "Reload"
-                        )
                     }
 
                     // Manual Cookie Entry
@@ -215,149 +225,264 @@ fun SpotifyLoginScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .background(Color(0xFF121212))
+                .background(if (useWebViewMode) Color(0xFF121212) else MaterialTheme.colorScheme.surface)
         ) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    val cookieManager = CookieManager.getInstance()
-                    cookieManager.setAcceptCookie(true)
-
-                    WebView(ctx).apply {
-                        layoutParams = android.view.ViewGroup.LayoutParams(
-                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                        )
-                        webViewInstance = this
-                        cookieManager.setAcceptThirdPartyCookies(this, true)
-                        setBackgroundColor(android.graphics.Color.parseColor("#121212"))
-
-                        settings.apply {
-                            javaScriptEnabled = true
-                            domStorageEnabled = true
-                            databaseEnabled = true
-                            loadWithOverviewMode = true
-                            useWideViewPort = true
-                            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                            javaScriptCanOpenWindowsAutomatically = true
-                            @Suppress("DEPRECATION")
-                            setSupportMultipleWindows(false)
-                            cacheMode = WebSettings.LOAD_DEFAULT
-                            userAgentString = USER_AGENT_DESKTOP
-                        }
-
-                        webChromeClient = object : WebChromeClient() {
-                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                super.onProgressChanged(view, newProgress)
-                                loadProgress = (newProgress / 100f).coerceIn(0.1f, 1f)
-                                if (newProgress >= 100) {
-                                    isLoading = false
-                                }
-                            }
-                        }
-
-                        webViewClient = object : WebViewClient() {
-                            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                super.onPageStarted(view, url, favicon)
-                                isLoading = true
-                                errorMessage = null
-                            }
-
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                super.onPageFinished(view, url)
-                                isLoading = false
-                            }
-
-                            override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
-                                handler?.proceed()
-                            }
-
-                            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
-                                super.onReceivedError(view, request, error)
-                                if (request?.isForMainFrame == true) {
-                                    isLoading = false
-                                    errorMessage = error?.description?.toString() ?: "Failed to connect to Spotify"
-                                }
-                            }
-
-                            @Suppress("OVERRIDE_DEPRECATION")
-                            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
-                                return false
-                            }
-
-                            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                                return false
-                            }
-                        }
-
-                        loadUrl(SPOTIFY_LOGIN_URL)
-                    }
-                }
-            )
-
-            // Progress bar
-            if (isLoading && !isAuthenticating) {
-                LinearProgressIndicator(
-                    progress = { loadProgress },
+            if (!useWebViewMode) {
+                // Clean Spotify Connect Landing View (OAuth 2.0 PKCE primary flow)
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.TopCenter),
-                    color = Color(0xFF1DB954)
-                )
-            }
-
-            // Error Card
-            if (errorMessage != null && !isAuthenticating) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp)
-                        .align(Alignment.Center),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                    )
+                        .fillMaxSize()
+                        .padding(horizontal = 28.dp, vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(92.dp)
+                            .clip(CircleShape)
+                            .background(SpotifyGreen.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
                     ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_spotify),
+                            contentDescription = "Spotify",
+                            modifier = Modifier.size(52.dp),
+                            tint = SpotifyGreen
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    Text(
+                        text = "Connect your Spotify",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Text(
+                        text = "Sign in securely via your browser to sync your playlists, liked songs, and top tracks in Wavyn Music.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(modifier = Modifier.height(32.dp))
+
+                    Button(
+                        onClick = {
+                            errorMessage = null
+                            try {
+                                SpotifyOAuthHelper.launchLogin(context)
+                            } catch (e: Exception) {
+                                Toast.makeText(
+                                    context,
+                                    "Could not open browser: ${e.message}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp),
+                        shape = RoundedCornerShape(28.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SpotifyGreen,
+                            contentColor = Color.Black
+                        )
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_spotify),
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                            tint = Color.Black
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Connection Issue",
+                            text = "Continue with Spotify",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    OutlinedButton(
+                        onClick = {
+                            errorMessage = null
+                            isLoading = true
+                            tokenFetchStarted.set(false)
+                            useWebViewMode = true
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = RoundedCornerShape(24.dp)
+                    ) {
                         Text(
-                            text = errorMessage ?: "Could not reach Spotify servers. Please check your internet connection.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            textAlign = TextAlign.Center,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "Use WebView / Cookie instead",
+                            style = MaterialTheme.typography.labelLarge
                         )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Button(
-                                onClick = {
-                                    errorMessage = null
-                                    tokenFetchStarted.set(false)
-                                    isLoading = true
-                                    webViewInstance?.loadUrl(SPOTIFY_LOGIN_URL)
-                                },
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Text("Retry Login")
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    TextButton(onClick = { showManualDialog = true }) {
+                        Icon(
+                            painter = rememberVectorPainter(Icons.Rounded.Key),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Enter sp_dc cookie manually")
+                    }
+                }
+            } else {
+                // Embedded WebView (only created when user explicitly switches to WebView mode)
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        val cookieManager = CookieManager.getInstance()
+                        cookieManager.setAcceptCookie(true)
+
+                        WebView(ctx).apply {
+                            layoutParams = android.view.ViewGroup.LayoutParams(
+                                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            )
+                            webViewInstance = this
+                            cookieManager.setAcceptThirdPartyCookies(this, true)
+                            setBackgroundColor(android.graphics.Color.parseColor("#121212"))
+
+                            settings.apply {
+                                javaScriptEnabled = true
+                                domStorageEnabled = true
+                                databaseEnabled = true
+                                loadWithOverviewMode = true
+                                useWideViewPort = true
+                                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                                javaScriptCanOpenWindowsAutomatically = true
+                                @Suppress("DEPRECATION")
+                                setSupportMultipleWindows(false)
+                                cacheMode = WebSettings.LOAD_DEFAULT
+                                userAgentString = USER_AGENT_DESKTOP
                             }
-                            OutlinedButton(
-                                onClick = {
-                                    try {
-                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SPOTIFY_LOGIN_URL))
-                                        context.startActivity(intent)
-                                    } catch (_: Exception) {}
-                                },
-                                shape = RoundedCornerShape(10.dp)
+
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                    super.onProgressChanged(view, newProgress)
+                                    loadProgress = (newProgress / 100f).coerceIn(0.1f, 1f)
+                                    if (newProgress >= 100) {
+                                        isLoading = false
+                                    }
+                                }
+                            }
+
+                            webViewClient = object : WebViewClient() {
+                                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                    super.onPageStarted(view, url, favicon)
+                                    isLoading = true
+                                    errorMessage = null
+                                }
+
+                                override fun onPageFinished(view: WebView?, url: String?) {
+                                    super.onPageFinished(view, url)
+                                    isLoading = false
+                                }
+
+                                override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
+                                    handler?.proceed()
+                                }
+
+                                override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                                    super.onReceivedError(view, request, error)
+                                    if (request?.isForMainFrame == true) {
+                                        isLoading = false
+                                        errorMessage = error?.description?.toString() ?: "Failed to connect to Spotify"
+                                    }
+                                }
+
+                                @Suppress("OVERRIDE_DEPRECATION")
+                                override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                                    return false
+                                }
+
+                                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                                    return false
+                                }
+                            }
+
+                            loadUrl(SPOTIFY_LOGIN_URL)
+                        }
+                    }
+                )
+
+                // Progress bar
+                if (isLoading && !isAuthenticating) {
+                    LinearProgressIndicator(
+                        progress = { loadProgress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.TopCenter),
+                        color = SpotifyGreen
+                    )
+                }
+
+                // Error Card
+                if (errorMessage != null && !isAuthenticating) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp)
+                            .align(Alignment.Center),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = "Connection Issue",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = errorMessage ?: "Could not reach Spotify servers. Please check your internet connection.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text("Open in Browser")
+                                Button(
+                                    onClick = {
+                                        errorMessage = null
+                                        tokenFetchStarted.set(false)
+                                        isLoading = true
+                                        webViewInstance?.loadUrl(SPOTIFY_LOGIN_URL)
+                                    },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("Retry Login")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        try {
+                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(SPOTIFY_LOGIN_URL))
+                                            context.startActivity(intent)
+                                        } catch (_: Exception) {}
+                                    },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("Open in Browser")
+                                }
                             }
                         }
                     }
@@ -377,7 +502,7 @@ fun SpotifyLoginScreen(
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         CircularProgressIndicator(
-                            color = Color(0xFF1DB954),
+                            color = SpotifyGreen,
                             modifier = Modifier.size(48.dp)
                         )
                         Text(
@@ -450,6 +575,7 @@ fun SpotifyLoginScreen(
                                     ).show()
                                     navController.navigate("spotify_hub") {
                                         popUpTo("spotify_login") { inclusive = true }
+                                        launchSingleTop = true
                                     }
                                 }.onFailure { err ->
                                     isAuthenticating = false

@@ -1,10 +1,13 @@
 package iad1tya.echo.music.spotify
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.util.Base64
 import android.util.Log
 import androidx.browser.customtabs.CustomTabsIntent
+import com.echo.innertube.CloudflareDnsResolver
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +41,7 @@ object SpotifyOAuthHelper {
 
     private val gson = Gson()
     private val client = OkHttpClient.Builder()
+        .dns(CloudflareDnsResolver)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
@@ -48,7 +52,7 @@ object SpotifyOAuthHelper {
         val expiresAtMs: Long,
     )
 
-    fun launchLogin(context: Context) {
+    fun launchLogin(context: Context, showDialog: Boolean = false) {
         val codeVerifier = generateRandomBase64(32)
         val codeChallenge = generateCodeChallenge(codeVerifier)
         val state = generateRandomBase64(16)
@@ -68,12 +72,27 @@ object SpotifyOAuthHelper {
             .appendQueryParameter("code_challenge", codeChallenge)
             .appendQueryParameter("state", state)
             .appendQueryParameter("scope", SCOPES)
+            .apply {
+                if (showDialog) {
+                    appendQueryParameter("show_dialog", "true")
+                }
+            }
             .build()
 
-        CustomTabsIntent.Builder()
-            .setShowTitle(true)
-            .build()
-            .launchUrl(context, authUri)
+        try {
+            CustomTabsIntent.Builder()
+                .setShowTitle(true)
+                .build()
+                .launchUrl(context, authUri)
+        } catch (e: Exception) {
+            Log.w(TAG, "Custom Tabs unavailable, falling back to browser intent: ${e.message}")
+            val browserIntent = Intent(Intent.ACTION_VIEW, authUri).apply {
+                if (context !is Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            context.startActivity(browserIntent)
+        }
     }
 
     fun isCallbackUri(uri: Uri): Boolean =
@@ -132,8 +151,18 @@ object SpotifyOAuthHelper {
             client.newCall(request).execute().use { response ->
                 val body = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
+                    val errorDetail = runCatching {
+                        val errJson = gson.fromJson(body, JsonObject::class.java)
+                        errJson?.get("error_description")?.asString?.takeIf { it.isNotBlank() }
+                            ?: errJson?.get("error")?.asString?.takeIf { it.isNotBlank() }
+                    }.getOrNull()
                     Log.e(TAG, "Spotify token exchange failed (${response.code}): $body")
-                    return Result.failure(Exception("Spotify token error (HTTP ${response.code})"))
+                    val message = if (!errorDetail.isNullOrBlank()) {
+                        "Spotify token error (HTTP ${response.code}): $errorDetail"
+                    } else {
+                        "Spotify token error (HTTP ${response.code})"
+                    }
+                    return Result.failure(Exception(message))
                 }
 
                 val json = gson.fromJson(body, JsonObject::class.java)

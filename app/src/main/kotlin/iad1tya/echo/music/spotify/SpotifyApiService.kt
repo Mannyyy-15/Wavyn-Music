@@ -48,6 +48,14 @@ object SpotifyApiService {
         return buildHeaders(Request.Builder().url(url), accessToken).build()
     }
 
+    private fun buildRestRequest(url: String, accessToken: String): Request {
+        return Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $accessToken")
+            .header("Accept", "application/json")
+            .build()
+    }
+
     private suspend fun executeGraphQL(
         accessToken: String,
         operationName: String,
@@ -105,10 +113,46 @@ object SpotifyApiService {
     }
 
     /**
-     * Fetches current authenticated user's profile using GraphQL profileAttributes (native Web Player method).
+     * Fetches current authenticated user's profile.
+     * Tries the official REST API (/v1/me) first for OAuth 2.0 PKCE bearer tokens,
+     * then falls back to GraphQL profileAttributes for Web Player sp_dc tokens.
      */
     suspend fun getMe(accessToken: String): SpotifyUser? = withContext(Dispatchers.IO) {
-        // 1. Try GraphQL profileAttributes (official Web Player method for logged-in user)
+        // 1. Try official Spotify REST API /v1/me (works with OAuth 2.0 PKCE tokens)
+        try {
+            val request = buildRestRequest("$BASE_URL/me", accessToken)
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (response.isSuccessful && body.isNotBlank()) {
+                    val json = gson.fromJson(body, JsonObject::class.java)
+                    val id = json.get("id")?.asString?.trim().orEmpty()
+                    val displayName = json.get("display_name")?.asString?.takeIf { it.isNotBlank() } ?: id
+                    val email = json.get("email")?.asString?.takeIf { it.isNotBlank() }
+                    val product = json.get("product")?.asString?.takeIf { it.isNotBlank() } ?: "connected"
+                    var avatarUrl: String? = null
+                    val images = json.getAsJsonArray("images")
+                    if (images != null && images.size() > 0) {
+                        avatarUrl = images.get(0).asJsonObject.get("url")?.asString
+                    }
+                    if (id.isNotBlank() && !displayName.equals("Micael Widell", ignoreCase = true) && id != "me") {
+                        Log.i(TAG, "getMe resolved via REST /v1/me: $displayName ($id)")
+                        return@withContext SpotifyUser(
+                            id = id,
+                            displayName = displayName,
+                            email = email,
+                            avatarUrl = resolveSpotifyImageUrl(avatarUrl),
+                            product = product
+                        )
+                    }
+                } else {
+                    Log.w(TAG, "getMe REST /v1/me failed: HTTP ${response.code}")
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "getMe REST /v1/me exception: ${e.message}")
+        }
+
+        // 2. Fallback to GraphQL profileAttributes (native Web Player method for sp_dc tokens)
         try {
             val gql = executeGraphQL(accessToken, "profileAttributes", HASH_PROFILE_ATTRIBUTES, JsonObject())
             if (gql != null && gql.has("data")) {
@@ -241,41 +285,42 @@ object SpotifyApiService {
 
         // 2. Fetch /me/playlists via REST (merges any playlists not already in map or if libraryV3 had issues)
         try {
-            val request = buildRequest("$BASE_URL/me/playlists?limit=$limit&offset=$offset", accessToken)
-            val response = client.newCall(request).execute()
-            if (response.isSuccessful) {
-                val body = response.body?.string()
-                if (!body.isNullOrBlank()) {
-                    val json = gson.fromJson(body, JsonObject::class.java)
-                    val items = json.getAsJsonArray("items")
-                    if (items != null) {
-                        for (element in items) {
-                            val item = element.asJsonObject ?: continue
-                            val id = item.get("id")?.asString ?: continue
-                            val name = item.get("name")?.asString ?: "Untitled Playlist"
-                            val desc = item.get("description")?.asString
-                            val tracksCount = item.getAsJsonObject("tracks")?.get("total")?.asInt ?: 0
-                            val rawOwner = item.getAsJsonObject("owner")?.get("display_name")?.asString
-                            val owner = if (!rawOwner.isNullOrBlank() && !rawOwner.equals("Micael Widell", ignoreCase = true) && rawOwner != "me" && rawOwner != "micaelwidell") rawOwner else null
-                            val isCollab = item.get("collaborative")?.asBoolean ?: false
+            val request = buildRestRequest("$BASE_URL/me/playlists?limit=$limit&offset=$offset", accessToken)
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val body = response.body?.string()
+                    if (!body.isNullOrBlank()) {
+                        val json = gson.fromJson(body, JsonObject::class.java)
+                        val items = json.getAsJsonArray("items")
+                        if (items != null) {
+                            for (element in items) {
+                                val item = element.asJsonObject ?: continue
+                                val id = item.get("id")?.asString ?: continue
+                                val name = item.get("name")?.asString ?: "Untitled Playlist"
+                                val desc = item.get("description")?.asString
+                                val tracksCount = item.getAsJsonObject("tracks")?.get("total")?.asInt ?: 0
+                                val rawOwner = item.getAsJsonObject("owner")?.get("display_name")?.asString
+                                val owner = if (!rawOwner.isNullOrBlank() && !rawOwner.equals("Micael Widell", ignoreCase = true) && rawOwner != "me" && rawOwner != "micaelwidell") rawOwner else null
+                                val isCollab = item.get("collaborative")?.asBoolean ?: false
 
-                            val images = item.getAsJsonArray("images")
-                            val imageUrl = if (images != null && images.size() > 0) {
-                                images.get(0).asJsonObject.get("url")?.asString
-                            } else null
+                                val images = item.getAsJsonArray("images")
+                                val imageUrl = if (images != null && images.size() > 0) {
+                                    images.get(0).asJsonObject.get("url")?.asString
+                                } else null
 
-                            // If not already in map, or if existing has 0 tracks, update it
-                            val existing = playlistMap[id]
-                            if (existing == null || existing.trackCount == 0) {
-                                playlistMap[id] = SpotifyPlaylist(
-                                    id = id,
-                                    name = name,
-                                    description = desc ?: existing?.description,
-                                    imageUrl = resolveSpotifyImageUrl(imageUrl) ?: existing?.imageUrl,
-                                    trackCount = if (tracksCount > 0) tracksCount else existing?.trackCount ?: 0,
-                                    ownerName = owner ?: existing?.ownerName,
-                                    isCollaborative = isCollab || (existing?.isCollaborative == true)
-                                )
+                                // If not already in map, or if existing has 0 tracks, update it
+                                val existing = playlistMap[id]
+                                if (existing == null || existing.trackCount == 0) {
+                                    playlistMap[id] = SpotifyPlaylist(
+                                        id = id,
+                                        name = name,
+                                        description = desc ?: existing?.description,
+                                        imageUrl = resolveSpotifyImageUrl(imageUrl) ?: existing?.imageUrl,
+                                        trackCount = if (tracksCount > 0) tracksCount else existing?.trackCount ?: 0,
+                                        ownerName = owner ?: existing?.ownerName,
+                                        isCollaborative = isCollab || (existing?.isCollaborative == true)
+                                    )
+                                }
                             }
                         }
                     }
@@ -476,15 +521,16 @@ object SpotifyApiService {
         // 2. Fallback to REST /me/tracks
         try {
             val url = "$BASE_URL/me/tracks?limit=$limit&offset=$offset"
-            val request = buildRequest(url, accessToken)
-            val response = client.newCall(request).execute()
-            if (response.isSuccessful) {
-                val body = response.body?.string()
-                if (!body.isNullOrBlank()) {
-                    val json = gson.fromJson(body, JsonObject::class.java)
-                    val items = json.getAsJsonArray("items")
-                    if (items != null) {
-                        return@withContext parseTrackItems(items)
+            val request = buildRestRequest(url, accessToken)
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val body = response.body?.string()
+                    if (!body.isNullOrBlank()) {
+                        val json = gson.fromJson(body, JsonObject::class.java)
+                        val items = json.getAsJsonArray("items")
+                        if (items != null) {
+                            return@withContext parseTrackItems(items)
+                        }
                     }
                 }
             }

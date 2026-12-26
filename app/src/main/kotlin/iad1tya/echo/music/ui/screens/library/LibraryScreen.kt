@@ -1,21 +1,44 @@
 package iad1tya.echo.music.ui.screens.library
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.ChipSortTypeKey
 import iad1tya.echo.music.constants.LibraryFilter
-import iad1tya.echo.music.ui.component.ChipsRow
 import iad1tya.echo.music.utils.rememberEnumPreference
 
 @Composable
@@ -34,28 +57,19 @@ fun LibraryScreen(navController: NavController) {
     }
 
     val filterContent = @Composable {
-        Row {
-            ChipsRow(
-                chips =
-                listOf(
-                    LibraryFilter.SONGS to stringResource(R.string.filter_songs),
-                    LibraryFilter.ALBUMS to stringResource(R.string.filter_albums),
-                    LibraryFilter.ARTISTS to stringResource(R.string.filter_artists),
-                    LibraryFilter.PLAYLISTS to stringResource(R.string.filter_playlists),
-                    LibraryFilter.LOCAL_MEDIA to stringResource(R.string.local_media),
-                ),
-                currentValue = filterType,
-                onValueUpdate = {
-                    filterType =
-                        if (filterType == it) {
-                            LibraryFilter.LIBRARY
-                        } else {
-                            it
-                        }
-                },
-                modifier = Modifier.weight(1f),
-            )
-        }
+        LibraryFilterPillBar(
+            filters = listOf(
+                LibraryFilter.SONGS to stringResource(R.string.filter_songs),
+                LibraryFilter.PLAYLISTS to stringResource(R.string.filter_playlists),
+                LibraryFilter.ALBUMS to stringResource(R.string.filter_albums),
+                LibraryFilter.ARTISTS to stringResource(R.string.filter_artists),
+                LibraryFilter.LOCAL_MEDIA to stringResource(R.string.local_media),
+            ),
+            selectedFilter = filterType,
+            onFilterSelect = { selected ->
+                filterType = if (filterType == selected) LibraryFilter.LIBRARY else selected
+            },
+        )
     }
 
     Box(
@@ -65,22 +79,97 @@ fun LibraryScreen(navController: NavController) {
             LibraryFilter.LIBRARY -> LibraryMixScreen(navController, filterContent)
             LibraryFilter.SONGS -> LibrarySongsScreen(
                 navController,
-                { filterType = LibraryFilter.LIBRARY })
+                { filterType = LibraryFilter.LIBRARY },
+            )
 
             LibraryFilter.ALBUMS -> LibraryAlbumsScreen(
                 navController,
-                { filterType = LibraryFilter.LIBRARY })
+                { filterType = LibraryFilter.LIBRARY },
+            )
 
             LibraryFilter.ARTISTS -> LibraryArtistsScreen(
                 navController,
-                { filterType = LibraryFilter.LIBRARY })
-            
+                { filterType = LibraryFilter.LIBRARY },
+            )
+
             LibraryFilter.PLAYLISTS -> LibraryPlaylistsScreen(navController, filterContent)
 
             LibraryFilter.LOCAL_MEDIA -> LocalMediaScreen(
                 navController,
-                onDeselect = { filterType = LibraryFilter.LIBRARY }
+                onDeselect = { filterType = LibraryFilter.LIBRARY },
             )
         }
+    }
+}
+
+@Composable
+private fun LibraryFilterPillBar(
+    filters: List<Pair<LibraryFilter, String>>,
+    selectedFilter: LibraryFilter,
+    onFilterSelect: (LibraryFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(modifier = Modifier.width(8.dp))
+
+        filters.forEach { (filter, label) ->
+            val isSelected = selectedFilter == filter
+            val containerColor by animateColorAsState(
+                targetValue = if (isSelected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f)
+                },
+                animationSpec = tween(durationMillis = 180),
+                label = "filterPillContainer",
+            )
+            val contentColor by animateColorAsState(
+                targetValue = if (isSelected) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                animationSpec = tween(durationMillis = 180),
+                label = "filterPillContent",
+            )
+            val borderColor by animateColorAsState(
+                targetValue = if (isSelected) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                },
+                animationSpec = tween(durationMillis = 180),
+                label = "filterPillBorder",
+            )
+
+            Surface(
+                shape = CircleShape,
+                color = containerColor,
+                contentColor = contentColor,
+                border = BorderStroke(1.dp, borderColor),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable { onFilterSelect(filter) },
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(8.dp))
     }
 }

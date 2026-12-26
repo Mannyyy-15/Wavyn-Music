@@ -625,17 +625,14 @@ class MainActivity : ComponentActivity() {
                     val navController = rememberNavController()
 
                     val homeViewModel: HomeViewModel = hiltViewModel()
+                    val firebaseUser by iad1tya.echo.music.auth.WavynFirebaseAuthManager.currentUser.collectAsState()
                     val accountImageUrl by homeViewModel.accountImageUrl.collectAsState()
                     val isSpotifyLoggedIn by SpotifyAuthManager.isLoggedIn.collectAsState()
                     val currentSpotifyUser by SpotifyAuthManager.currentUser.collectAsState()
-                    val activeAvatarUrl = remember(isSpotifyLoggedIn, currentSpotifyUser, accountImageUrl) {
-                        if (isSpotifyLoggedIn && !currentSpotifyUser?.avatarUrl.isNullOrBlank()) {
-                            currentSpotifyUser?.avatarUrl
-                        } else if (!accountImageUrl.isNullOrBlank()) {
-                            accountImageUrl
-                        } else {
-                            null
-                        }
+                    val activeAvatarUrl = remember(firebaseUser, isSpotifyLoggedIn, currentSpotifyUser, accountImageUrl) {
+                        firebaseUser?.photoUrl?.toString()?.takeIf { it.isNotBlank() }
+                            ?: (if (isSpotifyLoggedIn) currentSpotifyUser?.avatarUrl?.takeIf { it.isNotBlank() } else null)
+                            ?: accountImageUrl?.takeIf { it.isNotBlank() }
                     }
                     val navBackStackEntry by navController.currentBackStackEntryAsState()
                     val (previousTab, setPreviousTab) = rememberSaveable { mutableStateOf("home") }
@@ -1940,13 +1937,22 @@ class MainActivity : ComponentActivity() {
         val coroutineScope = lifecycleScope
 
         if (iad1tya.echo.music.spotify.SpotifyOAuthHelper.isCallbackUri(uri)) {
+            intent.data = null
             coroutineScope.launch {
                 val tokenResult = iad1tya.echo.music.spotify.SpotifyOAuthHelper.handleCallback(this@MainActivity, uri)
                 tokenResult.onSuccess { tokens ->
                     iad1tya.echo.music.spotify.SpotifyAuthManager.saveOAuthSession(tokens)
                         .onSuccess {
                             Toast.makeText(this@MainActivity, "Spotify connected!", Toast.LENGTH_SHORT).show()
-                            navController.navigate("spotify_hub")
+                            val hasSpotifyLoginOnStack = runCatching {
+                                navController.getBackStackEntry("spotify_login")
+                            }.isSuccess
+                            navController.navigate("spotify_hub") {
+                                if (hasSpotifyLoginOnStack) {
+                                    popUpTo("spotify_login") { inclusive = true }
+                                }
+                                launchSingleTop = true
+                            }
                         }
                         .onFailure { err ->
                             Toast.makeText(this@MainActivity, "Spotify login failed: ${err.message}", Toast.LENGTH_LONG).show()
