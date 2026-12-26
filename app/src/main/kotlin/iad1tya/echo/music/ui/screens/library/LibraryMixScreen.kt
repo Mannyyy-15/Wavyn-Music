@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,7 +48,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -58,7 +56,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -570,23 +567,19 @@ fun LibraryMixScreen(
                         ) { index, sp ->
                             val startPad = if (index % 2 == 0) 16.dp else 0.dp
                             val endPad = if (index % 2 == 1) 16.dp else 0.dp
-                            GlassGridCard(
+                            SpotifyPlaylistGridItem(
+                                playlist = sp,
+                                fillMaxWidth = true,
                                 modifier = Modifier
+                                    .fillMaxWidth()
                                     .padding(start = startPad, end = endPad)
+                                    .combinedClickable(
+                                        onClick = {
+                                            navController.navigate("spotify_playlist/${sp.id}")
+                                        },
+                                    )
                                     .animateItem(),
-                            ) {
-                                SpotifyPlaylistGridItem(
-                                    playlist = sp,
-                                    fillMaxWidth = true,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .combinedClickable(
-                                            onClick = {
-                                                navController.navigate("spotify_playlist/${sp.id}")
-                                            },
-                                        ),
-                                )
-                            }
+                            )
                         }
 
                         if (allItems.isNotEmpty()) {
@@ -622,96 +615,84 @@ fun LibraryMixScreen(
                         val endPad = if (index % 2 == 1) 16.dp else 0.dp
                         when (item) {
                             is Playlist -> {
-                                GlassGridCard(
+                                PlaylistGridItem(
+                                    playlist = item,
+                                    fillMaxWidth = true,
                                     modifier = Modifier
+                                        .fillMaxWidth()
                                         .padding(start = startPad, end = endPad)
+                                        .combinedClickable(
+                                            onClick = {
+                                                navController.navigate("local_playlist/${item.id}")
+                                            },
+                                            onLongClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                menuState.show {
+                                                    PlaylistMenu(
+                                                        playlist = item,
+                                                        coroutineScope = coroutineScope,
+                                                        onDismiss = menuState::dismiss,
+                                                    )
+                                                }
+                                            },
+                                        )
                                         .animateItem(),
-                                ) {
-                                    PlaylistGridItem(
-                                        playlist = item,
-                                        fillMaxWidth = true,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .combinedClickable(
-                                                onClick = {
-                                                    navController.navigate("local_playlist/${item.id}")
-                                                },
-                                                onLongClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    menuState.show {
-                                                        PlaylistMenu(
-                                                            playlist = item,
-                                                            coroutineScope = coroutineScope,
-                                                            onDismiss = menuState::dismiss,
-                                                        )
-                                                    }
-                                                },
-                                            ),
-                                    )
-                                }
+                                )
                             }
 
                             is Artist -> {
-                                GlassGridCard(
+                                ArtistGridItem(
+                                    artist = item,
+                                    fillMaxWidth = true,
                                     modifier = Modifier
+                                        .fillMaxWidth()
                                         .padding(start = startPad, end = endPad)
+                                        .combinedClickable(
+                                            onClick = {
+                                                navController.navigate("artist/${item.id}")
+                                            },
+                                            onLongClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                menuState.show {
+                                                    ArtistMenu(
+                                                        originalArtist = item,
+                                                        coroutineScope = coroutineScope,
+                                                        onDismiss = menuState::dismiss,
+                                                    )
+                                                }
+                                            },
+                                        )
                                         .animateItem(),
-                                ) {
-                                    ArtistGridItem(
-                                        artist = item,
-                                        fillMaxWidth = true,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .combinedClickable(
-                                                onClick = {
-                                                    navController.navigate("artist/${item.id}")
-                                                },
-                                                onLongClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    menuState.show {
-                                                        ArtistMenu(
-                                                            originalArtist = item,
-                                                            coroutineScope = coroutineScope,
-                                                            onDismiss = menuState::dismiss,
-                                                        )
-                                                    }
-                                                },
-                                            ),
-                                    )
-                                }
+                                )
                             }
 
                             is Album -> {
-                                GlassGridCard(
+                                AlbumGridItem(
+                                    album = item,
+                                    isActive = item.id == mediaMetadata?.album?.id,
+                                    isPlaying = isPlaying,
+                                    coroutineScope = coroutineScope,
+                                    fillMaxWidth = true,
                                     modifier = Modifier
+                                        .fillMaxWidth()
                                         .padding(start = startPad, end = endPad)
+                                        .combinedClickable(
+                                            onClick = {
+                                                navController.navigate("album/${item.id}")
+                                            },
+                                            onLongClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                menuState.show {
+                                                    AlbumMenu(
+                                                        originalAlbum = item,
+                                                        navController = navController,
+                                                        onDismiss = menuState::dismiss,
+                                                    )
+                                                }
+                                            },
+                                        )
                                         .animateItem(),
-                                ) {
-                                    AlbumGridItem(
-                                        album = item,
-                                        isActive = item.id == mediaMetadata?.album?.id,
-                                        isPlaying = isPlaying,
-                                        coroutineScope = coroutineScope,
-                                        fillMaxWidth = true,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .combinedClickable(
-                                                onClick = {
-                                                    navController.navigate("album/${item.id}")
-                                                },
-                                                onLongClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    menuState.show {
-                                                        AlbumMenu(
-                                                            originalAlbum = item,
-                                                            navController = navController,
-                                                            onDismiss = menuState::dismiss,
-                                                        )
-                                                    }
-                                                },
-                                            ),
-                                    )
-                                }
+                                )
                             }
 
                             else -> {}
@@ -739,6 +720,15 @@ private fun LibraryHeader(
     )
 }
 
+private data class QuickAccessTileData(
+    val title: String,
+    val subtitle: String,
+    val icon: Int,
+    val iconTint: Color,
+    val iconBgTint: Color,
+    val onClick: () -> Unit,
+)
+
 @Composable
 private fun LibraryBentoQuickAccess(
     navController: NavController,
@@ -751,277 +741,148 @@ private fun LibraryBentoQuickAccess(
     modifier: Modifier = Modifier,
 ) {
     val strLiked = stringResource(R.string.liked)
-    val strOffline = stringResource(R.string.offline)
     val strTop = "${stringResource(R.string.my_top)} $topSize"
     val strLocalMedia = stringResource(R.string.local_media)
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val onSurface = MaterialTheme.colorScheme.onSurface
 
-    val hasPrimaryRight = showDownloaded || showTop
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        // Row 1: Hero Featured Bento
-        if (showLiked || hasPrimaryRight) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(148.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (showLiked) {
-                    HeroLikedCard(
-                        title = strLiked,
-                        subtitle = "Your favorites",
-                        onClick = { navController.navigate("auto_playlist/liked") },
-                        modifier = Modifier
-                            .weight(if (hasPrimaryRight) 1.25f else 1f)
-                            .fillMaxHeight(),
-                    )
-                }
-
-                if (hasPrimaryRight) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        if (showDownloaded) {
-                            CompactAccentCard(
-                                title = "Downloads",
-                                subtitle = "Saved offline",
-                                icon = R.drawable.download,
-                                accentColor = MaterialTheme.colorScheme.onSurface,
-                                onClick = { navController.navigate("auto_playlist/downloaded") },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth(),
-                            )
-                        }
-
-                        if (showTop) {
-                            CompactAccentCard(
-                                title = strTop,
-                                subtitle = "Most played",
-                                icon = R.drawable.trending_up,
-                                accentColor = MaterialTheme.colorScheme.onSurface,
-                                onClick = { navController.navigate("top_playlist/$topSize") },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth(),
-                            )
-                        }
-                    }
-                }
-            }
+    val tiles = buildList {
+        if (showLiked) {
+            add(
+                QuickAccessTileData(
+                    title = strLiked,
+                    subtitle = "Favorites",
+                    icon = R.drawable.favorite,
+                    iconTint = primaryColor,
+                    iconBgTint = primaryColor.copy(alpha = 0.16f),
+                    onClick = { navController.navigate("auto_playlist/liked") },
+                ),
+            )
         }
-
-        // Row 2: Secondary Conditional Row (Spotify Liked when logged in + Local Files)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (isSpotifyLoggedIn) {
-                val spotifySubtitle = if (spotifyLikedCount > 0) {
-                    "$spotifyLikedCount tracks"
-                } else {
-                    "Synced likes"
-                }
-                CompactAccentCard(
+        if (showDownloaded) {
+            add(
+                QuickAccessTileData(
+                    title = "Downloads",
+                    subtitle = "Offline",
+                    icon = R.drawable.download,
+                    iconTint = onSurface,
+                    iconBgTint = onSurface.copy(alpha = 0.12f),
+                    onClick = { navController.navigate("auto_playlist/downloaded") },
+                ),
+            )
+        }
+        if (showTop) {
+            add(
+                QuickAccessTileData(
+                    title = strTop,
+                    subtitle = "Most played",
+                    icon = R.drawable.trending_up,
+                    iconTint = onSurface,
+                    iconBgTint = onSurface.copy(alpha = 0.12f),
+                    onClick = { navController.navigate("top_playlist/$topSize") },
+                ),
+            )
+        }
+        add(
+            QuickAccessTileData(
+                title = strLocalMedia,
+                subtitle = "On device",
+                icon = R.drawable.storage,
+                iconTint = onSurface,
+                iconBgTint = onSurface.copy(alpha = 0.12f),
+                onClick = { navController.navigate("local_media") },
+            ),
+        )
+        if (isSpotifyLoggedIn) {
+            val spotifySubtitle = if (spotifyLikedCount > 0) {
+                "$spotifyLikedCount tracks"
+            } else {
+                "Synced likes"
+            }
+            add(
+                QuickAccessTileData(
                     title = "Spotify Liked",
                     subtitle = spotifySubtitle,
                     icon = R.drawable.ic_spotify,
-                    accentColor = Color(0xFF1DB954),
+                    iconTint = Color(0xFF1DB954),
+                    iconBgTint = Color(0xFF1DB954).copy(alpha = 0.16f),
                     onClick = { navController.navigate("spotify_playlist/liked_songs") },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(64.dp),
-                )
-            }
-
-            CompactAccentCard(
-                title = strLocalMedia,
-                subtitle = "On this device",
-                icon = R.drawable.storage,
-                accentColor = MaterialTheme.colorScheme.onSurface,
-                onClick = { navController.navigate("local_media") },
-                modifier = Modifier
-                    .weight(1f)
-                    .height(64.dp),
+                ),
             )
         }
     }
-}
 
-@Composable
-private fun HeroLikedCard(
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val accent = MaterialTheme.colorScheme.onSurface
-    val cardBorderColor = if (isDark) {
-        Color.White.copy(alpha = 0.14f)
-    } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-    }
-    val cardFillColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-        alpha = if (isDark) 0.58f else 0.78f,
-    )
-
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = cardFillColor,
-        border = BorderStroke(1.dp, cardBorderColor),
-        modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
-            .clickable(onClick = onClick),
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.linearGradient(
-                        colors = if (isDark) {
-                            listOf(
-                                Color.White.copy(alpha = 0.10f),
-                                Color.White.copy(alpha = 0.03f),
-                                Color.Transparent,
-                            )
-                        } else {
-                            listOf(
-                                Color.White.copy(alpha = 0.35f),
-                                Color.Transparent,
-                            )
-                        },
-                    ),
-                )
-                .padding(16.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = if (isDark) 0.10f else 0.45f)),
-                contentAlignment = Alignment.Center,
+        tiles.chunked(2).forEach { rowTiles ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.arrow_forward),
-                    contentDescription = null,
-                    tint = accent.copy(alpha = 0.78f),
-                    modifier = Modifier.size(16.dp),
+                QuickAccessTile(
+                    data = rowTiles[0],
+                    modifier = Modifier.weight(1f),
                 )
-            }
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = if (isDark) 0.10f else 0.45f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.92f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.favorite),
-                        contentDescription = title,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(19.dp),
+                if (rowTiles.size > 1) {
+                    QuickAccessTile(
+                        data = rowTiles[1],
+                        modifier = Modifier.weight(1f),
                     )
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
-            }
-
-            Column(
-                modifier = Modifier.align(Alignment.BottomStart),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.2).sp,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }
 }
 
 @Composable
-private fun CompactAccentCard(
-    title: String,
-    subtitle: String,
-    icon: Int,
-    accentColor: Color,
-    onClick: () -> Unit,
+private fun QuickAccessTile(
+    data: QuickAccessTileData,
     modifier: Modifier = Modifier,
 ) {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val cardBorderColor = if (isDark) {
-        Color.White.copy(alpha = 0.14f)
+    val fillColor = if (isDark) {
+        Color.White.copy(alpha = 0.08f)
     } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+        MaterialTheme.colorScheme.surfaceContainerLow
     }
-    val cardFillColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-        alpha = if (isDark) 0.55f else 0.76f,
-    )
+    val borderColor = if (isDark) {
+        Color.White.copy(alpha = 0.08f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+    }
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = cardFillColor,
-        border = BorderStroke(1.dp, cardBorderColor),
+        shape = RoundedCornerShape(14.dp),
+        color = fillColor,
+        border = BorderStroke(0.5.dp, borderColor),
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
+            .height(60.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = data.onClick),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = if (isDark) {
-                            listOf(Color.White.copy(alpha = 0.06f), Color.Transparent)
-                        } else {
-                            listOf(Color.White.copy(alpha = 0.25f), Color.Transparent)
-                        },
-                    ),
-                )
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(40.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(accentColor.copy(alpha = 0.14f)),
+                    .background(data.iconBgTint),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    painter = painterResource(icon),
-                    contentDescription = title,
-                    tint = accentColor,
-                    modifier = Modifier.size(18.dp),
+                    painter = painterResource(data.icon),
+                    contentDescription = data.title,
+                    tint = data.iconTint,
+                    modifier = Modifier.size(19.dp),
                 )
             }
             Column(
@@ -1029,16 +890,17 @@ private fun CompactAccentCard(
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(
+                    text = data.title,
+                    style = MaterialTheme.typography.bodyMedium.copy(
                         fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = subtitle,
+                    text = data.subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -1061,13 +923,15 @@ private fun CollectionSectionHeader(
 ) {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val pillBorderColor = if (isDark) {
-        Color.White.copy(alpha = 0.14f)
+        Color.White.copy(alpha = 0.08f)
     } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
     }
-    val pillFillColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-        alpha = if (isDark) 0.62f else 0.80f,
-    )
+    val pillFillColor = if (isDark) {
+        Color.White.copy(alpha = 0.08f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1090,7 +954,7 @@ private fun CollectionSectionHeader(
             Surface(
                 shape = CircleShape,
                 color = pillFillColor,
-                border = BorderStroke(1.dp, pillBorderColor),
+                border = BorderStroke(0.5.dp, pillBorderColor),
                 modifier = Modifier.height(38.dp),
             ) {
                 Row(
@@ -1173,7 +1037,7 @@ private fun CollectionSectionHeader(
         Surface(
             shape = CircleShape,
             color = pillFillColor,
-            border = BorderStroke(1.dp, pillBorderColor),
+            border = BorderStroke(0.5.dp, pillBorderColor),
         ) {
             IconButton(
                 onClick = onToggleView,
@@ -1235,98 +1099,28 @@ private fun SpotifySectionLabel(
 }
 
 @Composable
-private fun GlassGridCard(
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val cardBorderColor = if (isDark) {
-        Color.White.copy(alpha = 0.14f)
-    } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-    }
-    val cardFillColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-        alpha = if (isDark) 0.52f else 0.72f,
-    )
-
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = cardFillColor,
-        border = BorderStroke(1.dp, cardBorderColor),
-        modifier = modifier,
-    ) {
-        Box(
-            modifier = Modifier
-                .background(
-                    Brush.verticalGradient(
-                        colors = if (isDark) {
-                            listOf(Color.White.copy(alpha = 0.055f), Color.Transparent)
-                        } else {
-                            listOf(Color.White.copy(alpha = 0.22f), Color.Transparent)
-                        },
-                    ),
-                )
-                .padding(4.dp),
-        ) {
-            content()
-        }
-    }
-}
-
-@Composable
 private fun LibraryEmptyState(
     modifier: Modifier = Modifier,
 ) {
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val cardBorderColor = if (isDark) {
-        Color.White.copy(alpha = 0.14f)
-    } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-    }
-    val cardFillColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-        alpha = if (isDark) 0.55f else 0.76f,
-    )
-
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = cardFillColor,
-        border = BorderStroke(1.dp, cardBorderColor),
-        modifier = modifier.fillMaxWidth(),
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.library_music_outlined),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(28.dp),
-                )
-            }
-            Text(
-                text = "Nothing saved yet",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = "Save playlists, albums, or artists to build your collection",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
+        Icon(
+            painter = painterResource(R.drawable.library_music_outlined),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            modifier = Modifier.size(36.dp),
+        )
+        Text(
+            text = "Nothing saved yet",
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = FontWeight.Medium,
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

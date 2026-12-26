@@ -6,10 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,8 +46,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -65,8 +61,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -75,7 +71,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -84,12 +79,9 @@ import coil3.compose.AsyncImage
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
-import iad1tya.echo.music.constants.ListenTogetherAutoApprovalKey
-import iad1tya.echo.music.constants.ListenTogetherServerUrlKey
 import iad1tya.echo.music.constants.ListenTogetherUsernameKey
 import iad1tya.echo.music.listentogether.ConnectionState
 import iad1tya.echo.music.listentogether.ListenTogetherEvent
-import iad1tya.echo.music.listentogether.ListenTogetherServers
 import iad1tya.echo.music.listentogether.RoomRole
 import iad1tya.echo.music.listentogether.UserInfo
 import iad1tya.echo.music.ui.component.IconButton
@@ -97,10 +89,7 @@ import iad1tya.echo.music.ui.utils.backToMain
 import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.ListenTogetherViewModel
 
-private val GlassBorderColor = Color.White.copy(alpha = 0.14f)
-private val GlassSubtleBorderColor = Color.White.copy(alpha = 0.09f)
-private val GlassInnerFill = Color.White.copy(alpha = 0.06f)
-private val LiveGreen = Color(0xFF22C55E)
+private val OnlineGreen = Color(0xFF22C55E)
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -117,27 +106,13 @@ fun ListenTogetherScreen(
     val role by viewModel.role.collectAsState()
     val currentUserId by viewModel.userId.collectAsState()
     val pendingJoinRequests by viewModel.pendingJoinRequests.collectAsState()
-    val bufferingUsers by viewModel.bufferingUsers.collectAsState()
 
     val localMetadata = playerConnection?.mediaMetadata?.collectAsState()?.value
 
-    val (autoApproveNewUsers, onAutoApproveNewUsersChange) = rememberPreference(
-        key = ListenTogetherAutoApprovalKey,
-        defaultValue = true,
-    )
     val (savedUsername, onSavedUsernameChange) = rememberPreference(
         key = ListenTogetherUsernameKey,
         defaultValue = "",
     )
-    val (savedServerUrl, _) = rememberPreference(
-        key = ListenTogetherServerUrlKey,
-        defaultValue = ListenTogetherServers.defaultServerUrl,
-    )
-
-    val activeServer = remember(savedServerUrl) {
-        ListenTogetherServers.findByUrl(savedServerUrl)
-            ?: ListenTogetherServers.findByUrl(ListenTogetherServers.defaultServerUrl)
-    }
 
     var username by rememberSaveable { mutableStateOf("") }
     var roomCode by rememberSaveable { mutableStateOf("") }
@@ -190,7 +165,7 @@ fun ListenTogetherScreen(
                 }
                 is ListenTogetherEvent.JoinRejected -> {
                     joinRequested = false
-                    errorMessage = event.reason.ifBlank { "Join request declined by host" }
+                    errorMessage = event.reason.ifBlank { "Join request declined" }
                 }
                 is ListenTogetherEvent.Kicked -> {
                     joinRequested = false
@@ -215,7 +190,7 @@ fun ListenTogetherScreen(
             type = "text/plain"
             putExtra(
                 Intent.EXTRA_TEXT,
-                "Join my Wavyn Music party! Open Party and enter code: $code",
+                "Join my Wavyn Music party! Code: $code",
             )
         }
         context.startActivity(Intent.createChooser(shareIntent, "Share room code"))
@@ -241,16 +216,25 @@ fun ListenTogetherScreen(
         if (text.isNotEmpty()) {
             roomCode = text
         } else {
-            Toast.makeText(context, "Clipboard has no room code", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Nothing to paste", Toast.LENGTH_SHORT).show()
         }
     }
 
     val colorScheme = MaterialTheme.colorScheme
+    val isDark = colorScheme.background.luminance() < 0.5f
+    val cardColor = if (isDark) Color.White.copy(alpha = 0.07f) else colorScheme.surfaceContainerLow.copy(alpha = 0.85f)
+    val dividerColor = if (isDark) Color.White.copy(alpha = 0.08f) else colorScheme.outlineVariant.copy(alpha = 0.45f)
+
     val statusColor = when (connectionState) {
-        ConnectionState.CONNECTED -> LiveGreen
+        ConnectionState.CONNECTED -> OnlineGreen
         ConnectionState.CONNECTING, ConnectionState.RECONNECTING -> colorScheme.primary
         ConnectionState.ERROR -> colorScheme.error
         ConnectionState.DISCONNECTED -> colorScheme.onSurfaceVariant
+    }
+    val statusLabel = when (connectionState) {
+        ConnectionState.CONNECTED -> "Online"
+        ConnectionState.CONNECTING, ConnectionState.RECONNECTING -> "Connecting"
+        ConnectionState.ERROR, ConnectionState.DISCONNECTED -> "Offline"
     }
 
     Scaffold(
@@ -279,9 +263,9 @@ fun ListenTogetherScreen(
                     }
                 },
                 actions = {
-                    Surface(
+                    Row(
                         modifier = Modifier
-                            .padding(end = 12.dp)
+                            .padding(end = 16.dp)
                             .clip(CircleShape)
                             .clickable {
                                 when (connectionState) {
@@ -289,39 +273,22 @@ fun ListenTogetherScreen(
                                     ConnectionState.ERROR -> viewModel.forceReconnect()
                                     else -> viewModel.connect()
                                 }
-                            },
-                        shape = CircleShape,
-                        color = statusColor.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, statusColor.copy(alpha = 0.36f)),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            if (connectionState == ConnectionState.CONNECTING ||
-                                connectionState == ConnectionState.RECONNECTING
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(10.dp),
-                                    strokeWidth = 1.6.dp,
-                                    color = statusColor,
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(statusColor),
-                                )
                             }
-                            Text(
-                                text = connectionStateLabel(connectionState),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = statusColor,
-                            )
-                        }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(statusColor),
+                        )
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colorScheme.onSurfaceVariant,
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -342,34 +309,26 @@ fun ListenTogetherScreen(
                         WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
                     )
                 ),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Real error banner (only shown when an actual connection/server/room error happens)
             item(key = "error_banner") {
                 AnimatedVisibility(
                     visible = !errorMessage.isNullOrBlank(),
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically(),
+                    enter = fadeIn(),
+                    exit = fadeOut(),
                 ) {
-                    GlassCard(
-                        containerColor = colorScheme.errorContainer.copy(alpha = 0.55f),
-                        borderColor = colorScheme.error.copy(alpha = 0.45f),
-                        cornerRadius = 18.dp,
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = colorScheme.errorContainer.copy(alpha = 0.7f),
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Icon(
-                                painter = painterResource(R.drawable.error),
-                                contentDescription = null,
-                                tint = colorScheme.error,
-                                modifier = Modifier.size(18.dp),
-                            )
                             Text(
                                 text = errorMessage.orEmpty(),
                                 style = MaterialTheme.typography.bodySmall,
@@ -378,7 +337,7 @@ fun ListenTogetherScreen(
                             )
                             M3IconButton(
                                 onClick = { errorMessage = null },
-                                modifier = Modifier.size(28.dp),
+                                modifier = Modifier.size(24.dp),
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.close),
@@ -393,226 +352,61 @@ fun ListenTogetherScreen(
             }
 
             if (roomState == null) {
-                // Subtitle header
-                item(key = "landing_subtitle") {
-                    Text(
-                        text = "Listen in sync with friends in real time.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 2.dp),
+                item(key = "landing_spacer") {
+                    Spacer(Modifier.height(12.dp))
+                }
+
+                // 1. Your Name
+                item(key = "username_field") {
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = { username = it },
+                        placeholder = { Text("Your Name") },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.person),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = CircleShape,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words
+                        ),
+                        singleLine = true,
+                        colors = partyTextFieldColors(isDark),
                     )
                 }
 
-                // Reconnect strip if a real previous session exists
-                if (!persistedRoomCode.isNullOrBlank()) {
-                    item(key = "persisted_session") {
-                        GlassCard(
-                            containerColor = colorScheme.primary.copy(alpha = 0.14f),
-                            borderColor = colorScheme.primary.copy(alpha = 0.35f),
-                            cornerRadius = 18.dp,
-                            onClick = {
-                                errorMessage = null
-                                viewModel.forceReconnect()
-                            },
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.sync),
-                                    contentDescription = null,
-                                    tint = colorScheme.primary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Previous session found",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colorScheme.onSurface,
-                                    )
-                                    Text(
-                                        text = "Tap to reconnect to room ${persistedRoomCode.chunked(4).joinToString(" ")}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Text(
-                                    text = "Rejoin",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colorScheme.primary,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Primary Glass Card: Start a Room
-                item(key = "start_room_card") {
-                    GlassCard {
+                // 2. Start a party card
+                item(key = "create_room_card") {
+                    PartyCard(color = cardColor) {
                         Column(
-                            modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(colorScheme.primary.copy(alpha = 0.18f))
-                                        .border(1.dp, colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.group_outlined),
-                                        contentDescription = null,
-                                        tint = colorScheme.primary,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Start a room",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = colorScheme.onSurface,
-                                    )
-                                    Text(
-                                        text = "Host playback and invite friends with a code",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colorScheme.onSurfaceVariant,
-                                    )
-                                }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Start a party",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "Listen in sync together",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colorScheme.onSurfaceVariant,
+                                )
                             }
 
-                            // Display Name input shared by both Host & Join
-                            OutlinedTextField(
-                                value = username,
-                                onValueChange = { username = it },
-                                label = { Text("Display name") },
-                                placeholder = { Text("How friends see you") },
-                                leadingIcon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.person),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp),
-                                keyboardOptions = KeyboardOptions(
-                                    capitalization = KeyboardCapitalization.Words
-                                ),
-                                singleLine = true,
-                                colors = glassTextFieldColors(),
-                            )
-
-                            // Real preview of the user's current track (only shown when actually loaded)
-                            localMetadata?.let { meta ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(GlassInnerFill)
-                                        .border(1.dp, GlassSubtleBorderColor, RoundedCornerShape(14.dp))
-                                        .padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    if (!meta.thumbnailUrl.isNullOrBlank()) {
-                                        AsyncImage(
-                                            model = meta.thumbnailUrl,
-                                            contentDescription = meta.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .clip(RoundedCornerShape(8.dp)),
-                                        )
-                                    } else {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(colorScheme.primary.copy(alpha = 0.16f)),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.music_note),
-                                                contentDescription = null,
-                                                tint = colorScheme.primary,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "READY TO SYNC",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            letterSpacing = 0.6.sp,
-                                            color = colorScheme.primary,
-                                        )
-                                        Text(
-                                            text = meta.title,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        val artistText = meta.artists.joinToString(", ") { it.name }
-                                        if (artistText.isNotBlank()) {
-                                            Text(
-                                                text = artistText,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Auto-approve toggle
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(GlassInnerFill)
-                                    .border(1.dp, GlassSubtleBorderColor, RoundedCornerShape(14.dp))
-                                    .clickable { onAutoApproveNewUsersChange(!autoApproveNewUsers) }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Auto-approve guests",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colorScheme.onSurface,
-                                    )
-                                    Text(
-                                        text = "Friends with your code join right away",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                Switch(
-                                    checked = autoApproveNewUsers,
-                                    onCheckedChange = onAutoApproveNewUsersChange,
-                                    colors = SwitchDefaults.colors(
-                                        checkedTrackColor = colorScheme.primary,
-                                    ),
+                            localMetadata?.title?.takeIf { it.isNotBlank() }?.let { title ->
+                                Text(
+                                    text = "Playing: $title",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
 
@@ -625,51 +419,43 @@ fun ListenTogetherScreen(
                                     viewModel.createRoom(cleanName)
                                 },
                                 enabled = username.isNotBlank(),
-                                shape = RoundedCornerShape(14.dp),
+                                shape = CircleShape,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(50.dp),
+                                    .height(48.dp),
                             ) {
                                 if (connectionState == ConnectionState.CONNECTING ||
                                     connectionState == ConnectionState.RECONNECTING
                                 ) {
                                     CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
+                                        modifier = Modifier.size(16.dp),
                                         strokeWidth = 2.dp,
                                         color = colorScheme.onPrimary,
                                     )
-                                    Spacer(Modifier.width(10.dp))
+                                    Spacer(Modifier.width(8.dp))
                                 }
                                 Text(
-                                    text = if (localMetadata != null) "Start room with current track" else "Start empty room",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
+                                    text = "Create Room",
+                                    fontWeight = FontWeight.SemiBold,
                                 )
                             }
                         }
                     }
                 }
 
-                // Secondary Glass Card: Join a Room
+                // 3. Join a party card
                 item(key = "join_room_card") {
-                    GlassCard {
+                    PartyCard(color = cardColor) {
                         Column(
-                            modifier = Modifier.padding(18.dp),
+                            modifier = Modifier.padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Column {
-                                Text(
-                                    text = "Join a room",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = "Enter a room code shared by the host",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            Text(
+                                text = "Join a party",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = colorScheme.onSurface,
+                            )
 
                             OutlinedTextField(
                                 value = roomCode,
@@ -679,31 +465,30 @@ fun ListenTogetherScreen(
                                         .uppercase()
                                         .take(8)
                                 },
-                                label = { Text("Room code") },
-                                placeholder = { Text("ABCD1234") },
+                                placeholder = { Text("Room code") },
                                 trailingIcon = {
                                     M3IconButton(onClick = pasteRoomCode) {
                                         Icon(
                                             painter = painterResource(R.drawable.content_copy),
-                                            contentDescription = "Paste room code",
+                                            contentDescription = "Paste code",
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 textStyle = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 3.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 2.sp,
                                 ),
                                 keyboardOptions = KeyboardOptions(
                                     capitalization = KeyboardCapitalization.Characters
                                 ),
                                 singleLine = true,
-                                colors = glassTextFieldColors(),
+                                colors = partyTextFieldColors(isDark),
                             )
 
-                            OutlinedButton(
+                            Button(
                                 onClick = {
                                     val cleanName = username.trim()
                                     onSavedUsernameChange(cleanName)
@@ -711,406 +496,201 @@ fun ListenTogetherScreen(
                                     joinRequested = true
                                     viewModel.joinRoom(roomCode.trim(), cleanName)
                                 },
-                                enabled = username.isNotBlank() && roomCode.length >= 4,
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (username.isNotBlank() && roomCode.length >= 4) {
-                                        colorScheme.primary.copy(alpha = 0.6f)
-                                    } else {
-                                        GlassBorderColor
-                                    },
-                                ),
-                                colors = ButtonDefaults.outlinedButtonColors(
+                                enabled = username.isNotBlank() && roomCode.length >= 4 && !joinRequested,
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isDark) Color.White.copy(alpha = 0.14f) else colorScheme.secondaryContainer,
                                     contentColor = colorScheme.onSurface,
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp),
                             ) {
-                                Text(
-                                    text = "Join room",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-
-                            AnimatedVisibility(visible = joinRequested) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(colorScheme.primary.copy(alpha = 0.14f))
-                                        .border(1.dp, colorScheme.primary.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
+                                if (joinRequested) {
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(16.dp),
                                         strokeWidth = 2.dp,
-                                        color = colorScheme.primary,
+                                        color = colorScheme.onSurface,
                                     )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Waiting for host approval",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = colorScheme.onSurface,
-                                        )
-                                        Text(
-                                            text = "Request sent to $roomCode",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    TextButton(onClick = { joinRequested = false }) {
-                                        Text("Cancel")
-                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Waiting...", fontWeight = FontWeight.SemiBold)
+                                } else {
+                                    Text("Join Room", fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
                     }
                 }
 
-                // Compact 3-step "How it works" strip (real instructions only)
-                item(key = "how_it_works") {
-                    GlassCard(cornerRadius = 18.dp) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                // 4. Optional Rejoin pill
+                if (!persistedRoomCode.isNullOrBlank()) {
+                    item(key = "rejoin_pill") {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            StepHint(number = "1", label = "Start room", modifier = Modifier.weight(1f))
-                            StepHint(number = "2", label = "Share code", modifier = Modifier.weight(1f))
-                            StepHint(number = "3", label = "Play in sync", modifier = Modifier.weight(1f))
+                            OutlinedButton(
+                                onClick = {
+                                    errorMessage = null
+                                    viewModel.forceReconnect()
+                                },
+                                shape = CircleShape,
+                                border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.5f)),
+                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                            ) {
+                                Text(
+                                    text = "Rejoin $persistedRoomCode",
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colorScheme.primary,
+                                )
+                            }
                         }
-                    }
-                }
-
-                // Real server info footnote
-                activeServer?.let { server ->
-                    item(key = "server_info") {
-                        Text(
-                            text = "Server: ${server.name} (${server.location})",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp),
-                        )
                     }
                 }
             } else {
                 // =========================================================
-                // ACTIVE PARTY STATE (100% real RoomState & actions)
+                // ACTIVE ROOM
                 // =========================================================
                 val activeRoom = roomState!!
                 val code = activeRoom.roomCode
                 val isHost = role == RoomRole.HOST
-                val connectedCount = activeRoom.users.count { it.isConnected }
+                val track = activeRoom.currentTrack
 
-                // Room Code Hero Glass Card
-                item(key = "room_hero_card") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        colorScheme.primary.copy(alpha = 0.28f),
-                                        colorScheme.surfaceContainerLow.copy(alpha = 0.78f),
-                                    )
-                                )
-                            )
-                            .border(1.dp, colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(24.dp)),
-                    ) {
+                // Room Code Card
+                item(key = "room_code_card") {
+                    PartyCard(color = cardColor) {
                         Column(
-                            modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
+                            Text(
+                                text = "ROOM CODE",
+                                style = MaterialTheme.typography.labelSmall,
+                                letterSpacing = 1.5.sp,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = code.chunked(4).joinToString(" "),
+                                style = MaterialTheme.typography.headlineLarge.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 4.sp,
+                                ),
+                                color = colorScheme.onSurface,
+                            )
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = LiveGreen.copy(alpha = 0.16f),
-                                    border = BorderStroke(1.dp, LiveGreen.copy(alpha = 0.4f)),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(LiveGreen),
-                                        )
-                                        Text(
-                                            text = if (isHost) "HOSTING" else "LISTENING",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 0.8.sp,
-                                            color = LiveGreen,
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = "$connectedCount/${activeRoom.users.size} online",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colorScheme.onSurfaceVariant,
-                                )
-                            }
-
-                            // Copyable room code well
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(Color.Black.copy(alpha = 0.24f))
-                                    .border(1.dp, GlassBorderColor, RoundedCornerShape(16.dp))
-                                    .clickable { copyRoomCode(code) }
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Column {
-                                    Text(
-                                        text = "ROOM CODE",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        letterSpacing = 1.sp,
-                                        color = colorScheme.onSurfaceVariant,
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = code.chunked(4).joinToString(" "),
-                                        style = MaterialTheme.typography.headlineMedium.copy(
-                                            fontWeight = FontWeight.ExtraBold,
-                                            letterSpacing = 3.sp,
-                                        ),
-                                        color = colorScheme.onSurface,
-                                    )
-                                }
-                                M3IconButton(onClick = { copyRoomCode(code) }) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.content_copy),
-                                        contentDescription = "Copy room code",
-                                        tint = colorScheme.onSurface,
-                                    )
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
+                                OutlinedButton(
+                                    onClick = { copyRoomCode(code) },
+                                    shape = CircleShape,
+                                    border = BorderStroke(1.dp, dividerColor),
+                                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.content_copy),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Copy")
+                                }
                                 Button(
                                     onClick = { shareRoom(code) },
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(46.dp),
+                                    shape = CircleShape,
+                                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.share),
                                         contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Share", fontWeight = FontWeight.SemiBold)
-                                }
-                                OutlinedButton(
-                                    onClick = { copyRoomCode(code) },
-                                    shape = RoundedCornerShape(14.dp),
-                                    border = BorderStroke(1.dp, GlassBorderColor),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        contentColor = colorScheme.onSurface,
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(46.dp),
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.content_copy),
-                                        contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Copy", fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-
-                            if (connectionState != ConnectionState.CONNECTED) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(colorScheme.errorContainer.copy(alpha = 0.45f))
-                                        .clickable { viewModel.forceReconnect() }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.sync),
-                                        contentDescription = null,
-                                        tint = colorScheme.error,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Text(
-                                        text = "Connection interrupted · Tap to resync",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = colorScheme.onErrorContainer,
-                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Share")
                                 }
                             }
                         }
                     }
                 }
 
-                // Real Now Playing Sync Card
-                item(key = "now_playing_card") {
-                    val track = activeRoom.currentTrack
-                    GlassCard {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
+                // Now Playing Row
+                if (track != null) {
+                    item(key = "now_playing_row") {
+                        PartyCard(color = cardColor) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Text(
-                                    text = if (activeRoom.isPlaying) "NOW PLAYING IN SYNC" else "SYNCED · PAUSED",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.8.sp,
-                                    color = if (activeRoom.isPlaying) colorScheme.primary else colorScheme.onSurfaceVariant,
-                                )
-                                Surface(
-                                    shape = CircleShape,
-                                    color = GlassInnerFill,
-                                    border = BorderStroke(1.dp, GlassSubtleBorderColor),
-                                ) {
-                                    Text(
-                                        text = if (isHost) "Host controls" else "Synced guest",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    )
-                                }
-                            }
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                if (!track?.thumbnail.isNullOrBlank()) {
+                                if (!track.thumbnail.isNullOrBlank()) {
                                     AsyncImage(
-                                        model = track?.thumbnail,
-                                        contentDescription = track?.title,
+                                        model = track.thumbnail,
+                                        contentDescription = track.title,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
-                                            .size(56.dp)
-                                            .clip(RoundedCornerShape(12.dp)),
+                                            .size(48.dp)
+                                            .clip(RoundedCornerShape(10.dp)),
                                     )
                                 } else {
                                     Box(
                                         modifier = Modifier
-                                            .size(56.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(GlassInnerFill)
-                                            .border(1.dp, GlassSubtleBorderColor, RoundedCornerShape(12.dp)),
+                                            .size(48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(colorScheme.primary.copy(alpha = 0.16f)),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
-                                            painter = painterResource(
-                                                if (activeRoom.isPlaying) R.drawable.music_note else R.drawable.pause
-                                            ),
+                                            painter = painterResource(R.drawable.music_note),
                                             contentDescription = null,
                                             tint = colorScheme.primary,
-                                            modifier = Modifier.size(24.dp),
+                                            modifier = Modifier.size(20.dp),
                                         )
                                     }
                                 }
-
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = track?.title ?: "No track playing yet",
-                                        style = MaterialTheme.typography.titleMedium,
+                                        text = track.title,
+                                        style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.SemiBold,
                                         color = colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    Text(
-                                        text = when {
-                                            track != null -> track.artist
-                                            isHost -> "Play any song to sync everyone"
-                                            else -> "Waiting for the host to play a song"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (!track?.suggestedBy.isNullOrBlank()) {
+                                    if (track.artist.isNotBlank()) {
                                         Text(
-                                            text = "Suggested by ${track?.suggestedBy}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colorScheme.primary,
+                                            text = track.artist,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
-                                }
-                            }
-
-                            if (bufferingUsers.isNotEmpty()) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(12.dp),
-                                        strokeWidth = 1.6.dp,
-                                        color = colorScheme.primary,
-                                    )
-                                    Text(
-                                        text = "Buffering: ${bufferingUsers.size} listener${if (bufferingUsers.size == 1) "" else "s"}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colorScheme.onSurfaceVariant,
-                                    )
                                 }
                             }
                         }
                     }
                 }
 
-                // Pending Join Requests (Host only)
+                // Pending Requests (Host only, only when non-empty)
                 if (isHost && pendingJoinRequests.isNotEmpty()) {
-                    item(key = "pending_requests_card") {
-                        GlassCard(
-                            borderColor = colorScheme.primary.copy(alpha = 0.45f),
-                        ) {
+                    item(key = "pending_requests") {
+                        PartyCard(color = cardColor) {
                             Column(modifier = Modifier.padding(vertical = 8.dp)) {
                                 Text(
-                                    text = "Join requests (${pendingJoinRequests.size})",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
+                                    text = "Requests (${pendingJoinRequests.size})",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                                 )
                                 pendingJoinRequests.forEachIndexed { index, request ->
                                     if (index > 0) {
                                         HorizontalDivider(
-                                            color = GlassSubtleBorderColor,
+                                            color = dividerColor,
                                             modifier = Modifier.padding(horizontal = 16.dp),
                                         )
                                     }
@@ -1121,25 +701,24 @@ fun ListenTogetherScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
-                                        InitialAvatar(name = request.username, isHost = false, isConnected = true)
+                                        PersonAvatar(name = request.username, isConnected = true, isHost = false)
                                         Text(
                                             text = request.username,
                                             style = MaterialTheme.typography.bodyLarge,
-                                            fontWeight = FontWeight.Medium,
                                             color = colorScheme.onSurface,
                                             modifier = Modifier.weight(1f),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         TextButton(onClick = { viewModel.rejectJoin(request.userId) }) {
-                                            Text("Decline")
+                                            Text("No")
                                         }
                                         Button(
                                             onClick = { viewModel.approveJoin(request.userId) },
-                                            shape = RoundedCornerShape(10.dp),
-                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                            shape = CircleShape,
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
                                         ) {
-                                            Text("Approve")
+                                            Text("Accept")
                                         }
                                     }
                                 }
@@ -1148,21 +727,21 @@ fun ListenTogetherScreen(
                     }
                 }
 
-                // Real Participants List
-                item(key = "participants_card") {
-                    GlassCard {
+                // People List
+                item(key = "people_card") {
+                    PartyCard(color = cardColor) {
                         Column(modifier = Modifier.padding(vertical = 8.dp)) {
                             Text(
-                                text = "Participants (${activeRoom.users.size})",
-                                style = MaterialTheme.typography.titleSmall,
+                                text = "People (${activeRoom.users.size})",
+                                style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                             )
                             activeRoom.users.forEachIndexed { index, user ->
                                 if (index > 0) {
                                     HorizontalDivider(
-                                        color = GlassSubtleBorderColor,
+                                        color = dividerColor,
                                         modifier = Modifier.padding(horizontal = 16.dp),
                                     )
                                 }
@@ -1174,59 +753,31 @@ fun ListenTogetherScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    InitialAvatar(
+                                    PersonAvatar(
                                         name = user.username,
-                                        isHost = user.isHost,
                                         isConnected = user.isConnected,
+                                        isHost = user.isHost,
                                     )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            Text(
-                                                text = user.username,
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                fontWeight = FontWeight.Medium,
-                                                color = colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            if (isMe) {
-                                                Text(
-                                                    text = "(You)",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                        }
-                                        Text(
-                                            text = when {
-                                                !user.isConnected -> "Reconnecting..."
-                                                user.isHost -> "Host · Controls playback"
-                                                else -> "Listening in sync"
-                                            },
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = if (user.isConnected) colorScheme.onSurfaceVariant else colorScheme.error.copy(alpha = 0.85f),
-                                        )
-                                    }
+                                    Text(
+                                        text = if (isMe) "${user.username} (You)" else user.username,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        color = colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
                                     if (user.isHost) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = colorScheme.primary.copy(alpha = 0.16f),
-                                            border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.35f)),
-                                        ) {
-                                            Text(
-                                                text = "Host",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = colorScheme.primary,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                            )
-                                        }
+                                        Text(
+                                            text = "Host",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colorScheme.primary,
+                                        )
                                     } else if (isHost && !isMe) {
                                         M3IconButton(
                                             onClick = { userToKick = user },
+                                            modifier = Modifier.size(32.dp),
                                         ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.close),
@@ -1242,48 +793,12 @@ fun ListenTogetherScreen(
                     }
                 }
 
-                // Host Auto-Approve Settings
-                if (isHost) {
-                    item(key = "host_settings") {
-                        GlassCard(
-                            onClick = { onAutoApproveNewUsersChange(!autoApproveNewUsers) },
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Auto-approve guests",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colorScheme.onSurface,
-                                    )
-                                    Text(
-                                        text = "Let friends join immediately with the room code",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                Switch(
-                                    checked = autoApproveNewUsers,
-                                    onCheckedChange = onAutoApproveNewUsersChange,
-                                    colors = SwitchDefaults.colors(
-                                        checkedTrackColor = colorScheme.primary,
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Leave / End Room Action
-                item(key = "leave_party") {
+                // Leave Room button
+                item(key = "leave_room") {
                     OutlinedButton(
                         onClick = { showLeaveDialog = true },
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, colorScheme.error.copy(alpha = 0.5f)),
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, colorScheme.error.copy(alpha = 0.45f)),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = colorScheme.error,
                         ),
@@ -1291,14 +806,8 @@ fun ListenTogetherScreen(
                             .fillMaxWidth()
                             .height(48.dp),
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.logout),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
                         Text(
-                            text = if (isHost) "End room" else "Leave room",
+                            text = if (isHost) "End Room" else "Leave Room",
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -1309,18 +818,15 @@ fun ListenTogetherScreen(
         }
     }
 
-    // Leave / End Room confirmation dialog
     if (showLeaveDialog) {
         val isHost = role == RoomRole.HOST
         AlertDialog(
             onDismissRequest = { showLeaveDialog = false },
-            title = {
-                Text(if (isHost) "End this room?" else "Leave this room?")
-            },
+            title = { Text(if (isHost) "End this room?" else "Leave this room?") },
             text = {
                 Text(
                     if (isHost) {
-                        "Ending the room will disconnect all listeners from sync."
+                        "Everyone in this room will be disconnected."
                     } else {
                         "You will stop syncing playback with this party."
                     }
@@ -1336,7 +842,7 @@ fun ListenTogetherScreen(
                         contentColor = MaterialTheme.colorScheme.error,
                     ),
                 ) {
-                    Text(if (isHost) "End room" else "Leave")
+                    Text(if (isHost) "End Room" else "Leave")
                 }
             },
             dismissButton = {
@@ -1347,7 +853,6 @@ fun ListenTogetherScreen(
         )
     }
 
-    // Kick user confirmation dialog (Host only)
     userToKick?.let { target ->
         AlertDialog(
             onDismissRequest = { userToKick = null },
@@ -1376,58 +881,42 @@ fun ListenTogetherScreen(
 }
 
 @Composable
-private fun GlassCard(
-    modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f),
-    borderColor: Color = GlassBorderColor,
-    cornerRadius: Dp = 22.dp,
-    onClick: (() -> Unit)? = null,
+private fun PartyCard(
+    color: Color,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(cornerRadius)
-    val baseModifier = modifier
-        .fillMaxWidth()
-        .clip(shape)
-        .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-
     Surface(
-        modifier = baseModifier,
-        shape = shape,
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = color,
     ) {
         Column(content = content)
     }
 }
 
 @Composable
-private fun glassTextFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = MaterialTheme.colorScheme.primary,
-    unfocusedBorderColor = GlassBorderColor,
-    focusedContainerColor = Color.White.copy(alpha = 0.05f),
-    unfocusedContainerColor = Color.White.copy(alpha = 0.04f),
+private fun partyTextFieldColors(isDark: Boolean) = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+    unfocusedBorderColor = if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.outlineVariant,
+    focusedContainerColor = if (isDark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.6f),
+    unfocusedContainerColor = if (isDark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.5f),
 )
 
 @Composable
-private fun InitialAvatar(
+private fun PersonAvatar(
     name: String,
-    isHost: Boolean,
     isConnected: Boolean,
+    isHost: Boolean,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    Box(modifier = Modifier.size(40.dp)) {
+    Box(modifier = Modifier.size(36.dp)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
                 .background(
-                    if (isHost) colorScheme.primary.copy(alpha = 0.22f)
-                    else colorScheme.secondaryContainer.copy(alpha = 0.65f)
-                )
-                .border(
-                    1.dp,
-                    if (isHost) colorScheme.primary.copy(alpha = 0.45f) else GlassBorderColor,
-                    CircleShape,
+                    if (isHost) colorScheme.primary.copy(alpha = 0.2f)
+                    else colorScheme.secondaryContainer.copy(alpha = 0.6f)
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -1438,58 +927,15 @@ private fun InitialAvatar(
                 color = if (isHost) colorScheme.primary else colorScheme.onSecondaryContainer,
             )
         }
-        Box(
-            modifier = Modifier
-                .size(10.dp)
-                .align(Alignment.BottomEnd)
-                .clip(CircleShape)
-                .background(if (isConnected) LiveGreen else colorScheme.error)
-                .border(1.5.dp, colorScheme.surfaceContainerLow, CircleShape),
-        )
-    }
-}
-
-@Composable
-private fun StepHint(
-    number: String,
-    label: String,
-    modifier: Modifier = Modifier,
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(20.dp)
-                .clip(CircleShape)
-                .background(colorScheme.primary.copy(alpha = 0.16f))
-                .border(1.dp, colorScheme.primary.copy(alpha = 0.35f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = number,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = colorScheme.primary,
+        if (isConnected) {
+            Box(
+                modifier = Modifier
+                    .size(9.dp)
+                    .align(Alignment.BottomEnd)
+                    .clip(CircleShape)
+                    .background(OnlineGreen)
+                    .border(1.5.dp, colorScheme.surfaceContainerLow, CircleShape),
             )
         }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = colorScheme.onSurfaceVariant,
-            maxLines = 1,
-        )
     }
 }
-
-private fun connectionStateLabel(state: ConnectionState): String =
-    when (state) {
-        ConnectionState.DISCONNECTED -> "Offline"
-        ConnectionState.CONNECTING -> "Connecting"
-        ConnectionState.RECONNECTING -> "Reconnecting"
-        ConnectionState.CONNECTED -> "Online"
-        ConnectionState.ERROR -> "Retry"
-    }

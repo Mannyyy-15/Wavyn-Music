@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
@@ -28,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.navigation.NavController
@@ -42,8 +44,6 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 private const val SPOTIFY_LOGIN_URL = "https://accounts.spotify.com/en/login"
-private const val USER_AGENT_DESKTOP =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 private val SpotifyGreen = Color(0xFF1DB954)
 
@@ -64,6 +64,7 @@ fun SpotifyLoginScreen(
     var isAuthenticating by remember { mutableStateOf(false) }
     var showManualDialog by remember { mutableStateOf(false) }
     var manualSpDc by remember { mutableStateOf("") }
+    var showWebViewTip by remember { mutableStateOf(true) }
 
     val tokenFetchStarted = remember { AtomicBoolean(false) }
 
@@ -152,8 +153,10 @@ fun SpotifyLoginScreen(
                             tint = SpotifyGreen
                         )
                         Text(
-                            text = if (useWebViewMode) "Log in to Spotify" else "Connect Spotify",
-                            fontWeight = FontWeight.Bold
+                            text = if (useWebViewMode) "Spotify Login" else "Connect Spotify",
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 },
@@ -275,6 +278,7 @@ fun SpotifyLoginScreen(
                         onClick = {
                             errorMessage = null
                             isLoading = true
+                            showWebViewTip = true
                             tokenFetchStarted.set(false)
                             useWebViewMode = true
                         },
@@ -297,13 +301,38 @@ fun SpotifyLoginScreen(
                         Text(
                             text = "Sign in with Spotify (Free)",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
 
                     OutlinedButton(
+                        onClick = { showManualDialog = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = RoundedCornerShape(24.dp)
+                    ) {
+                        Icon(
+                            painter = rememberVectorPainter(Icons.Rounded.Key),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Paste sp_dc cookie from Chrome",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    TextButton(
                         onClick = {
                             errorMessage = null
                             try {
@@ -315,28 +344,15 @@ fun SpotifyLoginScreen(
                                     Toast.LENGTH_LONG
                                 ).show()
                             }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                        shape = RoundedCornerShape(24.dp)
+                        }
                     ) {
                         Text(
-                            text = "Use Spotify OAuth (Requires Premium dev app)",
-                            style = MaterialTheme.typography.labelLarge
+                            text = "OAuth Login (Premium dev accounts only)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    TextButton(onClick = { showManualDialog = true }) {
-                        Icon(
-                            painter = rememberVectorPainter(Icons.Rounded.Key),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Enter sp_dc cookie manually")
                     }
                 }
             } else {
@@ -367,7 +383,6 @@ fun SpotifyLoginScreen(
                                 @Suppress("DEPRECATION")
                                 setSupportMultipleWindows(false)
                                 cacheMode = WebSettings.LOAD_DEFAULT
-                                userAgentString = USER_AGENT_DESKTOP
                             }
 
                             webChromeClient = object : WebChromeClient() {
@@ -428,6 +443,44 @@ fun SpotifyLoginScreen(
                             .align(Alignment.TopCenter),
                         color = SpotifyGreen
                     )
+                }
+
+                // Subtle dismissible tip bar at bottom
+                if (showWebViewTip && !isAuthenticating) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.BottomCenter),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+                        tonalElevation = 2.dp
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "If Spotify shows an error, try 'Enter cookie' (key icon) after logging in on Chrome.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            IconButton(
+                                onClick = { showWebViewTip = false },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    painter = rememberVectorPainter(Icons.Rounded.Close),
+                                    contentDescription = "Dismiss tip",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
 
                 // Error Card

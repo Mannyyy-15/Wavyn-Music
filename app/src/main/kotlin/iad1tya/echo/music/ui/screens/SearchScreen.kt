@@ -67,14 +67,11 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
-import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.PauseSearchHistoryKey
 import iad1tya.echo.music.constants.SearchSource
 import iad1tya.echo.music.constants.SearchSourceKey
 import iad1tya.echo.music.db.entities.SearchHistory
-import iad1tya.echo.music.extensions.toMediaItem
-import iad1tya.echo.music.playback.queues.ListQueue
 import iad1tya.echo.music.ui.screens.search.LocalSearchScreen
 import iad1tya.echo.music.ui.screens.search.OnlineSearchScreen
 import iad1tya.echo.music.utils.dataStore
@@ -97,16 +94,69 @@ data class ExploreCardItem(
     val title: String,
     val subtitle: String,
     val badge: String,
-    val imageUrl: String?,
+    val imageUrl: String,
     val gradientColors: List<Color>,
     val onClick: () -> Unit,
 )
 
-data class FeaturedTag(
-    val tag: String,
+private data class CuratedExplorePlaylist(
+    val id: String,
+    val title: String,
+    val subtitle: String,
     val query: String,
     val imageUrl: String,
-    val gradientColors: List<Color>
+    val gradientColors: List<Color>,
+)
+
+private val CuratedExplorePlaylists = listOf(
+    CuratedExplorePlaylist(
+        id = "curated_late_night_drive",
+        title = "Late Night Drive",
+        subtitle = "Moody synth & chill",
+        query = "Late Night Drive Playlist",
+        imageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/e8/43/5f/e8435ffa-b6b9-b171-40ab-4ff3959ab661/886443919266.jpg/300x300bb.jpg",
+        gradientColors = listOf(Color(0xFF0F172A), Color(0xFF0284C7), Color(0xFF38BDF8)),
+    ),
+    CuratedExplorePlaylist(
+        id = "curated_rock_anthems",
+        title = "Rock Anthems",
+        subtitle = "Timeless classics",
+        query = "Rock Anthems Classics Playlist",
+        imageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/4d/08/2a/4d082a9e-7898-1aa1-a02f-339810058d9e/14DMGIM05632.rgb.jpg/300x300bb.jpg",
+        gradientColors = listOf(Color(0xFF450A0A), Color(0xFFB91C1C), Color(0xFFF59E0B)),
+    ),
+    CuratedExplorePlaylist(
+        id = "curated_party_starters",
+        title = "Party Starters",
+        subtitle = "High-energy dance",
+        query = "Party Dance Hits Playlist",
+        imageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/81/f4/ce/81f4ce8e-4ee2-64f4-aa3e-4001daa667f8/1200220041756.jpg/300x300bb.jpg",
+        gradientColors = listOf(Color(0xFF4A044E), Color(0xFFBE185D), Color(0xFFF97316)),
+    ),
+    CuratedExplorePlaylist(
+        id = "curated_chill_lofi",
+        title = "Chill & Lo-Fi",
+        subtitle = "Focus & unwind",
+        query = "Chill Lo-Fi Beats Playlist",
+        imageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/8f/ff/17/8fff17fc-c83d-1c8d-89d7-d9de8a587e1b/5060781128268.png/300x300bb.jpg",
+        gradientColors = listOf(Color(0xFF064E3B), Color(0xFF059669), Color(0xFF14B8A6)),
+    ),
+    CuratedExplorePlaylist(
+        id = "curated_hip_hop_heat",
+        title = "Hip Hop Essentials",
+        subtitle = "Fresh bars & beats",
+        query = "Hip Hop Hits Playlist",
+        imageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/7d/4f/94/7d4f9468-56e1-3a2d-7186-c8088170ef58/196871341899.jpg/300x300bb.jpg",
+        gradientColors = listOf(Color(0xFF1E1B4B), Color(0xFF4F46E5), Color(0xFF06B6D4)),
+    ),
+    CuratedExplorePlaylist(
+        id = "curated_bollywood_mix",
+        title = "Bollywood Gold",
+        subtitle = "Hindi favorites",
+        query = "Bollywood Hits Hindi Playlist",
+        imageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/fc/50/b3/fc50b3ca-c94b-58eb-a10c-80287d82eba3/8903431981196_cover.jpg/300x300bb.jpg",
+        gradientColors = listOf(Color(0xFF3B0764), Color(0xFF7E22CE), Color(0xFFEC4899)),
+    ),
 )
 
 private val ExploreFallbackGradients = listOf(
@@ -116,33 +166,6 @@ private val ExploreFallbackGradients = listOf(
     listOf(Color(0xFF0F172A), Color(0xFF0284C7), Color(0xFF38BDF8)),
     listOf(Color(0xFF3B0764), Color(0xFF7E22CE), Color(0xFFEC4899)),
     listOf(Color(0xFF450A0A), Color(0xFFB91C1C), Color(0xFFF59E0B)),
-)
-
-private val FeaturedTags = listOf(
-    FeaturedTag(
-        tag = "#TechnoBeats",
-        query = "Techno Beats Hits",
-        imageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/e8/43/5f/e8435ffa-b6b9-b171-40ab-4ff3959ab661/886443919266.jpg/300x300bb.jpg",
-        gradientColors = listOf(Color(0xFF0F172A), Color(0xFF0284C7))
-    ),
-    FeaturedTag(
-        tag = "#RockAnthems",
-        query = "Rock Anthems Classics",
-        imageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/4d/08/2a/4d082a9e-7898-1aa1-a02f-339810058d9e/14DMGIM05632.rgb.jpg/300x300bb.jpg",
-        gradientColors = listOf(Color(0xFF1E1B4B), Color(0xFF991B1B))
-    ),
-    FeaturedTag(
-        tag = "#PartyHits",
-        query = "Party Dance Hits",
-        imageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/81/f4/ce/81f4ce8e-4ee2-64f4-aa3e-4001daa667f8/1200220041756.jpg/300x300bb.jpg",
-        gradientColors = listOf(Color(0xFF831843), Color(0xFFDB2777))
-    ),
-    FeaturedTag(
-        tag = "#ChillVibes",
-        query = "Chill Lo-Fi Beats",
-        imageUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/8f/ff/17/8fff17fc-c83d-1c8d-89d7-d9de8a587e1b/5060781128268.png/300x300bb.jpg",
-        gradientColors = listOf(Color(0xFF064E3B), Color(0xFF059669))
-    )
 )
 
 private val MoodAndGenres = listOf(
@@ -268,7 +291,6 @@ fun SearchScreen(
 ) {
     val context = LocalContext.current
     val database = LocalDatabase.current
-    val playerConnection = LocalPlayerConnection.current
     val colorScheme = MaterialTheme.colorScheme
     val playerAwareInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
     val focusManager = LocalFocusManager.current
@@ -276,91 +298,57 @@ fun SearchScreen(
     val coroutineScope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
 
-    val mostPlayedArtists by remember(database) {
-        database.mostPlayedArtists(fromTimeStamp = 0L, limit = 4)
-    }.collectAsState(initial = emptyList())
-    val mostPlayedSongs by remember(database) {
-        database.mostPlayedSongs(fromTimeStamp = 0L, limit = 4)
-    }.collectAsState(initial = emptyList())
-    val recentEvents by remember(database) {
-        database.recentEvents(limit = 10)
+    val userPlaylists by remember(database) {
+        database.playlistsByCreateDateAsc()
     }.collectAsState(initial = emptyList())
 
-    val exploreItems = remember(mostPlayedArtists, mostPlayedSongs, recentEvents, playerConnection) {
+    val exploreItems = remember(userPlaylists) {
         val items = mutableListOf<ExploreCardItem>()
         val seenIds = mutableSetOf<String>()
 
-        mostPlayedArtists.take(3).forEachIndexed { idx, artist ->
-            val name = artist.artist.name.trim()
-            if (name.isNotEmpty() && seenIds.add("artist_${artist.id}")) {
-                items.add(
-                    ExploreCardItem(
-                        id = "artist_${artist.id}",
-                        title = name,
-                        subtitle = "Most played artist",
-                        badge = "Top Artist",
-                        imageUrl = artist.artist.thumbnailUrl,
-                        gradientColors = ExploreFallbackGradients[idx % ExploreFallbackGradients.size],
-                        onClick = { navController.navigate("artist/${artist.id}") },
-                    )
-                )
+        userPlaylists
+            .filter { playlist ->
+                playlist.songThumbnails.firstOrNull { url -> !url.isNullOrBlank() } != null
             }
-        }
-
-        mostPlayedSongs.take(3).forEachIndexed { idx, song ->
-            val title = song.song.title.trim()
-            if (title.isNotEmpty() && seenIds.add("song_${song.id}")) {
-                val artistName = song.artists.firstOrNull()?.name ?: "Your mix"
-                items.add(
-                    ExploreCardItem(
-                        id = "song_${song.id}",
-                        title = title,
-                        subtitle = artistName,
-                        badge = "On Repeat",
-                        imageUrl = song.song.thumbnailUrl,
-                        gradientColors = ExploreFallbackGradients[(idx + 3) % ExploreFallbackGradients.size],
-                        onClick = {
-                            if (playerConnection != null) {
-                                playerConnection.playQueue(
-                                    ListQueue(
-                                        title = title,
-                                        items = listOf(song.toMediaItem()),
-                                    )
-                                )
-                            } else {
-                                navController.navigate("search/${Uri.encode("$title $artistName".trim())}")
-                            }
-                        },
-                    )
-                )
-            }
-        }
-
-        if (items.size < 4) {
-            recentEvents.map { it.song }.distinctBy { it.id }.forEachIndexed { idx, song ->
-                if (items.size >= 6) return@forEachIndexed
-                val title = song.song.title.trim()
-                if (title.isNotEmpty() && seenIds.add("song_${song.id}")) {
-                    val artistName = song.artists.firstOrNull()?.name ?: "Recently played"
+            .take(6)
+            .forEachIndexed { idx, playlist ->
+                val thumbUrl = playlist.songThumbnails.firstOrNull { url -> !url.isNullOrBlank() }
+                    ?: return@forEachIndexed
+                val name = playlist.playlist.name.trim()
+                if (name.isNotEmpty() && seenIds.add("playlist_${playlist.id}")) {
+                    val countText = if (playlist.songCount == 1) {
+                        "1 song"
+                    } else {
+                        "${playlist.songCount} songs"
+                    }
                     items.add(
                         ExploreCardItem(
-                            id = "recent_${song.id}",
-                            title = title,
-                            subtitle = artistName,
-                            badge = "Recent",
-                            imageUrl = song.song.thumbnailUrl,
-                            gradientColors = ExploreFallbackGradients[(idx + 1) % ExploreFallbackGradients.size],
+                            id = "playlist_${playlist.id}",
+                            title = name,
+                            subtitle = countText,
+                            badge = "Playlist",
+                            imageUrl = thumbUrl,
+                            gradientColors = ExploreFallbackGradients[idx % ExploreFallbackGradients.size],
+                            onClick = { navController.navigate("local_playlist/${playlist.id}") },
+                        )
+                    )
+                }
+            }
+
+        if (items.size < 6) {
+            CuratedExplorePlaylists.forEach { curated ->
+                if (items.size >= 6) return@forEach
+                if (seenIds.add(curated.id)) {
+                    items.add(
+                        ExploreCardItem(
+                            id = curated.id,
+                            title = curated.title,
+                            subtitle = curated.subtitle,
+                            badge = "Curated",
+                            imageUrl = curated.imageUrl,
+                            gradientColors = curated.gradientColors,
                             onClick = {
-                                if (playerConnection != null) {
-                                    playerConnection.playQueue(
-                                        ListQueue(
-                                            title = title,
-                                            items = listOf(song.toMediaItem()),
-                                        )
-                                    )
-                                } else {
-                                    navController.navigate("search/${Uri.encode("$title $artistName".trim())}")
-                                }
+                                navController.navigate("search/${Uri.encode(curated.query)}?filter=playlists")
                             },
                         )
                     )
@@ -368,23 +356,7 @@ fun SearchScreen(
             }
         }
 
-        if (items.isEmpty()) {
-            FeaturedTags.mapIndexed { idx, featured ->
-                ExploreCardItem(
-                    id = "curated_${featured.tag}",
-                    title = featured.tag,
-                    subtitle = featured.query,
-                    badge = "Curated",
-                    imageUrl = featured.imageUrl,
-                    gradientColors = ExploreFallbackGradients[idx % ExploreFallbackGradients.size],
-                    onClick = {
-                        navController.navigate("search/${Uri.encode(featured.query)}?filter=playlists")
-                    },
-                )
-            }
-        } else {
-            items.take(6)
-        }
+        items.take(6)
     }
 
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
@@ -676,20 +648,28 @@ fun SearchScreen(
                                         )
                                         .clickable(onClick = item.onClick)
                                 ) {
-                                    if (!item.imageUrl.isNullOrBlank()) {
-                                        AsyncImage(
-                                            model = ImageRequest.Builder(context)
-                                                .data(item.imageUrl)
-                                                .size(300, 300)
-                                                .crossfade(180)
-                                                .memoryCachePolicy(CachePolicy.ENABLED)
-                                                .diskCachePolicy(CachePolicy.ENABLED)
-                                                .build(),
-                                            contentDescription = item.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
+                                    // Guaranteed rich fallback artwork beneath AsyncImage so cards never look blank
+                                    Icon(
+                                        painter = painterResource(R.drawable.queue_music),
+                                        contentDescription = null,
+                                        tint = Color.White.copy(alpha = 0.28f),
+                                        modifier = Modifier
+                                            .align(Alignment.Center)
+                                            .size(52.dp)
+                                    )
+
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(context)
+                                            .data(item.imageUrl)
+                                            .size(300, 300)
+                                            .crossfade(180)
+                                            .memoryCachePolicy(CachePolicy.ENABLED)
+                                            .diskCachePolicy(CachePolicy.ENABLED)
+                                            .build(),
+                                        contentDescription = item.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
 
                                     Box(
                                         modifier = Modifier
