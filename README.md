@@ -8,7 +8,7 @@
 
 <br>
 
-  <a href="https://Wavynmusic.fun/download">
+  <a href="https://github.com/Mannyyy-15/Wavyn-Music/releases/latest">
     <img src="assets/download.png" alt="Download" width="200"/>
   </a>
   &nbsp;
@@ -53,7 +53,6 @@ Wavyn Music delivers a seamless, premium listening experience by leveraging YouT
 - **Seamless Playback** — Switch effortlessly between audio-only and video modes.
 - **Background Playback** — Listen while using other apps or with the screen off.
 - **Offline Mode** — Download tracks, albums, and playlists via a dedicated download manager.
-- **Crossfade** — Smooth transitions between tracks.
 - **Canvas Animations** — Visual animations while playing music.
 - **Vertical Ambient Mode** — Immersive ambient visuals during playback.
 
@@ -68,8 +67,9 @@ Wavyn Music delivers a seamless, premium listening experience by leveraging YouT
 - **AI lyrics translation** — Built-in Google Translate integration for any language.
 
 ### Integrations
-- **Discord integration** — Show what you're listening to on Discord.
-- **Last.fm integration** — Scrobble your plays automatically.
+- **Wavyn Account (Firebase Auth & Firestore)** — Native Google Sign-In picker, Email/Password, and Phone OTP.
+- **YouTube Music** — Device account picker login & library sync.
+- **Spotify** — Free Web Player login, playlist import, library sync, and playback.
 - **Music sharing via Odesli** — Share songs as Song.link for cross-platform listening.
 - **Set as ringtone** — Directly set any song as your device ringtone.
 
@@ -93,7 +93,7 @@ Wavyn Music delivers a seamless, premium listening experience by leveraging YouT
 ## Installation
 
 ### Android
-Download the latest APK from the [Releases Page](https://github.com/iad1tya/Wavyn-Music/releases/latest).
+Download the latest APK from the [Releases Page](https://github.com/Mannyyy-15/Wavyn-Music/releases/latest).
 
 ### Build from Source
 
