@@ -1,14 +1,14 @@
 # Wavyn Music — Implementation Plan & AI Handoff Guide
 
-> **Purpose:** Complete handoff guide for any AI or developer taking over **Wavyn Music**. Reflects the current production state at **`v5.4.0`** (`versionCode = 540`, commit `1009e06`).
+> **Purpose:** Complete handoff guide for any AI or developer taking over **Wavyn Music**. Reflects the current production state at **`v5.6.0`** (`versionCode = 560`, commit `e3468a1`).
 
 ---
 
 ## Current Baseline & Hard Constraints (Do Not Break)
 
 - **Repo:** `Mannyyy-15/Wavyn-Music` (`main` branch)
-- **Current Version:** **`v5.4.0`** (`versionCode = 540`, `versionName = "5.4.0"`)
-- **Latest Published Release:** https://github.com/Mannyyy-15/Wavyn-Music/releases/tag/v5.4.0
+- **Current Version:** **`v5.6.0`** (`versionCode = 560`, `versionName = "5.6.0"`)
+- **Latest Published Release:** https://github.com/Mannyyy-15/Wavyn-Music/releases/tag/v5.6.0
 - **`applicationId`:** **`com.manthan.wavyn.music`** *(renamed from `iad1tya.echo.music` in `v5.0.0` — NEVER change again or in-place upgrades break!)*
 - **Signing Certificate (preserve forever):**
   - Keystore: `~/.android/debug.keystore`, alias `androiddebugkey`, pass `android`
@@ -29,6 +29,13 @@
 
 | Version | Commit | Key Highlights |
 | --- | --- | --- |
+| **`v5.6.0`** | `e3468a1` | **5-step Spotify-style onboarding** (`OnboardingScreen.kt`: Welcome, Google/Email/Phone/Guest profile, Languages & Genres, Favorite Artists with live YT Music search, Terms & Privacy dialogs), instant first-load Home taste seeding (`HomeViewModel.kt`), `DownloadPermissionHelper`, single sequential post-onboarding permission batch (removed competing `onStart()` request & cold-start `RECORD_AUDIO`), and Wavyn logo (`small_icon` + `wavyn_logo_new`) on all notifications. |
+| **`v5.5.3`** | `3076382` | Fixed Navigation Compose back stack (`navigateToTopLevel()` with `findStartDestination().id`, keeping `Home` anchored forever) — fixed Search tab becoming unresponsive after `Library → Home → Library → Search` and added `Library` `BackHandler` so Back returns to `Home` instead of exiting. |
+| **`v5.5.2`** | `43092ac` | Fixed `YTPlayerUtils.markPreferredClientFailed()` client-name mismatch (`ANDROID` → `ANDROID_MUSIC` / `MOBILE`), restored proven pre-`v5.0.0` client priority (`MOBILE` → `ANDROID_VR_NO_AUTH` → `ANDROID_MUSIC` → `IOS`), scoped bot-detection backoff per video, `64KB` header probe, and exact failing `c=` query param logging. |
+| **`v5.5.1`** | `5317dd6` | Switched default stream client to `ANDROID_MUSIC`, dropped first `403` retry backoff to `150ms`, filtered expected `"Lyrics unavailable"` / `"No lyrics found"` misses out of Firestore `error_logs`. |
+| **`v5.5.0`** | `8306efc` | Fixed `Thumbnail.kt` swipe bug (`snapshotFlow { isScrollInProgress }` + `prepare()` + `playWhenReady = true`), removed `4.dp` active indicator dots under Player/Lyrics buttons, upgraded `HomeViewModel` with `refreshNonce` + last-48h listening blend, wired `ExoPlayerSourceRetry` logging into `MusicService.onPlayerError()`. |
+| **`v5.4.2`** | `b6e3733` | Automatic silent cloud error logging (`ErrorLogger.kt` → Firestore `error_logs` with deployed create-only `firestore.rules`), scoped 2-min `(videoId, clientKey)` backoff, smart official-audio scoring in `SpotifyTrackResolver.kt` (avoids movie dialogue videos like *Soniyo*), and native `"Added to <playlist>"` `Toast` in `AddToPlaylistDialog.kt`. |
+| **`v5.4.1`** | `75c0443` | Unmistakable ON/OFF button contrast (translucent glass OFF vs solid white ON + dark icon) and `180ms` `animateColorAsState` transitions across `Player`, `LyricsScreen`, `MiniPlayer`, `FluidSlidingNavigationBar`, `OnlineSearchResult`, and `LibraryScreen`. |
 | **`v5.4.0`** | `1009e06` | Fixed **Party host-to-guest playback sync** (added missing `player.prepare()` in `ListenTogetherManager.applyPlaybackState()`, `bypassBuffer = true` on `JoinApproved`), stopped `MainActivity.onStop()` from detaching `playerConnection`, and allowed guests to pause/play **locally** without pausing the host. |
 | **`v5.3.2`** | `7167763` | Removed double top blank space on `SpotifyPlaylistViewScreen`, `SpotifyLoginScreen`, and `LoginScreen`; added now-playing row highlight (by ID or normalized title + artist) in `SpotifyPlaylistViewScreen`. |
 | **`v5.3.1`** | `f760077` | Removed fake desktop User-Agent in `SpotifyLoginScreen` (fixed Spotify `"Oops! Something went wrong"`), fixed wrapped title, simplified `ListenTogetherScreen` from 1,495 → ~540 lines, switched `LibraryMixScreen` to native Home-style 2-column tiles directly on mesh, changed Search "Explore Your Wavyn" to **playlists only** with guaranteed cover images. |
