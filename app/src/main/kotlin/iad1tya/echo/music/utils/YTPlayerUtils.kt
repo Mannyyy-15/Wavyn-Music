@@ -34,7 +34,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 object YTPlayerUtils {
     private const val logTag = "YTPlayerUtils"
-    private const val FAILED_CLIENT_BACKOFF_MS = 10 * 60 * 1000L
+    private const val FAILED_CLIENT_BACKOFF_MS = 2 * 60 * 1000L
 
     @Volatile private var cachedPublicVideoId: String? = null
     @Volatile private var streamClientPair: Pair<java.net.Proxy?, OkHttpClient>? = null
@@ -101,7 +101,8 @@ object YTPlayerUtils {
         if (httpStatusCode != 403 && httpStatusCode != 429) return
         val normalizedClientKey = normalizeStreamClientKey(clientKey)
         if (normalizedClientKey.isEmpty()) return
-        failedStreamClientsUntil[normalizedClientKey] =
+        val scopedKey = "${videoId.trim()}:$normalizedClientKey"
+        failedStreamClientsUntil[scopedKey] =
             System.currentTimeMillis() + FAILED_CLIENT_BACKOFF_MS
     }
 
@@ -109,9 +110,10 @@ object YTPlayerUtils {
         val normalizedClientKey = normalizeStreamClientKey(clientKey)
         if (normalizedClientKey.isEmpty()) return false
 
-        val until = failedStreamClientsUntil[normalizedClientKey] ?: return false
+        val scopedKey = "${videoId.trim()}:$normalizedClientKey"
+        val until = failedStreamClientsUntil[scopedKey] ?: return false
         if (until <= System.currentTimeMillis()) {
-            failedStreamClientsUntil.remove(normalizedClientKey)
+            failedStreamClientsUntil.remove(scopedKey)
             return false
         }
         return true

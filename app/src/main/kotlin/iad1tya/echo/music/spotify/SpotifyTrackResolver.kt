@@ -26,37 +26,54 @@ object SpotifyTrackResolver {
                 return@withContext buildMediaMetadata(track, cachedVideoId)
             }
 
-            // 2. Query InnerTube search
+            // 2. Query InnerTube search (prefer official clean audio over movie/video uploads with dialogues)
             val targetDurationSeconds = track.durationSeconds
             val cleanTitle = cleanTrackTitle(track.title)
-            val query = "$cleanTitle ${track.artists.joinToString(" ")}"
+            val primaryArtist = track.artists.firstOrNull()?.trim().orEmpty()
+            val query = "$cleanTitle ${track.artists.joinToString(" ")}".trim()
+            val originalTitleLower = track.title.lowercase()
 
             val searchResult = YouTube.search(query, YouTube.SearchFilter.FILTER_SONG)
-            val items = searchResult.getOrNull()?.items ?: emptyList()
-            val songItems = items.filterIsInstance<SongItem>()
+            val songItems = (searchResult.getOrNull()?.items ?: emptyList())
+                .filterIsInstance<SongItem>()
 
-            var matchedSong: SongItem? = null
+            val matchedSong = pickBestAudioCandidate(
+                candidates = songItems,
+                cleanTitle = cleanTitle,
+                originalTitleLower = originalTitleLower,
+                primaryArtist = primaryArtist,
+                albumName = track.albumName,
+                targetDurationSeconds = targetDurationSeconds,
+            )
 
-            // First pass: find candidate matching duration within 10s
-            if (targetDurationSeconds > 0 && songItems.isNotEmpty()) {
-                matchedSong = songItems.firstOrNull { candidate ->
-                    candidate.duration?.let { dur ->
-                        abs(dur - targetDurationSeconds) <= 10
-                    } ?: false
-                }
+            // If top match duration is still far off (e.g. >15s, likely movie video with dialogues),
+            // do one fast targeted official-audio query to find the clean studio track.
+            val bestSong = if (
+                targetDurationSeconds > 0 &&
+                matchedSong?.duration != null &&
+                abs(matchedSong.duration!! - targetDurationSeconds) > 15
+            ) {
+                val audioQuery = "$cleanTitle $primaryArtist official audio".trim()
+                val audioItems = (YouTube.search(audioQuery, YouTube.SearchFilter.FILTER_SONG)
+                    .getOrNull()?.items ?: emptyList())
+                    .filterIsInstance<SongItem>()
+                val combined = (songItems + audioItems).distinctBy { it.id }
+                pickBestAudioCandidate(
+                    candidates = combined,
+                    cleanTitle = cleanTitle,
+                    originalTitleLower = originalTitleLower,
+                    primaryArtist = primaryArtist,
+                    albumName = track.albumName,
+                    targetDurationSeconds = targetDurationSeconds,
+                ) ?: matchedSong
+            } else {
+                matchedSong
             }
 
-            // Second pass: fallback to first song item
-            if (matchedSong == null) {
-                matchedSong = songItems.firstOrNull()
-            }
-
-            val resolvedVideoId = matchedSong?.id ?: run {
-                // Third pass: video search fallback
+            val resolvedVideoId = bestSong?.id ?: run {
+                // Fallback to video search only if no song result exists at all
                 val genericResult = YouTube.search(query, YouTube.SearchFilter.FILTER_VIDEO)
-                val genericItems = genericResult.getOrNull()?.items ?: emptyList()
-                val genericSong = genericItems.firstOrNull()
-                genericSong?.id
+                genericResult.getOrNull()?.items?.firstOrNull()?.id
             }
 
             if (!resolvedVideoId.isNullOrBlank()) {
@@ -116,6 +133,70 @@ object SpotifyTrackResolver {
                     resolveTrack(track)
                 }
             }
+        }
+    }
+
+    private fun pickBestAudioCandidate(
+        candidates: List<SongItem>,
+        cleanTitle: String,
+        originalTitleLower: String,
+        primaryArtist: String,
+        albumName: String?,
+        targetDurationSeconds: Int,
+    ): SongItem? {
+        if (candidates.isEmpty()) return null
+        val cleanTitleLower = cleanTitle.lowercase()
+        val artistLower = primaryArtist.lowercase()
+        val albumLower = albumName?.lowercase().orEmpty()
+
+        val videoPenaltyWords = listOf(
+            "official video", "full video", "music video", "video song",
+            "dialogue", "scene", "movie clip", "lyrical", "slowed",
+            "reverb", "8d audio", "mashup", "jukebox", "whatsapp status",
+            "live", "cover", "karaoke", "instrumental",
+        )
+
+        return candidates.maxByOrNull { item ->
+            var score = 0
+            val titleLower = item.title.lowercase()
+            val artistsLower = item.artists.joinToString(" ") { it.name }.lowercase()
+            val itemAlbumLower = item.album?.name?.lowercase().orEmpty()
+
+            // Title similarity
+            if (titleLower == cleanTitleLower) score += 40
+            else if (titleLower.contains(cleanTitleLower)) score += 25
+
+            // Artist match
+            if (artistLower.isNotBlank() && artistsLower.contains(artistLower)) score += 25
+
+            // Album match strongly favors clean studio audio over video uploads
+            if (albumLower.isNotBlank() && itemAlbumLower.contains(albumLower)) score += 20
+
+            // Official audio bonus
+            if (titleLower.contains("official audio") || titleLower.contains("(audio)")) score += 15
+
+            // Duration closeness (huge signal to avoid movie videos with dialogues)
+            val dur = item.duration
+            if (targetDurationSeconds > 0 && dur != null) {
+                val diff = abs(dur - targetDurationSeconds)
+                score += when {
+                    diff <= 2 -> 60
+                    diff <= 5 -> 45
+                    diff <= 10 -> 25
+                    diff <= 15 -> 0
+                    diff <= 30 -> -30
+                    else -> -60
+                }
+            }
+
+            // Penalize video/dialogue/remix tags unless the Spotify track itself has them
+            for (word in videoPenaltyWords) {
+                if (titleLower.contains(word) && !originalTitleLower.contains(word)) {
+                    score -= 35
+                }
+            }
+
+            score
         }
     }
 

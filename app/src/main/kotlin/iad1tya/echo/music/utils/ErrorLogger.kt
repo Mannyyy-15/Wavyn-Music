@@ -1,6 +1,10 @@
 package iad1tya.echo.music.utils
 
 import android.os.Build
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import iad1tya.echo.music.BuildConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -9,7 +13,9 @@ import java.io.StringWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 data class ErrorLogEntry(
     val id: Long = System.currentTimeMillis() + (0..999).random(),
@@ -26,9 +32,15 @@ data class ErrorLogEntry(
 
 object ErrorLogger {
     private const val MAX_LOGS = 100
+    private const val MAX_REMOTE_LOGS_PER_SESSION = 20
+    private const val DEDUPE_WINDOW_MS = 60_000L
+
     private val logsList = CopyOnWriteArrayList<ErrorLogEntry>()
     private val _logsFlow = MutableStateFlow<List<ErrorLogEntry>>(emptyList())
     val logsFlow: StateFlow<List<ErrorLogEntry>> = _logsFlow.asStateFlow()
+
+    private val remoteSentCount = AtomicInteger(0)
+    private val recentRemoteKeys = ConcurrentHashMap<String, Long>()
 
     fun logError(
         tag: String,
@@ -55,6 +67,59 @@ object ErrorLogger {
             logsList.removeAt(logsList.size - 1)
         }
         _logsFlow.value = logsList.toList()
+
+        // Silently upload to Firestore `error_logs` so tester errors are captured automatically
+        uploadToCloud(entry)
+    }
+
+    private fun uploadToCloud(entry: ErrorLogEntry) {
+        try {
+            if (remoteSentCount.get() >= MAX_REMOTE_LOGS_PER_SESSION) return
+            val now = System.currentTimeMillis()
+            val dedupeKey = "${entry.tag}:${entry.message.take(120)}"
+            val lastSent = recentRemoteKeys[dedupeKey]
+            if (lastSent != null && (now - lastSent) < DEDUPE_WINDOW_MS) return
+            recentRemoteKeys[dedupeKey] = now
+            if (remoteSentCount.incrementAndGet() > MAX_REMOTE_LOGS_PER_SESSION) return
+
+            val safeTag = entry.tag.trim().take(64).ifEmpty { "Unknown" }
+            val safeMessage = entry.message.trim().take(1000).ifEmpty { "Unspecified error" }
+            val safeDevice = "${Build.MANUFACTURER} ${Build.MODEL}".trim().take(128).ifEmpty { "Unknown" }
+            val safeAndroid = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})".take(32)
+            val safeVersion = BuildConfig.VERSION_NAME.take(32).ifEmpty { "0.0.0" }
+
+            val payload = mutableMapOf<String, Any>(
+                "tag" to safeTag,
+                "message" to safeMessage,
+                "appVersion" to safeVersion,
+                "versionCode" to BuildConfig.VERSION_CODE,
+                "device" to safeDevice,
+                "androidVersion" to safeAndroid,
+                "createdAt" to FieldValue.serverTimestamp(),
+            )
+
+            entry.errorDetails?.trim()?.take(1000)?.takeIf { it.isNotEmpty() }?.let {
+                payload["errorDetails"] = it
+            }
+            entry.stackTrace?.trim()?.take(4000)?.takeIf { it.isNotEmpty() }?.let {
+                payload["stackTrace"] = it
+            }
+            if (entry.metadata.isNotEmpty()) {
+                payload["metadata"] = entry.metadata.entries
+                    .take(10)
+                    .associate { (k, v) -> k.take(40) to v.take(256) }
+            }
+            runCatching { FirebaseAuth.getInstance().currentUser?.uid }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?.let { payload["uid"] = it.take(128) }
+
+            FirebaseFirestore.getInstance()
+                .collection("error_logs")
+                .add(payload)
+        } catch (_: Throwable) {
+            // Never crash or disturb playback when telemetry upload fails
+        }
     }
 
     fun clearLogs() {

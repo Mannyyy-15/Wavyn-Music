@@ -25,6 +25,37 @@ rules_version = '2';
 //          not more than 5 minutes in the future)
 //          Last profile update time (serverTimestamp or epoch millis).
 //
+// Collection: error_logs
+// Document ID: {logId} (auto-generated log ID)
+// Access: Create-only for both signed-in and anonymous/signed-out clients
+//         (for automatic crash/error telemetry). Read, update, and delete
+//         are denied for all clients; logs are viewable only by the
+//         project owner in the Firebase Console.
+// Fields:
+//   - tag: string (required, 1-64 chars)
+//          Component or error category tag.
+//   - message: string (required, 1-1000 chars)
+//          Human-readable error summary message.
+//   - errorDetails: string (optional, 1-1000 chars)
+//          Additional error detail string.
+//   - stackTrace: string (optional, 1-4000 chars)
+//          Truncated stack trace for debugging.
+//   - appVersion: string (required, 1-32 chars)
+//          App version name (e.g., "1.0.0").
+//   - versionCode: int (required, >= 0)
+//          App numeric version code.
+//   - device: string (required, 1-128 chars)
+//          Device manufacturer/model identifier.
+//   - androidVersion: string (required, 1-32 chars)
+//          Android OS version string.
+//   - metadata: map (optional, max 10 entries)
+//          Extra contextual key-value pairs.
+//   - uid: string (optional, 1-128 chars; if present and authenticated,
+//          must equal request.auth.uid)
+//          Firebase Auth UID of the reporting user, if signed in.
+//   - createdAt: timestamp (required, <= request.time + 5m)
+//          Error report creation time (serverTimestamp or bounded timestamp).
+//
 // All other collections, documents, and subcollections are denied
 // by default.
 //
@@ -123,6 +154,78 @@ service cloud.firestore {
                data.updatedAt >= 0));
     }
 
+    // Validate automatic crash/error telemetry log schema, types, and bounds.
+    function isValidErrorLog(data) {
+      return hasRequiredFields([
+               'tag',
+               'message',
+               'appVersion',
+               'versionCode',
+               'device',
+               'androidVersion',
+               'createdAt'
+             ]) &&
+             hasOnlyAllowedFields([
+               'tag',
+               'message',
+               'errorDetails',
+               'stackTrace',
+               'appVersion',
+               'versionCode',
+               'device',
+               'androidVersion',
+               'metadata',
+               'uid',
+               'createdAt'
+             ]) &&
+             // tag: required string, 1..64 chars
+             data.tag is string &&
+             data.tag.size() >= 1 &&
+             data.tag.size() <= 64 &&
+             // message: required string, 1..1000 chars
+             data.message is string &&
+             data.message.size() >= 1 &&
+             data.message.size() <= 1000 &&
+             // errorDetails: optional string, 1..1000 chars
+             (!('errorDetails' in data) ||
+               (data.errorDetails is string &&
+                data.errorDetails.size() >= 1 &&
+                data.errorDetails.size() <= 1000)) &&
+             // stackTrace: optional string, 1..4000 chars
+             (!('stackTrace' in data) ||
+               (data.stackTrace is string &&
+                data.stackTrace.size() >= 1 &&
+                data.stackTrace.size() <= 4000)) &&
+             // appVersion: required string, 1..32 chars
+             data.appVersion is string &&
+             data.appVersion.size() >= 1 &&
+             data.appVersion.size() <= 32 &&
+             // versionCode: required non-negative int
+             data.versionCode is int &&
+             data.versionCode >= 0 &&
+             // device: required string, 1..128 chars
+             data.device is string &&
+             data.device.size() >= 1 &&
+             data.device.size() <= 128 &&
+             // androidVersion: required string, 1..32 chars
+             data.androidVersion is string &&
+             data.androidVersion.size() >= 1 &&
+             data.androidVersion.size() <= 32 &&
+             // metadata: optional map, max 10 keys
+             (!('metadata' in data) ||
+               (data.metadata is map &&
+                data.metadata.size() <= 10)) &&
+             // uid: optional string, 1..128 chars; must match auth UID if authenticated
+             (!('uid' in data) ||
+               (data.uid is string &&
+                data.uid.size() >= 1 &&
+                data.uid.size() <= 128 &&
+                (!isAuthenticated() || data.uid == request.auth.uid))) &&
+             // createdAt: required timestamp bounded against far future
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time + duration.value(5, 'm');
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -136,6 +239,12 @@ service cloud.firestore {
                        isValidUser(request.resource.data, userId) &&
                        areImmutableFieldsUnchanged(['uid']);
       allow delete: if isOwner(userId);
+    }
+
+    // Create-only crash/error telemetry logs (viewable only in Firebase Console)
+    match /error_logs/{logId} {
+      allow create: if isValidErrorLog(request.resource.data);
+      allow read, update, delete: if false;
     }
 
     // Default deny all other paths and subcollections

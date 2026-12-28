@@ -2252,6 +2252,7 @@ class MusicService :
             error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
             error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ||
             error.errorCode == PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
             httpStatusCode in setOf(403, 404, 410, 416, 429, 500, 502, 503)
         )
 
