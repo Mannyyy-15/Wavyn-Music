@@ -148,6 +148,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.navigation.NavGraph
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -1046,17 +1047,42 @@ class MainActivity : ComponentActivity() {
                     val baseBg = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainer
                     val insetBg = if (playerBottomSheetState.progress > 0f) Color.Transparent else baseBg
 
-                    // Handle back press on search screens - navigate to home instead of search tab
+                    fun navigateToTopLevel(route: String) {
+                        val currentRoute = navController.currentDestination?.route
+                        if (currentRoute == route) return
+                        if (route == Screens.Home.route) {
+                            val popped = navController.popBackStack(Screens.Home.route, inclusive = false)
+                            if (!popped) {
+                                navController.navigate(Screens.Home.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        inclusive = false
+                                    }
+                                    launchSingleTop = true
+                                }
+                            }
+                        } else {
+                            navController.navigate(route) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                    inclusive = false
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    }
+
+                    // Handle back press on search screens - navigate to home instead of closing app
                     val isOnSearchTab = navBackStackEntry?.destination?.route == Screens.Search.route
                     val isOnSearchResults = navBackStackEntry?.destination?.route?.startsWith("search/") == true
                     BackHandler(enabled = !active && (isOnSearchTab || isOnSearchResults)) {
-                        navController.navigate(Screens.Home.route) {
-                            popUpTo(navController.graph.id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
+                        navigateToTopLevel(Screens.Home.route)
+                    }
+
+                    // Handle back press on Library tab - always return to Home instead of exiting app
+                    val isOnLibraryTab = navBackStackEntry?.destination?.route == Screens.Library.route
+                    BackHandler(enabled = isOnLibraryTab) {
+                        navigateToTopLevel(Screens.Home.route)
                     }
 
                     // The Party tab has its own top bar, so close the main search bar when it opens.
@@ -1068,13 +1094,7 @@ class MainActivity : ComponentActivity() {
 
                     // Handle back press on the Party tab - navigate to home instead of closing the app
                     BackHandler(enabled = isPartyTab) {
-                        navController.navigate(Screens.Home.route) {
-                            popUpTo(navController.graph.id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
+                        navigateToTopLevel(Screens.Home.route)
                     }
 
                     CompositionLocalProvider(
@@ -1498,13 +1518,7 @@ class MainActivity : ComponentActivity() {
                                                         if (navBackStackEntry?.destination?.route == Screens.Search.route && screen.route != Screens.Search.route) {
                                                             onActiveChange(false)
                                                         }
-                                                        navController.navigate(screen.route) {
-                                                            popUpTo(navController.graph.id) {
-                                                                saveState = true
-                                                            }
-                                                            launchSingleTop = true
-                                                            restoreState = true
-                                                        }
+                                                        navigateToTopLevel(screen.route)
                                                     }
                                                 }
 
@@ -1622,13 +1636,7 @@ class MainActivity : ComponentActivity() {
                                                             onActiveChange(false)
                                                         }
                                                         // Navigate to the screen
-                                                        navController.navigate(screen.route) {
-                                                            popUpTo(navController.graph.id) {
-                                                                saveState = true
-                                                            }
-                                                            launchSingleTop = true
-                                                            restoreState = true
-                                                        }
+                                                        navigateToTopLevel(screen.route)
                                                     }
                                                 },
                                                 icon = {
