@@ -783,10 +783,14 @@ class ListenTogetherClient
 
             val content = "${payload.username} wants to join your room"
 
+            val largeIcon = runCatching {
+                android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.wavyn_logo_new)
+            }.getOrNull()
             val builder =
                 NotificationCompat
                     .Builder(context, NOTIFICATION_CHANNEL_ID)
-                    .setSmallIcon(R.drawable.group_outlined)
+                    .setSmallIcon(R.drawable.small_icon)
+                    .apply { if (largeIcon != null) setLargeIcon(largeIcon) }
                     .setContentTitle("Listen Together")
                     .setContentText(content)
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -836,10 +840,14 @@ class ListenTogetherClient
 
             val content = "${payload.fromUsername} suggested: ${payload.trackInfo.title}"
 
+            val largeIcon = runCatching {
+                android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.wavyn_logo_new)
+            }.getOrNull()
             val builder =
                 NotificationCompat
                     .Builder(context, NOTIFICATION_CHANNEL_ID)
-                    .setSmallIcon(R.drawable.group_outlined)
+                    .setSmallIcon(R.drawable.small_icon)
+                    .apply { if (largeIcon != null) setLargeIcon(largeIcon) }
                     .setContentTitle("Listen Together")
                     .setContentText(content)
                     .setPriority(NotificationCompat.PRIORITY_HIGH)

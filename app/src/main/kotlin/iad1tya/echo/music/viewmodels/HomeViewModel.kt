@@ -18,6 +18,10 @@ import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.HideVideoSongsKey
 import iad1tya.echo.music.constants.HideYoutubeShortsKey
 import iad1tya.echo.music.constants.InnerTubeCookieKey
+import iad1tya.echo.music.constants.PreferredArtistIdsKey
+import iad1tya.echo.music.constants.PreferredArtistNamesKey
+import iad1tya.echo.music.constants.PreferredGenresKey
+import iad1tya.echo.music.constants.PreferredLanguagesKey
 import iad1tya.echo.music.constants.QuickPicks
 import iad1tya.echo.music.constants.QuickPicksKey
 import iad1tya.echo.music.constants.YtmSyncKey
@@ -25,7 +29,11 @@ import iad1tya.echo.music.constants.YtmSyncLibraryContentKey
 import iad1tya.echo.music.constants.YtmSyncPlaylistsKey
 import iad1tya.echo.music.db.MusicDatabase
 import iad1tya.echo.music.db.entities.Album
+import iad1tya.echo.music.db.entities.Artist
+import iad1tya.echo.music.db.entities.ArtistEntity
 import iad1tya.echo.music.db.entities.LocalItem
+import iad1tya.echo.music.db.entities.Playlist
+import iad1tya.echo.music.db.entities.PlaylistEntity
 import iad1tya.echo.music.db.entities.RelatedSongMap
 import iad1tya.echo.music.db.entities.Song
 import iad1tya.echo.music.extensions.toEnum
@@ -86,6 +94,195 @@ class HomeViewModel @Inject constructor(
 
     private fun dailySeed(): Long = LocalDate.now().toEpochDay()
     private fun contentSeed(): Long = dailySeed() + refreshNonce
+
+    private fun parsePreferenceList(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        val delimiter = if (raw.contains('|')) '|' else ','
+        return raw.split(delimiter)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+    }
+
+    private fun filterRecommendationItems(
+        items: List<YTItem>,
+        hideExplicit: Boolean,
+        hideVideoSongs: Boolean,
+        hideYoutubeShorts: Boolean,
+        seed: Long,
+    ): List<YTItem> {
+        val filtered = items
+            .filterExplicit(hideExplicit)
+            .filterVideoSongs(hideVideoSongs)
+            .filterYoutubeShorts(hideYoutubeShorts)
+            .distinctBy { it.id }
+        val withThumbnails = filtered.filter { !it.thumbnail.isNullOrBlank() }
+        return (if (withThumbnails.isNotEmpty()) withThumbnails else filtered)
+            .shuffled(Random(seed))
+    }
+
+    private suspend fun buildOnboardingRecommendations(
+        existingArtistIds: Set<String>,
+        neededCount: Int,
+        hideExplicit: Boolean,
+        hideVideoSongs: Boolean,
+        hideYoutubeShorts: Boolean,
+        seed: Long,
+    ): List<SimilarRecommendation> {
+        if (neededCount <= 0) return emptyList()
+
+        val preferredArtistIds = parsePreferenceList(context.dataStore.get(PreferredArtistIdsKey, ""))
+        val preferredArtistNames = parsePreferenceList(context.dataStore.get(PreferredArtistNamesKey, ""))
+        val preferredGenres = parsePreferenceList(context.dataStore.get(PreferredGenresKey, ""))
+        val preferredLanguages = parsePreferenceList(context.dataStore.get(PreferredLanguagesKey, ""))
+
+        val results = mutableListOf<SimilarRecommendation>()
+        val seenTitleIds = existingArtistIds.toMutableSet()
+
+        val candidateCount = maxOf(preferredArtistIds.size, preferredArtistNames.size)
+        for (idx in 0 until candidateCount) {
+            if (results.size >= neededCount) break
+            val artistId = preferredArtistIds.getOrNull(idx).orEmpty()
+            val artistName = preferredArtistNames.getOrNull(idx).orEmpty()
+            if (artistId.isNotEmpty() && artistId in seenTitleIds) continue
+
+            // Try fetching the chosen artist page first when we have a YouTube artist ID.
+            if (artistId.isNotEmpty()) {
+                val page = YouTube.artist(artistId).getOrNull()
+                if (page != null) {
+                    val tailItems = page.sections.getOrNull(page.sections.size - 2)?.items.orEmpty() +
+                        page.sections.lastOrNull()?.items.orEmpty()
+                    val rawItems = if (tailItems.isNotEmpty()) {
+                        tailItems
+                    } else {
+                        page.sections.flatMap { it.items }
+                    }
+                    val chosen = filterRecommendationItems(
+                        items = rawItems,
+                        hideExplicit = hideExplicit,
+                        hideVideoSongs = hideVideoSongs,
+                        hideYoutubeShorts = hideYoutubeShorts,
+                        seed = seed + 40 + idx,
+                    )
+                    if (chosen.isNotEmpty()) {
+                        seenTitleIds += page.artist.id
+                        results += SimilarRecommendation(
+                            title = Artist(
+                                artist = ArtistEntity(
+                                    id = page.artist.id,
+                                    name = page.artist.title.ifBlank { artistName },
+                                    thumbnailUrl = page.artist.thumbnail,
+                                ),
+                                songCount = 0,
+                            ),
+                            items = chosen,
+                        )
+                        continue
+                    }
+                }
+            }
+
+            // Fall back to searching songs by artist name.
+            if (artistName.isNotEmpty()) {
+                val searchItems = YouTube.search(artistName, YouTube.SearchFilter.FILTER_SONG)
+                    .getOrNull()?.items.orEmpty()
+                val chosen = filterRecommendationItems(
+                    items = searchItems,
+                    hideExplicit = hideExplicit,
+                    hideVideoSongs = hideVideoSongs,
+                    hideYoutubeShorts = hideYoutubeShorts,
+                    seed = seed + 50 + idx,
+                )
+                if (chosen.isNotEmpty()) {
+                    val titleItem: LocalItem = if (artistId.isNotEmpty()) {
+                        seenTitleIds += artistId
+                        Artist(
+                            artist = ArtistEntity(
+                                id = artistId,
+                                name = artistName,
+                                thumbnailUrl = chosen.firstOrNull { !it.thumbnail.isNullOrBlank() }?.thumbnail,
+                            ),
+                            songCount = 0,
+                        )
+                    } else {
+                        val syntheticId = "onboarding_artist_${idx}_${artistName.lowercase().replace(' ', '_')}"
+                        seenTitleIds += syntheticId
+                        Playlist(
+                            playlist = PlaylistEntity(
+                                id = syntheticId,
+                                name = artistName,
+                                thumbnailUrl = chosen.firstOrNull { !it.thumbnail.isNullOrBlank() }?.thumbnail,
+                            ),
+                            songCount = 0,
+                            songThumbnails = emptyList(),
+                        )
+                    }
+                    results += SimilarRecommendation(
+                        title = titleItem,
+                        items = chosen,
+                    )
+                }
+            }
+        }
+
+        // If still under neededCount, fall back to genre + language playlist search.
+        if (results.size < neededCount && (preferredGenres.isNotEmpty() || preferredLanguages.isNotEmpty())) {
+            val queries = mutableListOf<Pair<String, String>>()
+            val primaryGenre = preferredGenres.firstOrNull()
+            val primaryLanguage = preferredLanguages.firstOrNull()
+            if (primaryGenre != null || primaryLanguage != null) {
+                val label = listOfNotNull(primaryLanguage, primaryGenre).joinToString(" ").trim()
+                queries += "$label music" to label
+            }
+            val secondGenre = preferredGenres.getOrNull(1)
+            val secondLanguage = preferredLanguages.getOrNull(1) ?: primaryLanguage
+            if (secondGenre != null) {
+                val label = listOfNotNull(secondLanguage, secondGenre).joinToString(" ").trim()
+                queries += "$label music" to label
+            }
+
+            for ((idx, pair) in queries.withIndex()) {
+                if (results.size >= neededCount) break
+                val (query, displayLabel) = pair
+                val playlistItems = YouTube.search(query, YouTube.SearchFilter.FILTER_COMMUNITY_PLAYLIST)
+                    .getOrNull()?.items.orEmpty()
+                    .ifEmpty {
+                        YouTube.search(query, YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST)
+                            .getOrNull()?.items.orEmpty()
+                    }
+                    .ifEmpty {
+                        YouTube.search(query, YouTube.SearchFilter.FILTER_SONG)
+                            .getOrNull()?.items.orEmpty()
+                    }
+                val chosen = filterRecommendationItems(
+                    items = playlistItems,
+                    hideExplicit = hideExplicit,
+                    hideVideoSongs = hideVideoSongs,
+                    hideYoutubeShorts = hideYoutubeShorts,
+                    seed = seed + 60 + idx,
+                )
+                if (chosen.isNotEmpty()) {
+                    val syntheticId = "onboarding_taste_$idx"
+                    if (seenTitleIds.add(syntheticId)) {
+                        results += SimilarRecommendation(
+                            title = Playlist(
+                                playlist = PlaylistEntity(
+                                    id = syntheticId,
+                                    name = "$displayLabel Mix",
+                                    thumbnailUrl = chosen.firstOrNull { !it.thumbnail.isNullOrBlank() }?.thumbnail,
+                                ),
+                                songCount = 0,
+                                songThumbnails = emptyList(),
+                            ),
+                            items = chosen,
+                        )
+                    }
+                }
+            }
+        }
+
+        return results
+    }
 
     /**
      * Fetches related songs for one rotating seed when they are not stored yet.
@@ -244,20 +441,31 @@ class HomeViewModel @Inject constructor(
                         items += page.sections.getOrNull(page.sections.size - 2)?.items.orEmpty()
                         items += page.sections.lastOrNull()?.items.orEmpty()
                     }
-                    val filtered = items
-                        .filterExplicit(hideExplicit)
-                        .filterVideoSongs(hideVideoSongs)
-                        .filterYoutubeShorts(hideYoutubeShorts)
-                        .distinctBy { it.id }
-                    val withThumbnails = filtered.filter { !it.thumbnail.isNullOrBlank() }
-                    val chosen = (if (withThumbnails.isNotEmpty()) withThumbnails else filtered)
-                        .shuffled(Random(seed + 10 + idx))
-                        .ifEmpty { return@mapIndexedNotNull null }
+                    val chosen = filterRecommendationItems(
+                        items = items,
+                        hideExplicit = hideExplicit,
+                        hideVideoSongs = hideVideoSongs,
+                        hideYoutubeShorts = hideYoutubeShorts,
+                        seed = seed + 10 + idx,
+                    ).ifEmpty { return@mapIndexedNotNull null }
                     SimilarRecommendation(
                         title = artist,
                         items = chosen
                     )
                 }
+
+            val onboardingRecommendations = if (artistRecommendations.size < 2) {
+                buildOnboardingRecommendations(
+                    existingArtistIds = artistRecommendations.map { it.title.id }.toSet(),
+                    neededCount = 2 - artistRecommendations.size,
+                    hideExplicit = hideExplicit,
+                    hideVideoSongs = hideVideoSongs,
+                    hideYoutubeShorts = hideYoutubeShorts,
+                    seed = seed,
+                )
+            } else {
+                emptyList()
+            }
 
             // Mix very recent songs (last 48h) with 28-day top songs for "More like..."
             val songRecSeedsRecent = recentSongs
@@ -291,7 +499,7 @@ class HomeViewModel @Inject constructor(
                     )
                 }
 
-            val nextSimilar = (artistRecommendations + songRecommendations)
+            val nextSimilar = (artistRecommendations + onboardingRecommendations + songRecommendations)
                 .distinctBy { it.title.id }
                 .shuffled(Random(seed + 30))
             if (nextSimilar.isNotEmpty() || similarRecommendations.value == null) {

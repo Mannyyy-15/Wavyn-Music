@@ -182,6 +182,7 @@ import iad1tya.echo.music.constants.UpdateNotificationsEnabledKey
 import iad1tya.echo.music.constants.NavigationBarAnimationSpec
 import iad1tya.echo.music.constants.NavigationBarHeight
 import iad1tya.echo.music.constants.OldNavbarStyleKey
+import iad1tya.echo.music.constants.OnboardingCompletedKey
 import iad1tya.echo.music.constants.PauseSearchHistoryKey
 import iad1tya.echo.music.constants.SlimFloatingToolbarHeight
 import iad1tya.echo.music.constants.SYSTEM_DEFAULT
@@ -222,6 +223,7 @@ import iad1tya.echo.music.ui.menu.YouTubeSongMenu
 import iad1tya.echo.music.ui.player.BottomSheetPlayer
 import iad1tya.echo.music.ui.screens.Screens
 import iad1tya.echo.music.ui.screens.navigationBuilder
+import iad1tya.echo.music.ui.screens.onboarding.OnboardingScreen
 import iad1tya.echo.music.ui.screens.search.LocalSearchScreen
 import iad1tya.echo.music.ui.screens.search.OnlineSearchScreen
 import iad1tya.echo.music.ui.screens.settings.DarkMode
@@ -330,12 +332,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // Request notification permission on Android 13+
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1000)
-            }
-        }
+        // Runtime permissions are requested once in a single clean sequence after onboarding completes.
         try {
             startService(Intent(this, MusicService::class.java))
         } catch (e: Exception) {
@@ -428,24 +425,33 @@ class MainActivity : ComponentActivity() {
 
             val checkForUpdates by rememberPreference(CheckForUpdatesKey, defaultValue = true)
             
-            // Request all runtime permissions at app startup
+            val onboardingDoneForPermissions by rememberPreference(OnboardingCompletedKey, defaultValue = false)
+
+            // Request runtime permissions cleanly in one ordered sequence after onboarding finishes
+            // (so system dialogs never collide or surprise users on the 2nd/3rd app launch).
             val permissionsLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestMultiplePermissions()
-            ) { permissions ->
+            ) { _ -> }
 
-            }
-            
-            LaunchedEffect(Unit) {
+            LaunchedEffect(onboardingDoneForPermissions) {
+                if (!onboardingDoneForPermissions) return@LaunchedEffect
                 val permissionsToRequest = mutableListOf<String>()
-                
-                // Notification permission (Android 13+)
+
+                // 1. Notifications (Android 13+) — playback controls & offline download progress
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                         permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 }
-                
-                // Bluetooth permissions (Android 12+)
+
+                // 2. Storage (Android 8–9 only; Android 10+ uses app-private scoped storage)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                        permissionsToRequest.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    }
+                }
+
+                // 3. Bluetooth & Nearby Devices (optional Cast / headset routing)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
                         permissionsToRequest.add(Manifest.permission.BLUETOOTH_CONNECT)
@@ -454,28 +460,22 @@ class MainActivity : ComponentActivity() {
                         permissionsToRequest.add(Manifest.permission.BLUETOOTH_SCAN)
                     }
                 }
-                
-                // Location permissions for Cast device discovery (all Android versions)
-                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                    permissionsToRequest.add(Manifest.permission.ACCESS_FINE_LOCATION)
-                }
-                if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                    permissionsToRequest.add(Manifest.permission.ACCESS_COARSE_LOCATION)
-                }
-                
-                // Nearby WiFi devices (Android 13+)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     if (checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
                         permissionsToRequest.add(Manifest.permission.NEARBY_WIFI_DEVICES)
                     }
                 }
 
-                // Audio recording permission for Visualizer
-                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                    permissionsToRequest.add(Manifest.permission.RECORD_AUDIO)
+                // 4. Location (only needed for Cast discovery on Android 12 and below)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                    if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                        permissionsToRequest.add(Manifest.permission.ACCESS_FINE_LOCATION)
+                    }
+                    if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                        permissionsToRequest.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    }
                 }
-                
-                // Request all permissions at once
+
                 if (permissionsToRequest.isNotEmpty()) {
                     permissionsLauncher.launch(permissionsToRequest.toTypedArray())
                 }
@@ -627,6 +627,7 @@ class MainActivity : ComponentActivity() {
                     val navController = rememberNavController()
 
                     val homeViewModel: HomeViewModel = hiltViewModel()
+                    val onboardingCompleted by rememberPreference(OnboardingCompletedKey, defaultValue = false)
                     val firebaseUser by iad1tya.echo.music.auth.WavynFirebaseAuthManager.currentUser.collectAsState()
                     val accountImageUrl by homeViewModel.accountImageUrl.collectAsState()
                     val isSpotifyLoggedIn by SpotifyAuthManager.isLoggedIn.collectAsState()
@@ -1910,6 +1911,22 @@ class MainActivity : ComponentActivity() {
                             openSearchImmediately = false
                         }
                     }
+
+                    AnimatedVisibility(
+                        visible = !onboardingCompleted,
+                        enter = fadeIn(tween(200)),
+                        exit = fadeOut(tween(350)),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .zIndex(500f),
+                    ) {
+                        OnboardingScreen(
+                            onComplete = {
+                                homeViewModel.refresh()
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
         }
@@ -2046,8 +2063,12 @@ class MainActivity : ComponentActivity() {
         )
         
         // Build notification
+        val largeIcon = runCatching {
+            android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.wavyn_logo_new)
+        }.getOrNull()
         val notification = NotificationCompat.Builder(context, "updates")
-            .setSmallIcon(R.drawable.update)
+            .setSmallIcon(R.drawable.small_icon)
+            .apply { if (largeIcon != null) setLargeIcon(largeIcon) }
             .setContentTitle("Wavyn Music Update Available")
             .setContentText("Version $version is now available")
             .setStyle(NotificationCompat.BigTextStyle()

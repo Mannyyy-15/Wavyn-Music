@@ -51,6 +51,15 @@ val ResumeOnBluetoothConnectKey = booleanPreferencesKey("resumeOnBluetoothConnec
 val KeepScreenOn = booleanPreferencesKey("keepScreenOn")
 val DeveloperModeKey = booleanPreferencesKey("developerMode")
 
+// Onboarding & Taste Personalization
+val OnboardingCompletedKey = booleanPreferencesKey("onboardingCompleted")
+val TermsAcceptedKey = booleanPreferencesKey("termsAccepted")
+val GuestDisplayNameKey = stringPreferencesKey("guestDisplayName")
+val PreferredLanguagesKey = stringPreferencesKey("preferredLanguages")
+val PreferredGenresKey = stringPreferencesKey("preferredGenres")
+val PreferredArtistNamesKey = stringPreferencesKey("preferredArtistNames")
+val PreferredArtistIdsKey = stringPreferencesKey("preferredArtistIds")
+
 // Advanced playback and Hi-Fi track
 val AudioEngineModeKey = stringPreferencesKey("audioEngineMode")
 val ProEqEnabledKey = booleanPreferencesKey("proEqEnabled")
