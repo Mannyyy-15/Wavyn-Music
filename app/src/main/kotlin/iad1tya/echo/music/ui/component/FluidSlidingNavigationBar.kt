@@ -1,8 +1,10 @@
 package iad1tya.echo.music.ui.component
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -63,6 +66,8 @@ fun FluidSlidingNavigationBar(
         isSelected?.invoke(it) ?: (it.route == currentRoute)
     }.coerceAtLeast(0)
 
+    val isDark = pureBlack || MaterialTheme.colorScheme.background.luminance() < 0.5f
+
     val dockBgColor = if (pureBlack) {
         Color.Black
     } else {
@@ -71,18 +76,23 @@ fun FluidSlidingNavigationBar(
 
     // Adaptive glassmorphic pill colors harmonized with theme / active track
     val baseAccent = activeAccentColor ?: MaterialTheme.colorScheme.primary
-    val pillColorStart = baseAccent.copy(alpha = 0.28f)
-    val pillColorEnd = baseAccent.copy(alpha = 0.14f)
-    val activeContentColor = if (pureBlack) Color.White else MaterialTheme.colorScheme.onSurface
-    val inactiveIconColor = if (pureBlack) {
-        Color.White.copy(alpha = 0.50f)
+    val pillBaseColor = if (pureBlack) {
+        Color(0xFF1A1D24)
     } else {
-        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+        MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    val highlightBorder = if (pureBlack) {
-        Color.White.copy(alpha = 0.09f)
-    } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f)
+    val pillColorStart = baseAccent.copy(alpha = if (isDark) 0.30f else 0.18f)
+    val pillColorEnd = baseAccent.copy(alpha = if (isDark) 0.14f else 0.08f)
+    val activeContentColor = if (pureBlack) Color.White else MaterialTheme.colorScheme.onSurface
+    val inactiveIconColor = when {
+        pureBlack -> Color.White.copy(alpha = 0.58f)
+        isDark -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f)
+        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.64f)
+    }
+    val highlightBorder = when {
+        pureBlack -> Color.White.copy(alpha = 0.10f)
+        isDark -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
     }
     val pillBorderColor = if (pureBlack) Color.White else MaterialTheme.colorScheme.onSurface
 
@@ -263,6 +273,46 @@ fun FluidSlidingNavigationBar(
                 items.forEachIndexed { index, item ->
                     val isSelected = selectedIndex == index
 
+                    // Smooth color transitions for icon, label, and active pill
+                    val tabContentColor by animateColorAsState(
+                        targetValue = if (isSelected) activeContentColor else inactiveIconColor,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "TabContentColor_$index"
+                    )
+                    val animatedPillBase by animateColorAsState(
+                        targetValue = if (isSelected) pillBaseColor else Color.Transparent,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "TabPillBase_$index"
+                    )
+                    val animatedPillStart by animateColorAsState(
+                        targetValue = if (isSelected) pillColorStart else Color.Transparent,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "TabPillStart_$index"
+                    )
+                    val animatedPillEnd by animateColorAsState(
+                        targetValue = if (isSelected) pillColorEnd else Color.Transparent,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "TabPillEnd_$index"
+                    )
+                    val animatedPillBorderTop by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            pillBorderColor.copy(alpha = if (isDark) 0.26f else 0.16f)
+                        } else {
+                            Color.Transparent
+                        },
+                        animationSpec = tween(durationMillis = 180),
+                        label = "TabPillBorderTop_$index"
+                    )
+                    val animatedPillBorderBottom by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            pillBorderColor.copy(alpha = 0.08f)
+                        } else {
+                            Color.Transparent
+                        },
+                        animationSpec = tween(durationMillis = 180),
+                        label = "TabPillBorderBottom_$index"
+                    )
+
                     // Active tab gets dynamic larger weight so text and icon fit with plenty of space
                     val tabWeight by animateFloatAsState(
                         targetValue = if (isSelected) 1.50f else 1.0f,
@@ -294,7 +344,7 @@ fun FluidSlidingNavigationBar(
                         contentAlignment = Alignment.Center
                     ) {
                         if (isSelected) {
-                            // Active Bulky Navy Blue Pill — vertically centered within the scoop pocket
+                            // Active Bulky Pill — vertically centered within the scoop pocket
                             Row(
                                 modifier = Modifier
                                     .offset(y = (-4.5).dp)
@@ -308,21 +358,18 @@ fun FluidSlidingNavigationBar(
                                         }
                                     }
                                     .clip(RoundedCornerShape(24.dp))
-                                    .background(
-                                        if (pureBlack) Color(0xFF14161D)
-                                        else MaterialTheme.colorScheme.surfaceContainerHigh
-                                    )
+                                    .background(animatedPillBase)
                                     .background(
                                         Brush.horizontalGradient(
-                                            colors = listOf(pillColorStart, pillColorEnd)
+                                            colors = listOf(animatedPillStart, animatedPillEnd)
                                         )
                                     )
                                     .border(
                                         width = 1.dp,
                                         brush = Brush.verticalGradient(
                                             listOf(
-                                                pillBorderColor.copy(alpha = 0.22f),
-                                                pillBorderColor.copy(alpha = 0.08f)
+                                                animatedPillBorderTop,
+                                                animatedPillBorderBottom
                                             )
                                         ),
                                         shape = RoundedCornerShape(24.dp)
@@ -334,12 +381,12 @@ fun FluidSlidingNavigationBar(
                                 Icon(
                                     painter = painterResource(id = item.iconIdActive),
                                     contentDescription = stringResource(id = item.titleId),
-                                    tint = activeContentColor,
+                                    tint = tabContentColor,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
                                     text = stringResource(id = item.titleId),
-                                    color = activeContentColor,
+                                    color = tabContentColor,
                                     fontFamily = SfProDisplay,
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Bold,
@@ -359,7 +406,7 @@ fun FluidSlidingNavigationBar(
                                 Icon(
                                     painter = painterResource(id = item.iconIdInactive),
                                     contentDescription = stringResource(id = item.titleId),
-                                    tint = inactiveIconColor,
+                                    tint = tabContentColor,
                                     modifier = Modifier.size(23.dp)
                                 )
                             }

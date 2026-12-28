@@ -4,6 +4,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -106,9 +107,12 @@ import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -600,29 +604,53 @@ private fun NewMiniPlayer(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     // Sleek Skip Previous
+                    val prevIS = remember { MutableInteractionSource() }
+                    val prevPressed by prevIS.collectIsPressedAsState()
+                    val prevScale by animateFloatAsState(
+                        targetValue = if (prevPressed) 0.86f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "miniPrevScale"
+                    )
+                    val prevTint by animateColorAsState(
+                        targetValue = if (canSkipPrevious)
+                            onSurfaceColor.copy(alpha = 0.90f)
+                        else
+                            onSurfaceColor.copy(alpha = 0.30f),
+                        animationSpec = tween(180),
+                        label = "miniPrevTint"
+                    )
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(32.dp)
+                            .graphicsLayer {
+                                scaleX = prevScale
+                                scaleY = prevScale
+                            }
                             .tvFocusableHighlight(CircleShape)
                             .clip(CircleShape)
-                            .clickable(enabled = canSkipPrevious) {
+                            .clickable(
+                                interactionSource = prevIS,
+                                indication = null,
+                                enabled = canSkipPrevious
+                            ) {
                                 playerConnection.player.seekToPreviousMediaItem()
                             }
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.skip_previous),
                             contentDescription = "Skip previous",
-                            tint = if (canSkipPrevious)
-                                onSurfaceColor.copy(alpha = 0.85f)
-                            else
-                                onSurfaceColor.copy(alpha = 0.28f),
+                            tint = prevTint,
                             modifier = Modifier.size(19.dp)
                         )
                     }
 
                     // Tactile Play/Pause Bubble
-                    var isPlayPressed by remember { mutableStateOf(false) }
+                    val playIS = remember { MutableInteractionSource() }
+                    val isPlayPressed by playIS.collectIsPressedAsState()
                     val playScale by animateFloatAsState(
                         targetValue = if (isPlayPressed) 0.86f else 1.0f,
                         animationSpec = spring(
@@ -630,6 +658,20 @@ private fun NewMiniPlayer(
                             stiffness = Spring.StiffnessMedium
                         ),
                         label = "playScale"
+                    )
+                    val playBgColor by animateColorAsState(
+                        targetValue = when {
+                            isPlayPressed -> onSurfaceColor.copy(alpha = 0.24f)
+                            gradientColors.isNotEmpty() -> onSurfaceColor.copy(alpha = 0.14f)
+                            else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                        },
+                        animationSpec = tween(180),
+                        label = "miniPlayBg"
+                    )
+                    val playBorderColor by animateColorAsState(
+                        targetValue = borderColor.copy(alpha = if (isEffectivelyPureBlack) 0.35f else 0.55f),
+                        animationSpec = tween(180),
+                        label = "miniPlayBorder"
                     )
 
                     Box(
@@ -644,22 +686,17 @@ private fun NewMiniPlayer(
                             .clip(CircleShape)
                             .border(
                                 width = 1.dp,
-                                color = borderColor.copy(alpha = if (isEffectivelyPureBlack) 0.35f else 0.55f),
+                                color = playBorderColor,
                                 shape = CircleShape
                             )
                             .background(
-                                color = if (gradientColors.isNotEmpty())
-                                    onSurfaceColor.copy(alpha = 0.14f)
-                                else
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                                color = playBgColor,
                                 shape = CircleShape
                             )
-                            .clickable {
-                                coroutineScope.launch {
-                                    isPlayPressed = true
-                                    delay(120)
-                                    isPlayPressed = false
-                                }
+                            .clickable(
+                                interactionSource = playIS,
+                                indication = null
+                            ) {
                                 if (playbackState == Player.STATE_ENDED) {
                                     playerConnection.player.seekTo(0, 0)
                                     playerConnection.player.playWhenReady = true
@@ -689,23 +726,46 @@ private fun NewMiniPlayer(
                     }
 
                     // Sleek Skip Next
+                    val nextIS = remember { MutableInteractionSource() }
+                    val nextPressed by nextIS.collectIsPressedAsState()
+                    val nextScale by animateFloatAsState(
+                        targetValue = if (nextPressed) 0.86f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "miniNextScale"
+                    )
+                    val nextTint by animateColorAsState(
+                        targetValue = if (canSkipNext)
+                            onSurfaceColor.copy(alpha = 0.90f)
+                        else
+                            onSurfaceColor.copy(alpha = 0.30f),
+                        animationSpec = tween(180),
+                        label = "miniNextTint"
+                    )
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(32.dp)
+                            .graphicsLayer {
+                                scaleX = nextScale
+                                scaleY = nextScale
+                            }
                             .tvFocusableHighlight(CircleShape)
                             .clip(CircleShape)
-                            .clickable(enabled = canSkipNext) {
+                            .clickable(
+                                interactionSource = nextIS,
+                                indication = null,
+                                enabled = canSkipNext
+                            ) {
                                 playerConnection.player.seekToNext()
                             }
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.skip_next),
                             contentDescription = "Skip next",
-                            tint = if (canSkipNext)
-                                onSurfaceColor.copy(alpha = 0.85f)
-                            else
-                                onSurfaceColor.copy(alpha = 0.28f),
+                            tint = nextTint,
                             modifier = Modifier.size(19.dp)
                         )
                     }
@@ -930,6 +990,30 @@ private fun LegacyMiniPlayer(
             drawStopIndicator = {},
         )
 
+        val legacyTargetContentColor = when {
+            pureBlack || pureBlackMiniPlayer -> Color.White
+            gradientColors.isNotEmpty() -> {
+                val avgLuminance = gradientColors.map { it.luminance() }.average()
+                if (avgLuminance > 0.5) Color(0xFF0E1117) else Color.White
+            }
+            else -> MaterialTheme.colorScheme.onSurface
+        }
+        val legacyContentColor by animateColorAsState(
+            targetValue = legacyTargetContentColor,
+            animationSpec = tween(240),
+            label = "legacyMiniContentColor"
+        )
+        val legacyPrevTint by animateColorAsState(
+            targetValue = if (canSkipPrevious) legacyContentColor else legacyContentColor.copy(alpha = 0.30f),
+            animationSpec = tween(180),
+            label = "legacyPrevTint"
+        )
+        val legacyNextTint by animateColorAsState(
+            targetValue = if (canSkipNext) legacyContentColor else legacyContentColor.copy(alpha = 0.30f),
+            animationSpec = tween(180),
+            label = "legacyNextTint"
+        )
+
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -943,26 +1027,46 @@ private fun LegacyMiniPlayer(
                         mediaMetadata = it,
                         error = error,
                         pureBlack = pureBlack,
-                        hasGradient = gradientColors.isNotEmpty(),
+                        contentColor = legacyContentColor,
                         modifier = Modifier.padding(horizontal = 6.dp),
                     )
                 }
             }
 
             // Previous button
+            val legacyPrevIS = remember { MutableInteractionSource() }
+            val legacyPrevPressed by legacyPrevIS.collectIsPressedAsState()
+            val legacyPrevScale by animateFloatAsState(
+                targetValue = if (legacyPrevPressed) 0.86f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "legacyPrevScale"
+            )
             IconButton(
                 enabled = canSkipPrevious,
+                interactionSource = legacyPrevIS,
                 onClick = playerConnection::seekToPrevious,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = legacyPrevScale
+                    scaleY = legacyPrevScale
+                }
             ) {
                 Icon(
                     painter = painterResource(R.drawable.skip_previous),
                     contentDescription = "Skip previous",
-                    tint = if (gradientColors.isNotEmpty()) Color.White else MaterialTheme.colorScheme.onSurface
+                    tint = legacyPrevTint
                 )
             }
 
             // Play/Pause button
+            val legacyPlayIS = remember { MutableInteractionSource() }
+            val legacyPlayPressed by legacyPlayIS.collectIsPressedAsState()
+            val legacyPlayScale by animateFloatAsState(
+                targetValue = if (legacyPlayPressed) 0.86f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "legacyPlayScale"
+            )
             IconButton(
+                interactionSource = legacyPlayIS,
                 onClick = {
                     if (playbackState == Player.STATE_ENDED) {
                         playerConnection.player.seekTo(0, 0)
@@ -971,6 +1075,10 @@ private fun LegacyMiniPlayer(
                         playerConnection.player.togglePlayPause()
                     }
                 },
+                modifier = Modifier.graphicsLayer {
+                    scaleX = legacyPlayScale
+                    scaleY = legacyPlayScale
+                }
             ) {
                 Icon(
                     painter = painterResource(
@@ -987,19 +1095,31 @@ private fun LegacyMiniPlayer(
                         isPlaying -> "Pause"
                         else -> "Play"
                     },
-                    tint = if (gradientColors.isNotEmpty()) Color.White else MaterialTheme.colorScheme.onSurface
+                    tint = legacyContentColor
                 )
             }
 
             // Next button
+            val legacyNextIS = remember { MutableInteractionSource() }
+            val legacyNextPressed by legacyNextIS.collectIsPressedAsState()
+            val legacyNextScale by animateFloatAsState(
+                targetValue = if (legacyNextPressed) 0.86f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "legacyNextScale"
+            )
             IconButton(
                 enabled = canSkipNext,
+                interactionSource = legacyNextIS,
                 onClick = playerConnection::seekToNext,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = legacyNextScale
+                    scaleY = legacyNextScale
+                }
             ) {
                 Icon(
                     painter = painterResource(R.drawable.skip_next),
                     contentDescription = "Skip next",
-                    tint = if (gradientColors.isNotEmpty()) Color.White else MaterialTheme.colorScheme.onSurface
+                    tint = legacyNextTint
                 )
             }
         }
@@ -1031,7 +1151,7 @@ private fun LegacyMiniMediaInfo(
     mediaMetadata: MediaMetadata,
     error: PlaybackException?,
     pureBlack: Boolean,
-    hasGradient: Boolean = false,
+    contentColor: Color,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -1097,7 +1217,7 @@ private fun LegacyMiniMediaInfo(
             ) { title ->
                 Text(
                     text = title,
-                    color = if (hasGradient) Color.White else MaterialTheme.colorScheme.onSurface,
+                    color = contentColor,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -1114,7 +1234,7 @@ private fun LegacyMiniMediaInfo(
                 ) { artists ->
                     Text(
                         text = artists,
-                        color = if (hasGradient) Color.White.copy(alpha = 0.8f) else MaterialTheme.colorScheme.secondary,
+                        color = contentColor.copy(alpha = 0.78f),
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

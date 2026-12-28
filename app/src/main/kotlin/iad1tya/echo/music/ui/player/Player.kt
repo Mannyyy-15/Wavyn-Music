@@ -24,8 +24,10 @@ import com.google.android.gms.cast.framework.SessionManagerListener
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -68,6 +70,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -1079,200 +1082,345 @@ fun BottomSheetPlayer(
 
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalAlignment = Alignment.Top,
                             modifier = Modifier.padding(top = if (mediaMetadata.id.isNotEmpty()) 48.dp else 8.dp)
                         ) {
                             val isLocalSong = currentSong?.song?.isLocal == true
-                            Box(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(audioRoutingShape)
-                                    .background(textButtonColor)
-                                    .tvFocusableHighlight(audioRoutingShape)
-                                    .clickable(enabled = !isLocalSong) {
-                                        when (download?.state) {
-                                            Download.STATE_COMPLETED,
-                                            Download.STATE_QUEUED,
-                                            Download.STATE_DOWNLOADING -> {
-                                                DownloadService.sendRemoveDownload(
-                                                    context,
-                                                    ExoDownloadService::class.java,
-                                                    mediaMetadata.id,
-                                                    false,
-                                                )
-                                            }
-                                            else -> {
-                                                if (mediaMetadata.id.isNotBlank()) {
-                                                    val downloadRequest =
-                                                        DownloadRequest
-                                                            .Builder(mediaMetadata.id, mediaMetadata.id.toUri())
-                                                            .setCustomCacheKey(mediaMetadata.id)
-                                                            .setData(mediaMetadata.title.toByteArray())
-                                                            .build()
-                                                    DownloadService.sendAddDownload(
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(audioRoutingShape)
+                                        .background(textButtonColor)
+                                        .tvFocusableHighlight(audioRoutingShape)
+                                        .clickable(enabled = !isLocalSong) {
+                                            when (download?.state) {
+                                                Download.STATE_COMPLETED,
+                                                Download.STATE_QUEUED,
+                                                Download.STATE_DOWNLOADING -> {
+                                                    DownloadService.sendRemoveDownload(
                                                         context,
                                                         ExoDownloadService::class.java,
-                                                        downloadRequest,
+                                                        mediaMetadata.id,
                                                         false,
                                                     )
                                                 }
+                                                else -> {
+                                                    if (mediaMetadata.id.isNotBlank()) {
+                                                        val downloadRequest =
+                                                            DownloadRequest
+                                                                .Builder(mediaMetadata.id, mediaMetadata.id.toUri())
+                                                                .setCustomCacheKey(mediaMetadata.id)
+                                                                .setData(mediaMetadata.title.toByteArray())
+                                                                .build()
+                                                        DownloadService.sendAddDownload(
+                                                            context,
+                                                            ExoDownloadService::class.java,
+                                                            downloadRequest,
+                                                            false,
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
+                                ) {
+                                    if (download?.state == Download.STATE_QUEUED || download?.state == Download.STATE_DOWNLOADING) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier
+                                                .align(Alignment.Center)
+                                                .size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = iconButtonColor,
+                                        )
+                                    } else {
+                                        Image(
+                                            painter = painterResource(
+                                                if (download?.state == Download.STATE_COMPLETED) {
+                                                    R.drawable.offline
+                                                } else {
+                                                    R.drawable.download
+                                                }
+                                            ),
+                                            contentDescription = null,
+                                            colorFilter = ColorFilter.tint(iconButtonColor),
+                                            modifier = Modifier
+                                                .align(Alignment.Center)
+                                                .size(24.dp)
+                                                .alpha(if (isLocalSong) 0.4f else 1f)
+                                        )
                                     }
-                            ) {
-                                if (download?.state == Download.STATE_QUEUED || download?.state == Download.STATE_DOWNLOADING) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier
-                                            .align(Alignment.Center)
-                                            .size(18.dp),
-                                        strokeWidth = 2.dp,
-                                        color = iconButtonColor,
-                                    )
-                                } else {
-                                    Image(
-                                        painter = painterResource(
-                                            if (download?.state == Download.STATE_COMPLETED) {
-                                                R.drawable.offline
-                                            } else {
-                                                R.drawable.download
-                                            }
-                                        ),
-                                        contentDescription = null,
-                                        colorFilter = ColorFilter.tint(iconButtonColor),
-                                        modifier = Modifier
-                                            .align(Alignment.Center)
-                                            .size(24.dp)
-                                            .alpha(if (isLocalSong) 0.4f else 1f)
-                                    )
                                 }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Box(modifier = Modifier.size(4.dp))
                             }
 
                             val isLiked = currentSong?.song?.liked == true
-                            Box(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(favShape)
-                                    .background(if (isLiked) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f) else textButtonColor)
-                                    .tvFocusableHighlight(favShape)
-                                    .clickable {
-                                        playerConnection.toggleLike()
-                                    }
-                            ) {
-                                Image(
-                                    painter = painterResource(
-                                        if (isLiked)
-                                            R.drawable.favorite
-                                        else R.drawable.favorite_border
-                                    ),
-                                    contentDescription = "Like",
-                                    colorFilter = ColorFilter.tint(if (isLiked) MaterialTheme.colorScheme.error else iconButtonColor),
+                            val favBgColor by animateColorAsState(
+                                targetValue = if (isLiked) Color(0xFFFF4D6D).copy(alpha = 0.22f)
+                                else if (isCleanLightMode) Color.Black.copy(alpha = 0.08f)
+                                else Color.White.copy(alpha = 0.14f),
+                                animationSpec = tween(180),
+                                label = "newFavBgColor"
+                            )
+                            val favIconTint by animateColorAsState(
+                                targetValue = if (isLiked) Color(0xFFFF4D6D) else TextBackgroundColor.copy(alpha = 0.70f),
+                                animationSpec = tween(180),
+                                label = "newFavIconTint"
+                            )
+                            val favScale = remember { Animatable(1f) }
+                            var prevLikedNew by remember { mutableStateOf(isLiked) }
+                            LaunchedEffect(isLiked) {
+                                if (isLiked && !prevLikedNew) {
+                                    favScale.snapTo(1.15f)
+                                    favScale.animateTo(
+                                        targetValue = 1f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMedium
+                                        )
+                                    )
+                                }
+                                prevLikedNew = isLiked
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
                                     modifier = Modifier
-                                        .align(Alignment.Center)
-                                        .size(24.dp)
-                                )
+                                        .size(42.dp)
+                                        .clip(favShape)
+                                        .background(favBgColor)
+                                        .tvFocusableHighlight(favShape)
+                                        .clickable {
+                                            playerConnection.toggleLike()
+                                        }
+                                ) {
+                                    Image(
+                                        painter = painterResource(
+                                            if (isLiked)
+                                                R.drawable.favorite
+                                            else R.drawable.favorite_border
+                                        ),
+                                        contentDescription = "Like",
+                                        colorFilter = ColorFilter.tint(favIconTint),
+                                        modifier = Modifier
+                                            .align(Alignment.Center)
+                                            .size(24.dp)
+                                            .graphicsLayer(scaleX = favScale.value, scaleY = favScale.value)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Box(modifier = Modifier.size(4.dp))
                             }
 
-                            Box(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(shareShape)
-                                    .background(textButtonColor)
-                                    .tvFocusableHighlight(shareShape)
-                                    .clickable {
-                                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                        canvasBackgroundFullscreen = !canvasBackgroundFullscreen
-                                    }
-                            ) {
-                                Image(
-                                    painter = painterResource(if (canvasBackgroundFullscreen) R.drawable.video else R.drawable.videocam_off),
-                                    contentDescription = "Toggle Background Video",
-                                    colorFilter = ColorFilter.tint(if (canvasBackgroundFullscreen) iconButtonColor else iconButtonColor.copy(alpha = 0.40f)),
+                            val videoBgColor by animateColorAsState(
+                                targetValue = if (canvasBackgroundFullscreen) Color.White else Color.White.copy(alpha = 0.14f),
+                                animationSpec = tween(180),
+                                label = "newVideoBgColor"
+                            )
+                            val videoIconTint by animateColorAsState(
+                                targetValue = if (canvasBackgroundFullscreen) Color(0xFF0E1117) else TextBackgroundColor.copy(alpha = 0.70f),
+                                animationSpec = tween(180),
+                                label = "newVideoIconTint"
+                            )
+                            val videoDotColor by animateColorAsState(
+                                targetValue = if (canvasBackgroundFullscreen) Color.White else Color.Transparent,
+                                animationSpec = tween(180),
+                                label = "newVideoDotColor"
+                            )
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
                                     modifier = Modifier
-                                        .align(Alignment.Center)
-                                        .size(24.dp)
+                                        .size(42.dp)
+                                        .clip(shareShape)
+                                        .background(videoBgColor)
+                                        .tvFocusableHighlight(shareShape)
+                                        .clickable {
+                                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                            canvasBackgroundFullscreen = !canvasBackgroundFullscreen
+                                        }
+                                ) {
+                                    Image(
+                                        painter = painterResource(if (canvasBackgroundFullscreen) R.drawable.video else R.drawable.videocam_off),
+                                        contentDescription = if (canvasBackgroundFullscreen) "Background Video On" else "Background Video Off",
+                                        colorFilter = ColorFilter.tint(videoIconTint),
+                                        modifier = Modifier
+                                            .align(Alignment.Center)
+                                            .size(22.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(4.dp)
+                                        .clip(CircleShape)
+                                        .background(videoDotColor)
                                 )
                             }
                         }
                     } else {
-                        Box(
-                            modifier = Modifier
-                                .padding(top = if (mediaMetadata.id.isNotEmpty()) 48.dp else 8.dp)
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(textButtonColor)
-                                .tvFocusableHighlight(RoundedCornerShape(24.dp))
-                                .clickable {
-                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                    canvasBackgroundFullscreen = !canvasBackgroundFullscreen
-                                },
+                        val isVideoActive = canvasBackgroundFullscreen
+                        val videoBgColor by animateColorAsState(
+                            targetValue = if (isVideoActive) Color.White else Color.White.copy(alpha = 0.14f),
+                            animationSpec = tween(180),
+                            label = "oldVideoBgColor"
+                        )
+                        val videoIconTint by animateColorAsState(
+                            targetValue = if (isVideoActive) Color(0xFF0E1117) else TextBackgroundColor.copy(alpha = 0.70f),
+                            animationSpec = tween(180),
+                            label = "oldVideoIconTint"
+                        )
+                        val videoDotColor by animateColorAsState(
+                            targetValue = if (isVideoActive) Color.White else Color.Transparent,
+                            animationSpec = tween(180),
+                            label = "oldVideoDotColor"
+                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(top = if (mediaMetadata.id.isNotEmpty()) 48.dp else 8.dp),
                         ) {
-                            Image(
-                                painter = painterResource(if (canvasBackgroundFullscreen) R.drawable.video else R.drawable.videocam_off),
-                                contentDescription = "Toggle Background Video",
-                                colorFilter = ColorFilter.tint(if (canvasBackgroundFullscreen) iconButtonColor else iconButtonColor.copy(alpha = 0.40f)),
+                            Box(
                                 modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .size(24.dp),
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(videoBgColor)
+                                    .tvFocusableHighlight(RoundedCornerShape(24.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                        canvasBackgroundFullscreen = !canvasBackgroundFullscreen
+                                    },
+                            ) {
+                                Image(
+                                    painter = painterResource(if (isVideoActive) R.drawable.video else R.drawable.videocam_off),
+                                    contentDescription = if (isVideoActive) "Background Video On" else "Background Video Off",
+                                    colorFilter = ColorFilter.tint(videoIconTint),
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .size(22.dp),
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(4.dp)
+                                    .clip(CircleShape)
+                                    .background(videoDotColor)
                             )
                         }
 
                         Spacer(modifier = Modifier.size(6.dp))
 
-                            val isShuffleActive = shuffleModeEnabled
+                        val isShuffleActive = shuffleModeEnabled
+                        val shuffleBgColor by animateColorAsState(
+                            targetValue = if (isShuffleActive) Color.White else Color.White.copy(alpha = 0.14f),
+                            animationSpec = tween(180),
+                            label = "oldShuffleBgColor"
+                        )
+                        val shuffleIconTint by animateColorAsState(
+                            targetValue = if (isShuffleActive) Color(0xFF0E1117) else TextBackgroundColor.copy(alpha = 0.70f),
+                            animationSpec = tween(180),
+                            label = "oldShuffleIconTint"
+                        )
+                        val shuffleDotColor by animateColorAsState(
+                            targetValue = if (isShuffleActive) Color.White else Color.Transparent,
+                            animationSpec = tween(180),
+                            label = "oldShuffleDotColor"
+                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(top = if (mediaMetadata.id.isNotEmpty()) 48.dp else 8.dp),
+                        ) {
                             Box(
                                 modifier = Modifier
-                                    .padding(top = if (mediaMetadata.id.isNotEmpty()) 48.dp else 8.dp)
                                     .size(40.dp)
                                     .clip(RoundedCornerShape(24.dp))
-                                    .background(if (isShuffleActive) MaterialTheme.colorScheme.primaryContainer else textButtonColor)
+                                    .background(shuffleBgColor)
                                     .tvFocusableHighlight(RoundedCornerShape(24.dp))
                                     .clickable {
+                                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                                         playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled
                                     },
                             ) {
                                 Image(
                                     painter = painterResource(R.drawable.shuffle),
-                                    contentDescription = "Shuffle",
-                                    colorFilter = ColorFilter.tint(if (isShuffleActive) MaterialTheme.colorScheme.primary else iconButtonColor.copy(alpha = 0.5f)),
+                                    contentDescription = if (isShuffleActive) "Shuffle On" else "Shuffle Off",
+                                    colorFilter = ColorFilter.tint(shuffleIconTint),
                                     modifier = Modifier
                                         .align(Alignment.Center)
-                                        .size(24.dp),
+                                        .size(22.dp),
                                 )
                             }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(4.dp)
+                                    .clip(CircleShape)
+                                    .background(shuffleDotColor)
+                            )
+                        }
 
-                            Spacer(modifier = Modifier.size(6.dp))
+                        Spacer(modifier = Modifier.size(6.dp))
 
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .padding(top = if (mediaMetadata.id.isNotEmpty()) 48.dp else 8.dp)
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(textButtonColor)
-                                .tvFocusableHighlight(RoundedCornerShape(24.dp))
-                                .clickable {
-                                    menuState.show {
-                                        PlayerMenu(
-                                            mediaMetadata = mediaMetadata,
-                                            navController = navController,
-                                            playerBottomSheetState = state,
-                                            onShowAudioOutput = { audioRoutingSheetState.expandSoft() },
-                                            onShowDetailsDialog = {
-                                                mediaMetadata.id.let {
-                                                    bottomSheetPageState.show {
-                                                        ShowMediaInfo(it)
-                                                    }
-                                                }
-                                            },
-                                            onDismiss = menuState::dismiss,
-                                        )
-                                    }
-                                },
+                        val moreInteractionSource = remember { MutableInteractionSource() }
+                        val isMorePressed by moreInteractionSource.collectIsPressedAsState()
+                        val moreBgColor by animateColorAsState(
+                            targetValue = if (isMorePressed) Color.White else Color.White.copy(alpha = 0.14f),
+                            animationSpec = tween(180),
+                            label = "oldMoreBgColor"
+                        )
+                        val moreIconTint by animateColorAsState(
+                            targetValue = if (isMorePressed) Color(0xFF0E1117) else TextBackgroundColor.copy(alpha = 0.70f),
+                            animationSpec = tween(180),
+                            label = "oldMoreIconTint"
+                        )
+                        val moreDotColor by animateColorAsState(
+                            targetValue = if (isMorePressed) Color.White else Color.Transparent,
+                            animationSpec = tween(180),
+                            label = "oldMoreDotColor"
+                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(top = if (mediaMetadata.id.isNotEmpty()) 48.dp else 8.dp),
                         ) {
-                            Image(
-                                painter = painterResource(R.drawable.more_vert),
-                                contentDescription = null,
-                                colorFilter = ColorFilter.tint(iconButtonColor),
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(moreBgColor)
+                                    .tvFocusableHighlight(RoundedCornerShape(24.dp))
+                                    .clickable(
+                                        interactionSource = moreInteractionSource,
+                                        indication = null,
+                                    ) {
+                                        menuState.show {
+                                            PlayerMenu(
+                                                mediaMetadata = mediaMetadata,
+                                                navController = navController,
+                                                playerBottomSheetState = state,
+                                                onShowAudioOutput = { audioRoutingSheetState.expandSoft() },
+                                                onShowDetailsDialog = {
+                                                    mediaMetadata.id.let {
+                                                        bottomSheetPageState.show {
+                                                            ShowMediaInfo(it)
+                                                        }
+                                                    }
+                                                },
+                                                onDismiss = menuState::dismiss,
+                                            )
+                                        }
+                                    },
+                            ) {
+                                Image(
+                                    painter = painterResource(R.drawable.more_vert),
+                                    contentDescription = "More options",
+                                    colorFilter = ColorFilter.tint(moreIconTint),
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(4.dp)
+                                    .clip(CircleShape)
+                                    .background(moreDotColor)
                             )
                         }
                     }
@@ -1575,22 +1723,43 @@ fun BottomSheetPlayer(
                         .padding(horizontal = PlayerHorizontalPadding),
                 ) {
                     val isRepeatActive = repeatMode != Player.REPEAT_MODE_OFF
+                    val repeatTint by animateColorAsState(
+                        targetValue = if (isRepeatActive) TextBackgroundColor else TextBackgroundColor.copy(alpha = 0.42f),
+                        animationSpec = tween(180),
+                        label = "oldRepeatTint"
+                    )
+                    val repeatDotColor by animateColorAsState(
+                        targetValue = if (isRepeatActive) TextBackgroundColor else Color.Transparent,
+                        animationSpec = tween(180),
+                        label = "oldRepeatDotColor"
+                    )
                     Box(modifier = Modifier.weight(1f)) {
-                        ResizableIconButton(
-                            icon = when (repeatMode) {
-                                Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL -> R.drawable.repeat
-                                Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
-                                else -> throw IllegalStateException()
-                            },
-                            color = if (isRepeatActive) MaterialTheme.colorScheme.primary else TextBackgroundColor.copy(alpha = 0.4f),
-                            modifier = Modifier
-                                .size(32.dp)
-                                .padding(4.dp)
-                                .align(Alignment.Center),
-                            onClick = {
-                                playerConnection.player.toggleRepeatMode()
-                            },
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.align(Alignment.Center)
+                        ) {
+                            ResizableIconButton(
+                                icon = when (repeatMode) {
+                                    Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL -> R.drawable.repeat
+                                    Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
+                                    else -> throw IllegalStateException()
+                                },
+                                color = repeatTint,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .padding(4.dp),
+                                onClick = {
+                                    playerConnection.player.toggleRepeatMode()
+                                },
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(4.dp)
+                                    .clip(CircleShape)
+                                    .background(repeatDotColor)
+                            )
+                        }
                     }
 
                     Box(modifier = Modifier.weight(1f)) {
@@ -1661,15 +1830,37 @@ fun BottomSheetPlayer(
                         )
                     }
 
+                    val isLikedOld = currentSong?.song?.liked == true
+                    val favTintOld by animateColorAsState(
+                        targetValue = if (isLikedOld) Color(0xFFFF4D6D) else TextBackgroundColor.copy(alpha = 0.70f),
+                        animationSpec = tween(180),
+                        label = "oldFavTint"
+                    )
+                    val favScaleOld = remember { Animatable(1f) }
+                    var prevLikedOld by remember { mutableStateOf(isLikedOld) }
+                    LaunchedEffect(isLikedOld) {
+                        if (isLikedOld && !prevLikedOld) {
+                            favScaleOld.snapTo(1.15f)
+                            favScaleOld.animateTo(
+                                targetValue = 1f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                )
+                            )
+                        }
+                        prevLikedOld = isLikedOld
+                    }
                     Box(modifier = Modifier.weight(1f)) {
                         ResizableIconButton(
-                            icon = if (currentSong?.song?.liked == true) R.drawable.favorite else R.drawable.favorite_border,
-                            color = if (currentSong?.song?.liked == true) MaterialTheme.colorScheme.error else TextBackgroundColor,
+                            icon = if (isLikedOld) R.drawable.favorite else R.drawable.favorite_border,
+                            color = favTintOld,
                             modifier =
                             Modifier
                                 .size(32.dp)
                                 .padding(4.dp)
-                                .align(Alignment.Center),
+                                .align(Alignment.Center)
+                                .graphicsLayer(scaleX = favScaleOld.value, scaleY = favScaleOld.value),
                             onClick = playerConnection::toggleLike,
                         )
                     }

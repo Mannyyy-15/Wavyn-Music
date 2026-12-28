@@ -31,6 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -109,6 +111,8 @@ private fun LibraryFilterPillBar(
     onFilterSelect: (LibraryFilter) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -125,8 +129,10 @@ private fun LibraryFilterPillBar(
             val containerColor by animateColorAsState(
                 targetValue = if (isSelected) {
                     MaterialTheme.colorScheme.primary
+                } else if (isDark) {
+                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.62f)
                 } else {
-                    MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f)
+                    MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.68f)
                 },
                 animationSpec = tween(durationMillis = 180),
                 label = "filterPillContainer",
@@ -142,9 +148,11 @@ private fun LibraryFilterPillBar(
             )
             val borderColor by animateColorAsState(
                 targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
+                    MaterialTheme.colorScheme.primary
+                } else if (isDark) {
+                    Color.White.copy(alpha = 0.14f)
                 } else {
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
                 },
                 animationSpec = tween(durationMillis = 180),
                 label = "filterPillBorder",
