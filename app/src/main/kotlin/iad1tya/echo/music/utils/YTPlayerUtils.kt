@@ -66,9 +66,9 @@ object YTPlayerUtils {
      */
     private val STREAM_FALLBACK_CLIENTS: Array<YouTubeClient> = arrayOf(
         ANDROID_MUSIC,
+        TVHTML5_SIMPLY_EMBEDDED_PLAYER,
         IOS,
         IOS_MUSIC,
-        TVHTML5_SIMPLY_EMBEDDED_PLAYER,
         ANDROID_VR_NO_AUTH,
         ANDROID_VR_1_61_48,
         ANDROID_VR_1_43_32,
@@ -144,7 +144,7 @@ object YTPlayerUtils {
         playlistId: String? = null,
         audioQuality: AudioQuality,
         connectivityManager: ConnectivityManager,
-        preferredStreamClient: PlayerStreamClient = PlayerStreamClient.IOS,
+        preferredStreamClient: PlayerStreamClient = PlayerStreamClient.ANDROID,
         webClientPoTokenEnabled: Boolean = false,
         useVisitorData: Boolean = false,
         manualGvsPoToken: String? = null,
@@ -517,7 +517,7 @@ object YTPlayerUtils {
             val resolvedUserAgent = StreamClientUtils.resolveUserAgent(clientParam).ifEmpty { userAgent }
             val originReferer = StreamClientUtils.resolveOriginReferer(clientParam)
 
-            val probeRanges = listOf("bytes=0-0")
+            val probeRanges = listOf("bytes=0-1024")
 
             for (range in probeRanges) {
                 val rangeRequest =

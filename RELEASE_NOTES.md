@@ -1,18 +1,17 @@
-# Wavyn Music v5.5.0
+# Wavyn Music v5.5.1
 
-### Fixes & Spotify-Style Home Personalization
+### Hotfix: Seamless Playback (`HTTP 403 Source error` & 5s Delay Fix)
 
-- **Fixed Thumbnail Swipe Not Changing Song (`Thumbnail.kt`)**:
-  - Replaced the broken `LaunchedEffect(itemScrollOffset)` guard (which aborted on fling settle when `isScrollInProgress` became `false`) with a clean `snapshotFlow { isScrollInProgress }` observer that reliably calls `seekToNext()` / `seekToPreviousMediaItem()` + `prepare()` + `playWhenReady = true` when a swipe settles.
-- **Removed Small Active Indicator Dots (`Player.kt`, `LyricsScreen.kt`)**:
-  - Removed all tiny `4.dp` dots underneath buttons while keeping crisp **solid white circle + dark icon (ON)** vs **translucent glass circle + muted icon (OFF)** with smooth `180ms` transitions.
-- **Spotify-Style Home Personalization (`HomeViewModel.kt`)**:
-  - Added `refreshNonce` so **pull-to-refresh** immediately rotates fresh recommendations instead of repeating the same `dailySeed()` all day.
-  - Blended **last 48-hour listening** with 28-day top songs/artists in `Keep Listening` and `More Like...` sections (preferring items with valid artwork, zero empty flashes during refresh).
-- **Fixed `Source error` Cloud Telemetry (`MusicService.kt`, `ErrorLogger.kt`)**:
-  - Previously `MusicService.onPlayerError()` returned early on silent `Source error` retries *before* calling `ErrorLogger.logError()`, which is why Firestore `error_logs` stayed empty (`0` docs). Now every `Source error` retry is logged automatically with `mediaId`, `title`, `httpStatus`, `errorCodeName`, `client`, and `attempt`!
+Found the exact cause from the real device log on **`v5.5.0`**:
+`Stream retry #1 (http=403, client=IOS)` → `OkHttpDataSource.open()` rejected `IOS` client URLs and waited `1–5s` before retrying!
+
+- **Switched default stream client from `IOS` → `ANDROID_MUSIC`** across `MusicService`, `DownloadUtil`, `ContentSettings`, and `YTPlayerUtils` (with `TVHTML5_SIMPLY_EMBEDDED_PLAYER` promoted ahead of `IOS` in fallbacks).
+- **Eliminated the 5-second retry pause (`MusicService.kt`)**: first `403` retry now fires in **`150ms`** (instead of `1s → 2s → 4s → 8s`) after invalidating cache and rotating to the next client.
+- **Tighter stream probe (`YTPlayerUtils.kt`)**: `validateStatus()` now probes `bytes=0-1024` instead of `bytes=0-0` so blocked `403` URLs are rejected *before* ExoPlayer touches them.
+- **Cleaner cloud error logs (`ErrorLogger.kt`)**: skips expected `"Lyrics unavailable"` / `"No lyrics found"` misses so Firestore `error_logs` only captures real bugs.
 
 ### Notes
 
-- Installs **in place** over `v5.0.0`–`v5.4.2` (`com.manthan.wavyn.music`, `versionCode 550`).
+- Installs **in place** over `v5.0.0`–`v5.5.0` (`com.manthan.wavyn.music`, `versionCode 551`).
+- *(Tip: if your phone already had `IOS` saved under Settings → Content → Stream Client, switch it once to **`Android Music (Recommended)`**!)*
 - Signed with **APK Signature Scheme v2 + v3** (`SHA-256: 19c87093b1a6d8649c5e4d572c2b71e99d2832e166a756f217773753c8e20cfd`).

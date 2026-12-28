@@ -74,6 +74,10 @@ object ErrorLogger {
 
     private fun uploadToCloud(entry: ErrorLogEntry) {
         try {
+            // Skip expected non-error noise like missing lyrics from fallback providers
+            val msgLower = entry.message.lowercase()
+            if (msgLower.contains("lyrics unavailable") || msgLower.contains("no lyrics found")) return
+
             if (remoteSentCount.get() >= MAX_REMOTE_LOGS_PER_SESSION) return
             val now = System.currentTimeMillis()
             val dedupeKey = "${entry.tag}:${entry.message.take(120)}"

@@ -282,7 +282,7 @@ class MusicService :
     private val playerStreamClient by enumPreference(
         this,
         PlayerStreamClientKey,
-        PlayerStreamClient.IOS,
+        PlayerStreamClient.ANDROID,
     )
     private val audioEngineMode by enumPreference(
         this,
@@ -2260,7 +2260,11 @@ class MusicService :
         if (isStreamError && currentId != null && isNetworkConnected.value && !hasExceededRetryLimit(currentId)) {
             val attempt = (currentMediaIdRetryCount[currentId] ?: 0)
             incrementRetryCount(currentId)
-            val backoffMs = (RETRY_DELAY_MS * (1L shl attempt.coerceAtMost(3))).coerceAtMost(8000L)
+            val backoffMs = if (attempt == 0) {
+                150L
+            } else {
+                (RETRY_DELAY_MS * (1L shl (attempt - 1).coerceAtMost(2))).coerceAtMost(4000L)
+            }
             Log.w("MusicService", "Recovering stream silently for $currentId (http=$httpStatusCode, code=${error.errorCode}, backoff=${backoffMs}ms)")
             iad1tya.echo.music.utils.ErrorLogger.logError(
                 tag = "ExoPlayerSourceRetry",

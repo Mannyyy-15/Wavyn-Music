@@ -115,7 +115,7 @@ fun ContentSettings(
     val (hideYoutubeShorts, onHideYoutubeShortsChange) = rememberPreference(key = HideYoutubeShortsKey, defaultValue = false)
     val (playerStreamClient, onPlayerStreamClientChange) = rememberEnumPreference(
         key = PlayerStreamClientKey,
-        defaultValue = PlayerStreamClient.IOS
+        defaultValue = PlayerStreamClient.ANDROID
     )
     val (webClientPoTokenEnabled) = rememberPreference(key = WebClientPoTokenEnabledKey, defaultValue = false)
     val (proxyEnabled, onProxyEnabledChange) = rememberPreference(key = ProxyEnabledKey, defaultValue = false)
@@ -491,10 +491,10 @@ fun ContentSettings(
             ),
             valueText = {
                 when (it) {
-                    PlayerStreamClient.IOS -> "iOS (Recommended)"
+                    PlayerStreamClient.ANDROID -> "Android Music (Recommended)"
+                    PlayerStreamClient.IOS -> "iOS"
                     PlayerStreamClient.TVHTML5 -> "TVHTML5"
                     PlayerStreamClient.WEB_REMIX -> "Web Remix"
-                    PlayerStreamClient.ANDROID -> "Android"
                     PlayerStreamClient.ANDROID_VR -> "Android VR (Legacy)"
                 }
             },
