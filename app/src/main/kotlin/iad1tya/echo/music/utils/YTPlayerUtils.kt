@@ -65,15 +65,15 @@ object YTPlayerUtils {
      * Clients used for fallback streams in case the streams of the main client do not work.
      */
     private val STREAM_FALLBACK_CLIENTS: Array<YouTubeClient> = arrayOf(
+        MOBILE,
+        ANDROID_VR_NO_AUTH,
         ANDROID_MUSIC,
-        TVHTML5_SIMPLY_EMBEDDED_PLAYER,
         IOS,
         IOS_MUSIC,
-        ANDROID_VR_NO_AUTH,
+        TVHTML5_SIMPLY_EMBEDDED_PLAYER,
         ANDROID_VR_1_61_48,
         ANDROID_VR_1_43_32,
         WEB_REMIX,
-        MOBILE,
         ANDROID_CREATOR,
         ANDROID_TESTSUITE,
         ANDROID_UNPLUGGED,
@@ -120,6 +120,18 @@ object YTPlayerUtils {
     }
 
     fun markPreferredClientFailed(videoId: String, client: PlayerStreamClient, httpStatusCode: Int?) {
+        // Map PlayerStreamClient enum to the actual InnerTube clientName(s) so retries
+        // actually skip the client that just returned 403/429 instead of retrying it forever.
+        val actualClientNames = when (client) {
+            PlayerStreamClient.ANDROID -> listOf(MOBILE.clientName, ANDROID_MUSIC.clientName)
+            PlayerStreamClient.IOS -> listOf(IOS.clientName, IOS_MUSIC.clientName)
+            PlayerStreamClient.TVHTML5 -> listOf(TVHTML5_SIMPLY_EMBEDDED_PLAYER.clientName, TVHTML5.clientName)
+            PlayerStreamClient.ANDROID_VR -> listOf(ANDROID_VR_NO_AUTH.clientName, IOS.clientName)
+            PlayerStreamClient.WEB_REMIX -> listOf(WEB_REMIX.clientName)
+        }
+        actualClientNames.forEach { name ->
+            markStreamClientFailed(videoId, name, httpStatusCode)
+        }
         markStreamClientFailed(videoId, client.name, httpStatusCode)
     }
 
@@ -213,10 +225,10 @@ object YTPlayerUtils {
 
         val preferredYouTubeClient =
             when (preferredStreamClient) {
-                PlayerStreamClient.ANDROID_VR -> IOS // Aliased to IOS to bypass bot detection currently blocking VR clients
+                PlayerStreamClient.ANDROID_VR -> ANDROID_VR_NO_AUTH
                 PlayerStreamClient.WEB_REMIX -> WEB_REMIX
                 PlayerStreamClient.IOS -> IOS
-                PlayerStreamClient.ANDROID -> ANDROID_MUSIC
+                PlayerStreamClient.ANDROID -> MOBILE
                 PlayerStreamClient.TVHTML5 -> TVHTML5_SIMPLY_EMBEDDED_PLAYER
             }
 
@@ -280,8 +292,11 @@ object YTPlayerUtils {
                 )
                 if (isBotDetection) {
                     botDetectedClients.add(client.clientName)
-                    failedStreamClientsUntil[normalizeStreamClientKey(client.clientName)] =
-                        System.currentTimeMillis() + FAILED_CLIENT_BACKOFF_MS
+                    val normalizedKey = normalizeStreamClientKey(client.clientName)
+                    if (normalizedKey.isNotEmpty()) {
+                        failedStreamClientsUntil["${videoId.trim()}:$normalizedKey"] =
+                            System.currentTimeMillis() + FAILED_CLIENT_BACKOFF_MS
+                    }
                 }
                 continue
             }
@@ -517,24 +532,27 @@ object YTPlayerUtils {
             val resolvedUserAgent = StreamClientUtils.resolveUserAgent(clientParam).ifEmpty { userAgent }
             val originReferer = StreamClientUtils.resolveOriginReferer(clientParam)
 
-            val probeRanges = listOf("bytes=0-1024")
+            // Probe an open-ended range matching ExoPlayer's real request and close immediately
+            // after checking the HTTP status header so 403 URLs are caught BEFORE playback starts.
+            val rangeRequest =
+                okhttp3.Request.Builder()
+                    .get()
+                    .header("User-Agent", resolvedUserAgent)
+                    .header("Range", "bytes=0-65535")
+                    .apply {
+                        originReferer.origin?.let { header("Origin", it) }
+                        originReferer.referer?.let { header("Referer", it) }
+                    }.url(url)
+                    .build()
 
-            for (range in probeRanges) {
-                val rangeRequest =
-                    okhttp3.Request.Builder()
-                        .get()
-                        .header("User-Agent", resolvedUserAgent)
-                        .header("Range", range)
-                        .apply {
-                            originReferer.origin?.let { header("Origin", it) }
-                            originReferer.referer?.let { header("Referer", it) }
-                        }.url(url)
-                        .build()
-
-                val code = currentStreamClient().newCall(rangeRequest).execute().use { response -> response.code }
-                if (code == 403) return false
-                if (code !in 200..399 && code != 416) return false
+            val call = currentStreamClient().newCall(rangeRequest)
+            val code = call.execute().use { response ->
+                val status = response.code
+                call.cancel()
+                status
             }
+            if (code == 403) return false
+            if (code !in 200..399 && code != 416) return false
 
             return true
         } catch (e: Exception) {

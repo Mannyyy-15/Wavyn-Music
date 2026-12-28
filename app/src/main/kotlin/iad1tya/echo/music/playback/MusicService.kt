@@ -228,6 +228,7 @@ import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
@@ -2265,17 +2266,21 @@ class MusicService :
             } else {
                 (RETRY_DELAY_MS * (1L shl (attempt - 1).coerceAtMost(2))).coerceAtMost(4000L)
             }
-            Log.w("MusicService", "Recovering stream silently for $currentId (http=$httpStatusCode, code=${error.errorCode}, backoff=${backoffMs}ms)")
+            val failingClientParam = songUrlCache[currentId]?.first?.toHttpUrlOrNull()?.queryParameter("c")?.trim()
+            if (!failingClientParam.isNullOrBlank()) {
+                YTPlayerUtils.markStreamClientFailed(currentId, failingClientParam, httpStatusCode ?: 403)
+            }
+            Log.w("MusicService", "Recovering stream silently for $currentId (http=$httpStatusCode, clientParam=$failingClientParam, code=${error.errorCode}, backoff=${backoffMs}ms)")
             iad1tya.echo.music.utils.ErrorLogger.logError(
                 tag = "ExoPlayerSourceRetry",
-                message = "Stream retry #${attempt + 1} on $currentId (http=${httpStatusCode ?: "none"}, code=${error.errorCodeName})",
+                message = "Stream retry #${attempt + 1} on $currentId (http=${httpStatusCode ?: "none"}, client=${failingClientParam ?: playerStreamClient.name})",
                 throwable = error,
                 metadata = mapOf(
                     "mediaId" to currentId,
                     "title" to (player.currentMetadata?.title ?: "Unknown"),
                     "httpStatus" to (httpStatusCode?.toString() ?: "none"),
                     "errorCodeName" to error.errorCodeName,
-                    "client" to playerStreamClient.name,
+                    "client" to (failingClientParam ?: playerStreamClient.name),
                     "attempt" to (attempt + 1).toString(),
                 )
             )

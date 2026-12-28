@@ -1,17 +1,18 @@
-# Wavyn Music v5.5.1
+# Wavyn Music v5.5.2
 
-### Hotfix: Seamless Playback (`HTTP 403 Source error` & 5s Delay Fix)
+### Critical Hotfix: Fixed All Songs Stuck on `HTTP 403 Source error`
 
-Found the exact cause from the real device log on **`v5.5.0`**:
-`Stream retry #1 (http=403, client=IOS)` → `OkHttpDataSource.open()` rejected `IOS` client URLs and waited `1–5s` before retrying!
+Found the **exact** retry loop bug in `v5.5.1` from your log:
+- `preferredStreamClient = ANDROID` mapped to `YouTubeClient.ANDROID_MUSIC`, while `markPreferredClientFailed()` only blocked `"ANDROID"` (NOT `"ANDROID_MUSIC"`!). So every `150ms` retry kept picking the **exact same failing `ANDROID_MUSIC` URL** over and over again!
 
-- **Switched default stream client from `IOS` → `ANDROID_MUSIC`** across `MusicService`, `DownloadUtil`, `ContentSettings`, and `YTPlayerUtils` (with `TVHTML5_SIMPLY_EMBEDDED_PLAYER` promoted ahead of `IOS` in fallbacks).
-- **Eliminated the 5-second retry pause (`MusicService.kt`)**: first `403` retry now fires in **`150ms`** (instead of `1s → 2s → 4s → 8s`) after invalidating cache and rotating to the next client.
-- **Tighter stream probe (`YTPlayerUtils.kt`)**: `validateStatus()` now probes `bytes=0-1024` instead of `bytes=0-0` so blocked `403` URLs are rejected *before* ExoPlayer touches them.
-- **Cleaner cloud error logs (`ErrorLogger.kt`)**: skips expected `"Lyrics unavailable"` / `"No lyrics found"` misses so Firestore `error_logs` only captures real bugs.
+### What's Fixed
+- **Fixed `markPreferredClientFailed()` client-name mapping (`YTPlayerUtils.kt`)**: now blocks the **actual** InnerTube `clientName` (`ANDROID_MUSIC`, `MOBILE`, `IOS`, `IOS_MUSIC`, `TVHTML5_SIMPLY_EMBEDDED_PLAYER`, `ANDROID_VR_NO_AUTH`, etc.) so retries genuinely rotate to the next working client immediately.
+- **Restored proven pre-`v5.0.0` working client priority**: `MOBILE` (`ANDROID`, clientId 3) → `ANDROID_VR_NO_AUTH` → `ANDROID_MUSIC` → `IOS` → `IOS_MUSIC` → `TVHTML5_SIMPLY_EMBEDDED_PLAYER` → `WEB_REMIX` (and un-aliased `ANDROID_VR` back to `ANDROID_VR_NO_AUTH`).
+- **Marks the exact failing `c=` query param from `songUrlCache`** in `MusicService.onPlayerError()` and logs the real failing client param to Firestore `error_logs`.
+- **Tighter `bytes=0-65535` header probe** in `YTPlayerUtils.validateStatus()` (immediately cancels body after reading HTTP status code so `403` URLs are rejected before ExoPlayer ever opens them).
+- **Scoped bot-detection backoff** per `(videoId, clientName)`.
 
 ### Notes
 
-- Installs **in place** over `v5.0.0`–`v5.5.0` (`com.manthan.wavyn.music`, `versionCode 551`).
-- *(Tip: if your phone already had `IOS` saved under Settings → Content → Stream Client, switch it once to **`Android Music (Recommended)`**!)*
+- Installs **in place** over `v5.0.0`–`v5.5.1` (`com.manthan.wavyn.music`, `versionCode 552`).
 - Signed with **APK Signature Scheme v2 + v3** (`SHA-256: 19c87093b1a6d8649c5e4d572c2b71e99d2832e166a756f217773753c8e20cfd`).
