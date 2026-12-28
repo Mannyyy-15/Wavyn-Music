@@ -2262,6 +2262,19 @@ class MusicService :
             incrementRetryCount(currentId)
             val backoffMs = (RETRY_DELAY_MS * (1L shl attempt.coerceAtMost(3))).coerceAtMost(8000L)
             Log.w("MusicService", "Recovering stream silently for $currentId (http=$httpStatusCode, code=${error.errorCode}, backoff=${backoffMs}ms)")
+            iad1tya.echo.music.utils.ErrorLogger.logError(
+                tag = "ExoPlayerSourceRetry",
+                message = "Stream retry #${attempt + 1} on $currentId (http=${httpStatusCode ?: "none"}, code=${error.errorCodeName})",
+                throwable = error,
+                metadata = mapOf(
+                    "mediaId" to currentId,
+                    "title" to (player.currentMetadata?.title ?: "Unknown"),
+                    "httpStatus" to (httpStatusCode?.toString() ?: "none"),
+                    "errorCodeName" to error.errorCodeName,
+                    "client" to playerStreamClient.name,
+                    "attempt" to (attempt + 1).toString(),
+                )
+            )
             songUrlCache.remove(currentId)
             try {
                 playerCache.removeResource(currentId)

@@ -60,6 +60,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -252,34 +253,44 @@ fun Thumbnail(
 
     // Current item tracking
     val currentItem by remember { derivedStateOf { thumbnailLazyGridState.firstVisibleItemIndex } }
-    val itemScrollOffset by remember { derivedStateOf { thumbnailLazyGridState.firstVisibleItemScrollOffset } }
 
-    // Handle swipe to change song
-    LaunchedEffect(itemScrollOffset) {
-        if (!thumbnailLazyGridState.isScrollInProgress || !swipeThumbnail || itemScrollOffset != 0 || currentMediaIndex < 0) return@LaunchedEffect
-
-        if (currentItem > currentMediaIndex && canSkipNext) {
-            playerConnection.player.seekToNext()
-        } else if (currentItem < currentMediaIndex && canSkipPrevious) {
-            playerConnection.player.seekToPreviousMediaItem()
-        }
+    // Handle swipe to change song once the user's drag/fling settles
+    LaunchedEffect(thumbnailLazyGridState, swipeThumbnail, currentMediaIndex, canSkipNext, canSkipPrevious) {
+        var wasScrolling = false
+        snapshotFlow { thumbnailLazyGridState.isScrollInProgress }
+            .collect { isScrolling ->
+                if (isScrolling) {
+                    wasScrolling = true
+                } else if (wasScrolling) {
+                    wasScrolling = false
+                    if (!swipeThumbnail || currentMediaIndex < 0) return@collect
+                    val settledIndex = thumbnailLazyGridState.firstVisibleItemIndex
+                    if (settledIndex > currentMediaIndex && canSkipNext) {
+                        playerConnection.player.seekToNext()
+                        playerConnection.player.prepare()
+                        playerConnection.player.playWhenReady = true
+                    } else if (settledIndex < currentMediaIndex && canSkipPrevious) {
+                        playerConnection.player.seekToPreviousMediaItem()
+                        playerConnection.player.prepare()
+                        playerConnection.player.playWhenReady = true
+                    }
+                }
+            }
     }
 
     // Update position when song changes
-    LaunchedEffect(mediaMetadata, canSkipPrevious, canSkipNext) {
+    LaunchedEffect(currentMediaIndex, mediaItems.size) {
         val index = maxOf(0, currentMediaIndex)
-        if (index >= 0 && index < mediaItems.size) {
-            try {
-                thumbnailLazyGridState.animateScrollToItem(index)
-            } catch (e: Exception) {
-                thumbnailLazyGridState.scrollToItem(index)
-            }
+        if (index in mediaItems.indices && !thumbnailLazyGridState.isScrollInProgress &&
+            thumbnailLazyGridState.firstVisibleItemIndex != index
+        ) {
+            thumbnailLazyGridState.scrollToItem(index)
         }
     }
 
     LaunchedEffect(playerConnection.player.currentMediaItemIndex) {
         val index = mediaItems.indexOf(currentMediaItem)
-        if (index >= 0 && index != currentItem) {
+        if (index >= 0 && !thumbnailLazyGridState.isScrollInProgress && index != currentItem) {
             thumbnailLazyGridState.scrollToItem(index)
         }
     }

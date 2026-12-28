@@ -117,6 +117,9 @@ object ErrorLogger {
             FirebaseFirestore.getInstance()
                 .collection("error_logs")
                 .add(payload)
+                .addOnFailureListener { err ->
+                    android.util.Log.w("ErrorLogger", "Cloud error log upload failed: ${err.message}")
+                }
         } catch (_: Throwable) {
             // Never crash or disturb playback when telemetry upload fails
         }

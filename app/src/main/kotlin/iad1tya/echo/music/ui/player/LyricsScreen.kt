@@ -698,36 +698,22 @@ fun LyricsScreen(
                             animationSpec = tween(180),
                             label = "lyricsLandRepeatTint"
                         )
-                        val repeatDotLand by animateColorAsState(
-                            targetValue = if (isRepeatActiveLand) textBackgroundColor else Color.Transparent,
-                            animationSpec = tween(180),
-                            label = "lyricsLandRepeatDot"
-                        )
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            IconButton(
-                                onClick = { playerConnection.player.toggleRepeatMode() },
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(repeatBgLand)
-                            ) {
-                                Icon(
-                                    painter = painterResource(when (repeatMode) {
-                                        Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL -> R.drawable.repeat
-                                        Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
-                                        else -> R.drawable.repeat
-                                    }),
-                                    contentDescription = "Repeat",
-                                    tint = repeatTintLand,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Box(
-                                modifier = Modifier
-                                    .size(4.dp)
-                                    .clip(CircleShape)
-                                    .background(repeatDotLand)
+                        IconButton(
+                            onClick = { playerConnection.player.toggleRepeatMode() },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(repeatBgLand)
+                        ) {
+                            Icon(
+                                painter = painterResource(when (repeatMode) {
+                                    Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL -> R.drawable.repeat
+                                    Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
+                                    else -> R.drawable.repeat
+                                }),
+                                contentDescription = "Repeat",
+                                tint = repeatTintLand,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                         val shuffleBgLand by animateColorAsState(
@@ -740,32 +726,18 @@ fun LyricsScreen(
                             animationSpec = tween(180),
                             label = "lyricsLandShuffleTint"
                         )
-                        val shuffleDotLand by animateColorAsState(
-                            targetValue = if (shuffleModeEnabled) textBackgroundColor else Color.Transparent,
-                            animationSpec = tween(180),
-                            label = "lyricsLandShuffleDot"
-                        )
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            IconButton(
-                                onClick = { playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled },
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(shuffleBgLand)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.shuffle),
-                                    contentDescription = "Shuffle",
-                                    tint = shuffleTintLand,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Box(
-                                modifier = Modifier
-                                    .size(4.dp)
-                                    .clip(CircleShape)
-                                    .background(shuffleDotLand)
+                        IconButton(
+                            onClick = { playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(shuffleBgLand)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.shuffle),
+                                contentDescription = "Shuffle",
+                                tint = shuffleTintLand,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }
@@ -1017,36 +989,22 @@ fun LyricsScreen(
                             animationSpec = tween(180),
                             label = "lyricsPortRepeatTint"
                         )
-                        val repeatDotPort by animateColorAsState(
-                            targetValue = if (isRepeatActivePort) textBackgroundColor else Color.Transparent,
-                            animationSpec = tween(180),
-                            label = "lyricsPortRepeatDot"
-                        )
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            IconButton(
-                                onClick = { playerConnection.player.toggleRepeatMode() },
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(repeatBgPort)
-                            ) {
-                                Icon(
-                                    painter = painterResource(when (repeatMode) {
-                                        Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL -> R.drawable.repeat
-                                        Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
-                                        else -> R.drawable.repeat
-                                    }),
-                                    contentDescription = "Repeat",
-                                    tint = repeatTintPort,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Box(
-                                modifier = Modifier
-                                    .size(4.dp)
-                                    .clip(CircleShape)
-                                    .background(repeatDotPort)
+                        IconButton(
+                            onClick = { playerConnection.player.toggleRepeatMode() },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(repeatBgPort)
+                        ) {
+                            Icon(
+                                painter = painterResource(when (repeatMode) {
+                                    Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL -> R.drawable.repeat
+                                    Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
+                                    else -> R.drawable.repeat
+                                }),
+                                contentDescription = "Repeat",
+                                tint = repeatTintPort,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                         val shuffleBgPort by animateColorAsState(
@@ -1059,32 +1017,18 @@ fun LyricsScreen(
                             animationSpec = tween(180),
                             label = "lyricsPortShuffleTint"
                         )
-                        val shuffleDotPort by animateColorAsState(
-                            targetValue = if (shuffleModeEnabled) textBackgroundColor else Color.Transparent,
-                            animationSpec = tween(180),
-                            label = "lyricsPortShuffleDot"
-                        )
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            IconButton(
-                                onClick = { playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled },
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(shuffleBgPort)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.shuffle),
-                                    contentDescription = "Shuffle",
-                                    tint = shuffleTintPort,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Box(
-                                modifier = Modifier
-                                    .size(4.dp)
-                                    .clip(CircleShape)
-                                    .background(shuffleDotPort)
+                        IconButton(
+                            onClick = { playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(shuffleBgPort)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.shuffle),
+                                contentDescription = "Shuffle",
+                                tint = shuffleTintPort,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }
