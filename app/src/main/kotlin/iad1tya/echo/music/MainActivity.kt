@@ -425,7 +425,9 @@ class MainActivity : ComponentActivity() {
 
             val checkForUpdates by rememberPreference(CheckForUpdatesKey, defaultValue = true)
             
-            val onboardingDoneForPermissions by rememberPreference(OnboardingCompletedKey, defaultValue = false)
+            val onboardingCompletedState by remember(dataStore) {
+                dataStore.data.map { it[OnboardingCompletedKey] ?: false }
+            }.collectAsState(initial = null)
 
             // Request runtime permissions cleanly in one ordered sequence after onboarding finishes
             // (so system dialogs never collide or surprise users on the 2nd/3rd app launch).
@@ -433,8 +435,8 @@ class MainActivity : ComponentActivity() {
                 contract = ActivityResultContracts.RequestMultiplePermissions()
             ) { _ -> }
 
-            LaunchedEffect(onboardingDoneForPermissions) {
-                if (!onboardingDoneForPermissions) return@LaunchedEffect
+            LaunchedEffect(onboardingCompletedState) {
+                if (onboardingCompletedState != true) return@LaunchedEffect
                 val permissionsToRequest = mutableListOf<String>()
 
                 // 1. Notifications (Android 13+) — playback controls & offline download progress
@@ -627,7 +629,6 @@ class MainActivity : ComponentActivity() {
                     val navController = rememberNavController()
 
                     val homeViewModel: HomeViewModel = hiltViewModel()
-                    val onboardingCompleted by rememberPreference(OnboardingCompletedKey, defaultValue = false)
                     val firebaseUser by iad1tya.echo.music.auth.WavynFirebaseAuthManager.currentUser.collectAsState()
                     val accountImageUrl by homeViewModel.accountImageUrl.collectAsState()
                     val isSpotifyLoggedIn by SpotifyAuthManager.isLoggedIn.collectAsState()
@@ -1913,9 +1914,9 @@ class MainActivity : ComponentActivity() {
                     }
 
                     AnimatedVisibility(
-                        visible = !onboardingCompleted,
-                        enter = fadeIn(tween(200)),
-                        exit = fadeOut(tween(350)),
+                        visible = onboardingCompletedState == false,
+                        enter = fadeIn(tween(240)),
+                        exit = fadeOut(tween(320)),
                         modifier = Modifier
                             .fillMaxSize()
                             .zIndex(500f),

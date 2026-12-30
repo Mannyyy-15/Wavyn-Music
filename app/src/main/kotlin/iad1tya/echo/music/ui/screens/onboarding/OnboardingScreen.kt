@@ -5,8 +5,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -14,6 +19,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -50,17 +56,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Lyrics
-import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Search
@@ -96,6 +97,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -137,15 +139,18 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private const val TOTAL_STEPS = 5
 
-private val BgDark = Color(0xFF0E1117)
-private val SurfaceCard = Color(0xFF161B26)
-private val SurfaceCardElevated = Color(0xFF1D2433)
-private val BorderSubtle = Color(0xFF283145)
-private val AccentPrimary = Color(0xFF7C6CFF)
-private val AccentSecondary = Color(0xFF22D3EE)
-private val AccentGreen = Color(0xFF22C55E)
-private val TextPrimary = Color(0xFFF8FAFC)
-private val TextSecondary = Color(0xFF9AA4B8)
+// Calm, editorial OLED-dark palette
+private val OledBlack = Color(0xFF080A0F)
+private val GlassFill = Color.White.copy(alpha = 0.055f)
+private val GlassFillStrong = Color.White.copy(alpha = 0.09f)
+private val HairlineBorder = Color.White.copy(alpha = 0.11f)
+private val HairlineBorderStrong = Color.White.copy(alpha = 0.24f)
+private val SolidWhite = Color(0xFFF6F7FA)
+private val InkDark = Color(0xFF090B10)
+private val MutedText = Color(0xFF8C94A8)
+private val SubtleAccent = Color(0xFF7B93FF)
+private val ConnectedGreen = Color(0xFF34D399)
+private val DialogSurface = Color(0xFF12151E)
 
 private val AvailableLanguages = listOf(
     "Hindi",
@@ -162,23 +167,23 @@ private val AvailableLanguages = listOf(
 
 private data class GenreOption(
     val name: String,
-    val startColor: Color,
-    val endColor: Color,
+    val tint: Color,
 )
 
+// Muted refined tints — used only as soft corner sheens on dark frosted cards
 private val AvailableGenres = listOf(
-    GenreOption("Bollywood", Color(0xFFEC4899), Color(0xFFF59E0B)),
-    GenreOption("Pop", Color(0xFF8B5CF6), Color(0xFFEC4899)),
-    GenreOption("Hip-Hop", Color(0xFFF97316), Color(0xFFEF4444)),
-    GenreOption("Lo-Fi", Color(0xFF14B8A6), Color(0xFF3B82F6)),
-    GenreOption("Indie", Color(0xFF10B981), Color(0xFF06B6D4)),
-    GenreOption("R&B", Color(0xFF6366F1), Color(0xFFA855F7)),
-    GenreOption("Rock", Color(0xFFEF4444), Color(0xFF991B1B)),
-    GenreOption("EDM", Color(0xFF06B6D4), Color(0xFF3B82F6)),
-    GenreOption("Classical", Color(0xFFD97706), Color(0xFF92400E)),
-    GenreOption("Acoustic", Color(0xFF84CC16), Color(0xFF15803D)),
-    GenreOption("Ghazal", Color(0xFFA855F7), Color(0xFF6D28D9)),
-    GenreOption("Devotional", Color(0xFFF59E0B), Color(0xFFEA580C)),
+    GenreOption("Bollywood", Color(0xFFE06C9F)),
+    GenreOption("Pop", Color(0xFF8E7CFF)),
+    GenreOption("Hip-Hop", Color(0xFFE08B55)),
+    GenreOption("Lo-Fi", Color(0xFF56B4B8)),
+    GenreOption("Indie", Color(0xFF5CC99B)),
+    GenreOption("R&B", Color(0xFF7D85E6)),
+    GenreOption("Rock", Color(0xFFD66A6A)),
+    GenreOption("EDM", Color(0xFF54A8E0)),
+    GenreOption("Classical", Color(0xFFD4A657)),
+    GenreOption("Acoustic", Color(0xFF8DBA6B)),
+    GenreOption("Ghazal", Color(0xFFA97CD6)),
+    GenreOption("Devotional", Color(0xFFD89A5B)),
 )
 
 private data class ArtistChoice(
@@ -199,13 +204,13 @@ private val StarterArtistNames = listOf(
     "Diljit Dosanjh",
 )
 
-private val AvatarGradients = listOf(
-    listOf(Color(0xFF7C3AED), Color(0xFFEC4899)),
-    listOf(Color(0xFF0EA5E9), Color(0xFF22D3EE)),
-    listOf(Color(0xFFF97316), Color(0xFFFACC15)),
-    listOf(Color(0xFF10B981), Color(0xFF06B6D4)),
-    listOf(Color(0xFF6366F1), Color(0xFFA855F7)),
-    listOf(Color(0xFFEF4444), Color(0xFFF43F5E)),
+private val SubtleAvatarTones = listOf(
+    Color(0xFF2B2D42),
+    Color(0xFF263344),
+    Color(0xFF332A3C),
+    Color(0xFF253533),
+    Color(0xFF382F29),
+    Color(0xFF2B2938),
 )
 
 @Composable
@@ -260,58 +265,71 @@ fun OnboardingScreen(
         }
     }
 
-    val glowColorA by animateColorAsState(
+    // Gentle ambient breathing aura (read only inside Canvas draw lambda — zero recomposition)
+    val auraColor by animateColorAsState(
         targetValue = when (currentStep) {
-            0 -> Color(0xFF6366F1)
-            1 -> Color(0xFF3B82F6)
-            2 -> Color(0xFFEC4899)
-            3 -> Color(0xFF10B981)
-            else -> Color(0xFF7C6CFF)
+            0 -> Color(0xFF4F6BFF)
+            1 -> Color(0xFF5D78E8)
+            2 -> Color(0xFF8B6CE8)
+            3 -> Color(0xFF3E9E8C)
+            else -> Color(0xFF5C6CE0)
         },
-        animationSpec = tween(550),
-        label = "glowA",
+        animationSpec = tween(700),
+        label = "auraColor",
     )
-    val glowColorB by animateColorAsState(
-        targetValue = when (currentStep) {
-            0 -> Color(0xFF06B6D4)
-            1 -> Color(0xFF8B5CF6)
-            2 -> Color(0xFFF59E0B)
-            3 -> Color(0xFF06B6D4)
-            else -> Color(0xFF22D3EE)
-        },
-        animationSpec = tween(550),
-        label = "glowB",
+    val infiniteTransition = rememberInfiniteTransition(label = "onboardingAura")
+    val auraBreath = infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "auraBreath",
     )
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(BgDark)
+            .background(OledBlack)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = {},
             ),
     ) {
-        // Subtle mesh-tinted dark gradient backdrop
         Canvas(modifier = Modifier.fillMaxSize()) {
-            drawRect(color = BgDark)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(glowColorA.copy(alpha = 0.22f), Color.Transparent),
-                    center = Offset(size.width * 0.2f, size.height * 0.14f),
-                    radius = size.width * 0.9f,
-                ),
-                center = Offset(size.width * 0.2f, size.height * 0.14f),
-                radius = size.width * 0.9f,
+            val drift = auraBreath.value
+            val primaryCenter = Offset(
+                x = size.width * (0.28f + 0.14f * drift),
+                y = size.height * (0.10f + 0.04f * drift),
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(glowColorB.copy(alpha = 0.15f), Color.Transparent),
-                    center = Offset(size.width * 0.88f, size.height * 0.78f),
+                    colors = listOf(
+                        auraColor.copy(alpha = 0.14f + 0.05f * drift),
+                        Color.Transparent,
+                    ),
+                    center = primaryCenter,
+                    radius = size.width * 0.95f,
+                ),
+                center = primaryCenter,
+                radius = size.width * 0.95f,
+            )
+            val secondaryCenter = Offset(
+                x = size.width * (0.85f - 0.10f * drift),
+                y = size.height * (0.88f - 0.05f * drift),
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF30406E).copy(alpha = 0.12f),
+                        Color.Transparent,
+                    ),
+                    center = secondaryCenter,
                     radius = size.width * 0.85f,
                 ),
-                center = Offset(size.width * 0.88f, size.height * 0.78f),
+                center = secondaryCenter,
                 radius = size.width * 0.85f,
             )
         }
@@ -322,7 +340,6 @@ fun OnboardingScreen(
                 .windowInsetsPadding(WindowInsets.systemBars)
                 .imePadding(),
         ) {
-            // Top bar: Back arrow + sleek segmented progress bar + Skip
             OnboardingTopBar(
                 currentStep = currentStep,
                 totalSteps = TOTAL_STEPS,
@@ -335,13 +352,13 @@ fun OnboardingScreen(
                 transitionSpec = {
                     val forward = targetState > initialState
                     val slideIn = slideInHorizontally(
-                        animationSpec = tween(320, easing = FastOutSlowInEasing),
-                        initialOffsetX = { fullWidth -> if (forward) fullWidth / 4 else -fullWidth / 4 },
-                    ) + fadeIn(tween(260))
+                        animationSpec = tween(300, easing = FastOutSlowInEasing),
+                        initialOffsetX = { fullWidth -> if (forward) fullWidth / 5 else -fullWidth / 5 },
+                    ) + fadeIn(tween(240))
                     val slideOut = slideOutHorizontally(
-                        animationSpec = tween(260, easing = FastOutSlowInEasing),
-                        targetOffsetX = { fullWidth -> if (forward) -fullWidth / 4 else fullWidth / 4 },
-                    ) + fadeOut(tween(180))
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                        targetOffsetX = { fullWidth -> if (forward) -fullWidth / 5 else fullWidth / 5 },
+                    ) + fadeOut(tween(160))
                     slideIn togetherWith slideOut
                 },
                 modifier = Modifier
@@ -468,43 +485,40 @@ private fun OnboardingTopBar(
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back",
-                    tint = TextPrimary,
+                    tint = SolidWhite.copy(alpha = 0.9f),
                 )
             }
         } else {
             Spacer(modifier = Modifier.size(48.dp))
         }
 
-        // Sleek segmented progress bar
+        // Ultra-thin 2.dp hairline progress bar
         Row(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             repeat(totalSteps) { index ->
-                val targetProgress = if (index <= currentStep) 1f else 0f
-                val progress by animateFloatAsState(
-                    targetValue = targetProgress,
-                    animationSpec = tween(300, easing = FastOutSlowInEasing),
-                    label = "segment_$index",
+                val fill by animateFloatAsState(
+                    targetValue = if (index <= currentStep) 1f else 0f,
+                    animationSpec = tween(320, easing = FastOutSlowInEasing),
+                    label = "seg_$index",
                 )
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(4.dp)
+                        .height(2.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.14f)),
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(progress)
-                            .height(4.dp)
+                            .fillMaxWidth(fill)
+                            .height(2.dp)
                             .clip(CircleShape)
-                            .background(
-                                Brush.horizontalGradient(listOf(AccentPrimary, AccentSecondary)),
-                            ),
+                            .background(SolidWhite),
                     )
                 }
             }
@@ -514,7 +528,7 @@ private fun OnboardingTopBar(
             TextButton(onClick = onSkip) {
                 Text(
                     text = "Skip",
-                    color = TextSecondary,
+                    color = MutedText,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Medium,
                 )
@@ -525,7 +539,6 @@ private fun OnboardingTopBar(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WelcomeStep(
     onGetStarted: () -> Unit,
@@ -535,66 +548,45 @@ private fun WelcomeStep(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 16.dp),
+            .padding(horizontal = 28.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.weight(1.1f))
 
-        // Glowing circular Wavyn badge
-        Box(contentAlignment = Alignment.Center) {
-            Box(
-                modifier = Modifier
-                    .size(164.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                AccentPrimary.copy(alpha = 0.38f),
-                                AccentSecondary.copy(alpha = 0.14f),
-                                Color.Transparent,
-                            ),
+        // Sculptural dark frosted logo mark
+        Box(
+            modifier = Modifier
+                .size(96.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.10f),
+                            Color.White.copy(alpha = 0.03f),
                         ),
                     ),
-            )
-            Box(
-                modifier = Modifier
-                    .size(104.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(Color(0xFF1E2235), Color(0xFF131724)),
-                        ),
-                    )
-                    .border(
-                        width = 1.5.dp,
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                AccentPrimary.copy(alpha = 0.75f),
-                                AccentSecondary.copy(alpha = 0.55f),
-                            ),
-                        ),
-                        shape = CircleShape,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.wavyn_logo_white),
-                    contentDescription = "Wavyn Music",
-                    modifier = Modifier.size(64.dp),
-                    contentScale = ContentScale.Fit,
                 )
-            }
+                .border(0.5.dp, HairlineBorderStrong, RoundedCornerShape(28.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.wavyn_logo_white),
+                contentDescription = "Wavyn Music",
+                modifier = Modifier.size(54.dp),
+                contentScale = ContentScale.Fit,
+            )
         }
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(34.dp))
 
         Text(
-            text = "Your music,\ntuned to you",
-            color = TextPrimary,
+            text = "Music, tuned\nto you.",
+            color = SolidWhite,
             style = MaterialTheme.typography.displaySmall.copy(
-                fontWeight = FontWeight.ExtraBold,
-                lineHeight = 40.sp,
-                letterSpacing = (-0.8).sp,
+                fontSize = 38.sp,
+                fontWeight = FontWeight.Bold,
+                lineHeight = 42.sp,
+                letterSpacing = (-1.1).sp,
             ),
             textAlign = TextAlign.Center,
         )
@@ -602,34 +594,35 @@ private fun WelcomeStep(
         Spacer(modifier = Modifier.height(14.dp))
 
         Text(
-            text = "Ad-free streaming, synced lyrics, offline downloads, and Listen Together — all in one place.",
-            color = TextSecondary,
-            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 23.sp),
+            text = "Ad-free streaming, synced lyrics, offline downloads, and Listen Together — effortlessly in one app.",
+            color = MutedText,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+            ),
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 8.dp),
+            modifier = Modifier.padding(horizontal = 6.dp),
         )
 
-        Spacer(modifier = Modifier.height(26.dp))
+        Spacer(modifier = Modifier.height(28.dp))
 
-        // 3 clean subtle pill highlights
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            HighlightPill(icon = Icons.Rounded.AutoAwesome, label = "Ad-free Audio")
-            HighlightPill(icon = Icons.Rounded.Lyrics, label = "Synced Lyrics")
-            HighlightPill(icon = Icons.Rounded.Groups, label = "Listen Together")
-        }
+        Text(
+            text = "Ad-free  ·  Synced lyrics  ·  Party sync",
+            color = SolidWhite.copy(alpha = 0.55f),
+            style = MaterialTheme.typography.labelMedium.copy(
+                letterSpacing = 0.4.sp,
+            ),
+            textAlign = TextAlign.Center,
+        )
 
-        Spacer(modifier = Modifier.weight(1.2f))
+        Spacer(modifier = Modifier.weight(1.3f))
 
-        PrimaryPillButton(
-            text = "Get Started",
+        PrimaryWhitePillButton(
+            text = "Get started",
             onClick = onGetStarted,
         )
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
         Row(
             horizontalArrangement = Arrangement.Center,
@@ -638,60 +631,31 @@ private fun WelcomeStep(
         ) {
             Text(
                 text = "By continuing, view our ",
-                color = TextSecondary.copy(alpha = 0.8f),
+                color = MutedText.copy(alpha = 0.85f),
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(
                 text = "Terms",
-                color = AccentSecondary,
+                color = SolidWhite.copy(alpha = 0.88f),
                 style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.clickable(onClick = onOpenTerms),
             )
             Text(
                 text = " & ",
-                color = TextSecondary.copy(alpha = 0.8f),
+                color = MutedText.copy(alpha = 0.85f),
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(
-                text = "Privacy Policy",
-                color = AccentSecondary,
+                text = "Privacy",
+                color = SolidWhite.copy(alpha = 0.88f),
                 style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier.clickable(onClick = onOpenPrivacy),
             )
         }
 
         Spacer(modifier = Modifier.height(8.dp))
-    }
-}
-
-@Composable
-private fun HighlightPill(
-    icon: ImageVector,
-    label: String,
-) {
-    Row(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.06f))
-            .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = AccentSecondary,
-            modifier = Modifier.size(15.dp),
-        )
-        Text(
-            text = label,
-            color = TextPrimary.copy(alpha = 0.92f),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
-        )
     }
 }
 
@@ -712,16 +676,16 @@ private fun AccountStep(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 12.dp),
+                .padding(horizontal = 24.dp, vertical = 16.dp),
         ) {
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
                 text = "Make it yours",
-                color = TextPrimary,
+                color = SolidWhite,
                 style = MaterialTheme.typography.headlineMedium.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.5).sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.7).sp,
                 ),
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -729,26 +693,20 @@ private fun AccountStep(
                 text = if (firebaseUser != null) {
                     "Your Wavyn account is connected and ready."
                 } else {
-                    "Sign in to sync your profile, or jump right in as a guest."
+                    "Sign in to sync your profile, or continue seamlessly as a guest."
                 },
-                color = TextSecondary,
-                style = MaterialTheme.typography.bodyMedium,
+                color = MutedText,
+                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
             )
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(32.dp))
 
             if (firebaseUser != null) {
-                // Sleek signed-in profile card
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = SurfaceCard,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(
-                            1.dp,
-                            AccentGreen.copy(alpha = 0.35f),
-                            RoundedCornerShape(24.dp),
-                        ),
+                    shape = RoundedCornerShape(22.dp),
+                    color = GlassFill,
+                    border = BorderStroke(0.5.dp, ConnectedGreen.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
                         modifier = Modifier
@@ -759,11 +717,9 @@ private fun AccountStep(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(58.dp)
+                                .size(54.dp)
                                 .clip(CircleShape)
-                                .background(
-                                    Brush.linearGradient(listOf(AccentPrimary, AccentSecondary)),
-                                ),
+                                .background(GlassFillStrong),
                             contentAlignment = Alignment.Center,
                         ) {
                             val initial = (firebaseUser.displayName ?: firebaseUser.email ?: "W")
@@ -772,9 +728,9 @@ private fun AccountStep(
                                 ?.uppercase() ?: "W"
                             Text(
                                 text = initial,
-                                color = Color.White,
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Bold,
+                                color = SolidWhite,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.SemiBold,
                             )
                             firebaseUser.photoUrl?.let { photoUri ->
                                 AsyncImage(
@@ -789,9 +745,9 @@ private fun AccountStep(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = firebaseUser.displayName?.takeIf { it.isNotBlank() } ?: "Wavyn Listener",
-                                color = TextPrimary,
+                                color = SolidWhite,
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -800,7 +756,7 @@ private fun AccountStep(
                                 ?: "Signed in"
                             Text(
                                 text = subtitle,
-                                color = TextSecondary,
+                                color = MutedText,
                                 style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -810,21 +766,21 @@ private fun AccountStep(
                         Icon(
                             imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = "Signed in",
-                            tint = AccentGreen,
-                            modifier = Modifier.size(28.dp),
+                            tint = ConnectedGreen,
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }
             } else {
-                // Continue with Google
+                // Google Sign-In
                 Button(
                     onClick = onGoogleSignIn,
                     enabled = !isGoogleLoading,
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White,
-                        contentColor = Color(0xFF0E1117),
-                        disabledContainerColor = Color.White.copy(alpha = 0.6f),
+                        containerColor = SolidWhite,
+                        contentColor = InkDark,
+                        disabledContainerColor = SolidWhite.copy(alpha = 0.55f),
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -832,41 +788,41 @@ private fun AccountStep(
                 ) {
                     if (isGoogleLoading) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            color = Color(0xFF0E1117),
-                            strokeWidth = 2.4.dp,
+                            modifier = Modifier.size(20.dp),
+                            color = InkDark,
+                            strokeWidth = 2.2.dp,
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = "Connecting…",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     } else {
                         Icon(
                             imageVector = Icons.Rounded.VerifiedUser,
                             contentDescription = null,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = "Continue with Google",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Outlined Email or Phone button
                 OutlinedButton(
                     onClick = onEmailOrPhone,
                     shape = CircleShape,
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = TextPrimary,
+                        containerColor = GlassFill,
+                        contentColor = SolidWhite,
                     ),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle),
+                    border = BorderStroke(0.5.dp, HairlineBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp),
@@ -874,20 +830,19 @@ private fun AccountStep(
                     Icon(
                         imageVector = Icons.Rounded.Email,
                         contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = TextPrimary,
+                        modifier = Modifier.size(18.dp),
+                        tint = SolidWhite.copy(alpha = 0.9f),
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = "Email or Phone",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                     )
                 }
 
-                Spacer(modifier = Modifier.height(26.dp))
+                Spacer(modifier = Modifier.height(28.dp))
 
-                // Subtle divider
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -895,16 +850,18 @@ private fun AccountStep(
                 ) {
                     HorizontalDivider(
                         modifier = Modifier.weight(1f),
-                        color = BorderSubtle,
+                        color = HairlineBorder,
+                        thickness = 0.5.dp,
                     )
                     Text(
-                        text = "or continue as guest",
-                        color = TextSecondary,
-                        style = MaterialTheme.typography.labelMedium,
+                        text = "OR CONTINUE AS GUEST",
+                        color = MutedText.copy(alpha = 0.8f),
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
                     )
                     HorizontalDivider(
                         modifier = Modifier.weight(1f),
-                        color = BorderSubtle,
+                        color = HairlineBorder,
+                        thickness = 0.5.dp,
                     )
                 }
 
@@ -913,12 +870,12 @@ private fun AccountStep(
                 OutlinedTextField(
                     value = guestName,
                     onValueChange = onGuestNameChange,
-                    placeholder = { Text("Your name", color = TextSecondary) },
+                    placeholder = { Text("Your name (optional)", color = MutedText) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.Person,
                             contentDescription = null,
-                            tint = TextSecondary,
+                            tint = MutedText,
                         )
                     },
                     singleLine = true,
@@ -926,13 +883,13 @@ private fun AccountStep(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = SurfaceCard,
-                        unfocusedContainerColor = SurfaceCard,
-                        focusedBorderColor = AccentPrimary,
-                        unfocusedBorderColor = BorderSubtle,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary,
-                        cursorColor = AccentSecondary,
+                        focusedContainerColor = GlassFillStrong,
+                        unfocusedContainerColor = GlassFill,
+                        focusedBorderColor = HairlineBorderStrong,
+                        unfocusedBorderColor = HairlineBorder,
+                        focusedTextColor = SolidWhite,
+                        unfocusedTextColor = SolidWhite,
+                        cursorColor = SolidWhite,
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -941,21 +898,15 @@ private fun AccountStep(
             Spacer(modifier = Modifier.height(20.dp))
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(BgDark.copy(alpha = 0.92f))
-                .padding(horizontal = 24.dp, vertical = 14.dp),
-        ) {
-            PrimaryPillButton(
-                text = "Continue",
-                onClick = {
-                    focusManager.clearFocus()
-                    onContinue()
-                },
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-        }
+        BottomActionBar(
+            helperText = if (firebaseUser != null) "Synced with Firebase" else "You can sign in anytime in Settings",
+            helperHighlight = firebaseUser != null,
+            buttonText = "Continue",
+            onButtonClick = {
+                focusManager.clearFocus()
+                onContinue()
+            },
+        )
     }
 }
 
@@ -977,30 +928,32 @@ private fun TasteStep(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp),
         ) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Text(
                 text = "What do you love?",
-                color = TextPrimary,
+                color = SolidWhite,
                 style = MaterialTheme.typography.headlineMedium.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.5).sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.7).sp,
                 ),
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Pick languages and moods so your Home feed starts strong.",
-                color = TextSecondary,
+                text = "Pick languages and moods so your Home feed starts personalized.",
+                color = MutedText,
                 style = MaterialTheme.typography.bodyMedium,
             )
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
             Text(
-                text = "Languages",
-                color = TextPrimary,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                text = "LANGUAGES",
+                color = MutedText,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    letterSpacing = 1.0.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
             )
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -1012,20 +965,20 @@ private fun TasteStep(
                 AvailableLanguages.forEach { language ->
                     val isSelected = selectedLanguages.contains(language)
                     val bgColor by animateColorAsState(
-                        targetValue = if (isSelected) AccentPrimary.copy(alpha = 0.24f) else SurfaceCard,
-                        animationSpec = tween(220),
+                        targetValue = if (isSelected) SolidWhite else GlassFill,
+                        animationSpec = tween(180),
                         label = "langBg_$language",
                     )
                     val borderColor by animateColorAsState(
-                        targetValue = if (isSelected) AccentPrimary else BorderSubtle,
-                        animationSpec = tween(220),
+                        targetValue = if (isSelected) SolidWhite else HairlineBorder,
+                        animationSpec = tween(180),
                         label = "langBorder_$language",
                     )
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(bgColor)
-                            .border(1.dp, borderColor, CircleShape)
+                            .border(0.5.dp, borderColor, CircleShape)
                             .clickable { onToggleLanguage(language) }
                             .padding(horizontal = 15.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1035,13 +988,13 @@ private fun TasteStep(
                             Icon(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = null,
-                                tint = AccentSecondary,
-                                modifier = Modifier.size(15.dp),
+                                tint = InkDark,
+                                modifier = Modifier.size(14.dp),
                             )
                         }
                         Text(
                             text = language,
-                            color = if (isSelected) TextPrimary else TextSecondary,
+                            color = if (isSelected) InkDark else SolidWhite.copy(alpha = 0.85f),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         )
@@ -1049,13 +1002,15 @@ private fun TasteStep(
                 }
             }
 
-            Spacer(modifier = Modifier.height(26.dp))
+            Spacer(modifier = Modifier.height(28.dp))
 
             Text(
-                text = "Genres",
-                color = TextPrimary,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                text = "GENRES",
+                color = MutedText,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    letterSpacing = 1.0.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
             )
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -1082,17 +1037,16 @@ private fun TasteStep(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(24.dp))
         }
 
-        // Sticky bottom CTA bar
         BottomActionBar(
             helperText = if (totalSelected >= 2) {
-                "$totalSelected selected · Looking great!"
+                "$totalSelected selected"
             } else {
-                "Select 2+ to personalize your feed"
+                "Select 2 or more for better picks"
             },
-            helperAccent = totalSelected >= 2,
+            helperHighlight = totalSelected >= 2,
             buttonText = "Continue",
             onButtonClick = onContinue,
         )
@@ -1107,30 +1061,43 @@ private fun GenreCard(
     modifier: Modifier = Modifier,
 ) {
     val scale by animateFloatAsState(
-        targetValue = if (selected) 0.97f else 1f,
+        targetValue = if (selected) 0.975f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "genreScale_${genre.name}",
     )
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) genre.tint.copy(alpha = 0.22f) else GlassFill,
+        animationSpec = tween(200),
+        label = "genreBg_${genre.name}",
+    )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.08f),
-        animationSpec = tween(220),
+        targetValue = if (selected) SolidWhite.copy(alpha = 0.72f) else HairlineBorder,
+        animationSpec = tween(200),
         label = "genreBorder_${genre.name}",
     )
 
     Box(
         modifier = modifier
             .scale(scale)
-            .height(64.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        genre.startColor.copy(alpha = if (selected) 0.85f else 0.34f),
-                        genre.endColor.copy(alpha = if (selected) 0.78f else 0.22f),
+            .height(60.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(bgColor)
+            .drawBehind {
+                // Soft editorial color sheen in the bottom-right corner
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            genre.tint.copy(alpha = if (selected) 0.34f else 0.16f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(size.width * 0.92f, size.height * 0.92f),
+                        radius = size.width * 0.65f,
                     ),
-                ),
-            )
-            .border(1.2.dp, borderColor, RoundedCornerShape(18.dp))
+                    center = Offset(size.width * 0.92f, size.height * 0.92f),
+                    radius = size.width * 0.65f,
+                )
+            }
+            .border(if (selected) 1.dp else 0.5.dp, borderColor, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.CenterStart,
@@ -1142,25 +1109,25 @@ private fun GenreCard(
         ) {
             Text(
                 text = genre.name,
-                color = Color.White,
+                color = SolidWhite,
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (selected) {
                 Box(
                     modifier = Modifier
-                        .size(22.dp)
+                        .size(20.dp)
                         .clip(CircleShape)
-                        .background(Color.White),
+                        .background(SolidWhite),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = "Selected",
-                        tint = Color(0xFF0E1117),
-                        modifier = Modifier.size(14.dp),
+                        tint = InkDark,
+                        modifier = Modifier.size(13.dp),
                     )
                 }
             }
@@ -1189,7 +1156,6 @@ private fun ArtistsStep(
     }
     var searchResults by remember { mutableStateOf<List<ArtistChoice>>(emptyList()) }
 
-    // Enrich curated starter artists with real YouTube Music avatars quickly (with timeout)
     LaunchedEffect(Unit) {
         val enriched = withContext(Dispatchers.IO) {
             withTimeoutOrNull(4500L) {
@@ -1219,7 +1185,6 @@ private fun ArtistsStep(
         }
     }
 
-    // Debounced live artist search
     LaunchedEffect(searchQuery) {
         val trimmed = searchQuery.trim()
         if (trimmed.isBlank()) {
@@ -1228,7 +1193,7 @@ private fun ArtistsStep(
             return@LaunchedEffect
         }
         isSearching = true
-        delay(400L)
+        delay(380L)
         val results = withContext(Dispatchers.IO) {
             YouTube.search(trimmed, YouTube.SearchFilter.FILTER_ARTIST)
                 .getOrNull()
@@ -1250,33 +1215,33 @@ private fun ArtistsStep(
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp),
         ) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "Pick your artists",
-                color = TextPrimary,
+                color = SolidWhite,
                 style = MaterialTheme.typography.headlineMedium.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.5).sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.7).sp,
                 ),
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Choose artists you like for sharper recommendations.",
-                color = TextSecondary,
+                text = "Choose a few favorites to sharpen your recommendations.",
+                color = MutedText,
                 style = MaterialTheme.typography.bodyMedium,
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search artists…", color = TextSecondary) },
+                placeholder = { Text("Search artists", color = MutedText) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = null,
-                        tint = TextSecondary,
+                        tint = MutedText,
                     )
                 },
                 trailingIcon = {
@@ -1285,7 +1250,7 @@ private fun ArtistsStep(
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "Clear",
-                                tint = TextSecondary,
+                                tint = MutedText,
                             )
                         }
                     }
@@ -1295,19 +1260,19 @@ private fun ArtistsStep(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = SurfaceCard,
-                    unfocusedContainerColor = SurfaceCard,
-                    focusedBorderColor = AccentPrimary,
-                    unfocusedBorderColor = BorderSubtle,
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary,
-                    cursorColor = AccentSecondary,
+                    focusedContainerColor = GlassFillStrong,
+                    unfocusedContainerColor = GlassFill,
+                    focusedBorderColor = HairlineBorderStrong,
+                    unfocusedBorderColor = HairlineBorder,
+                    focusedTextColor = SolidWhite,
+                    unfocusedTextColor = SolidWhite,
+                    cursorColor = SolidWhite,
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
         Box(
             modifier = Modifier
@@ -1316,7 +1281,10 @@ private fun ArtistsStep(
         ) {
             if (isSearching) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = AccentSecondary)
+                    CircularProgressIndicator(
+                        color = SolidWhite.copy(alpha = 0.85f),
+                        strokeWidth = 2.dp,
+                    )
                 }
             } else if (displayedArtists.isEmpty() && searchQuery.isNotBlank()) {
                 Box(
@@ -1327,7 +1295,7 @@ private fun ArtistsStep(
                 ) {
                     Text(
                         text = "No artists found for \"$searchQuery\".",
-                        color = TextSecondary,
+                        color = MutedText,
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center,
                     )
@@ -1337,7 +1305,7 @@ private fun ArtistsStep(
                     columns = GridCells.Fixed(3),
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(
@@ -1358,8 +1326,12 @@ private fun ArtistsStep(
         }
 
         BottomActionBar(
-            helperText = "Selected: $selectedCount · Pick 3+ for best picks",
-            helperAccent = selectedCount >= 3,
+            helperText = if (selectedCount >= 3) {
+                "$selectedCount artists selected"
+            } else {
+                "Selected: $selectedCount · Pick 3+ for best picks"
+            },
+            helperHighlight = selectedCount >= 3,
             buttonText = "Continue",
             onButtonClick = {
                 focusManager.clearFocus()
@@ -1376,16 +1348,16 @@ private fun ArtistAvatarCard(
     onClick: () -> Unit,
 ) {
     val scale by animateFloatAsState(
-        targetValue = if (selected) 1.05f else 1f,
+        targetValue = if (selected) 1.04f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium,
         ),
         label = "artistScale_${artist.name}",
     )
-    val gradient = remember(artist.name) {
-        val index = kotlin.math.abs(artist.name.hashCode()) % AvatarGradients.size
-        AvatarGradients[index]
+    val tone = remember(artist.name) {
+        val index = kotlin.math.abs(artist.name.hashCode()) % SubtleAvatarTones.size
+        SubtleAvatarTones[index]
     }
     val initials = remember(artist.name) {
         artist.name
@@ -1418,21 +1390,19 @@ private fun ArtistAvatarCard(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CircleShape)
-                    .background(Brush.linearGradient(gradient))
-                    .then(
-                        if (selected) {
-                            Modifier.border(2.5.dp, AccentGreen, CircleShape)
-                        } else {
-                            Modifier.border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                        },
+                    .background(tone)
+                    .border(
+                        width = if (selected) 2.dp else 0.5.dp,
+                        color = if (selected) SolidWhite else HairlineBorder,
+                        shape = CircleShape,
                     ),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = initials,
-                    color = Color.White,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    color = SolidWhite.copy(alpha = 0.85f),
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
                 )
                 if (!artist.thumbnailUrl.isNullOrBlank()) {
                     AsyncImage(
@@ -1449,17 +1419,17 @@ private fun ArtistAvatarCard(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(2.dp)
-                        .size(26.dp)
+                        .size(24.dp)
                         .clip(CircleShape)
-                        .background(AccentGreen)
-                        .border(2.dp, BgDark, CircleShape),
+                        .background(SolidWhite)
+                        .border(2.dp, OledBlack, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = "Selected",
-                        tint = Color(0xFF0E1117),
-                        modifier = Modifier.size(15.dp),
+                        tint = InkDark,
+                        modifier = Modifier.size(14.dp),
                     )
                 }
             }
@@ -1469,9 +1439,9 @@ private fun ArtistAvatarCard(
 
         Text(
             text = artist.name,
-            color = if (selected) TextPrimary else TextSecondary,
+            color = if (selected) SolidWhite else MutedText,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -1495,50 +1465,48 @@ private fun TermsAndReadyStep(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp),
         ) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Almost ready",
-                color = TextPrimary,
+                text = "You're all set",
+                color = SolidWhite,
                 style = MaterialTheme.typography.headlineMedium.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.5).sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.7).sp,
                 ),
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "A quick summary of how Wavyn works and protects your privacy.",
-                color = TextSecondary,
+                text = "Review how Wavyn handles playback, storage, and your privacy.",
+                color = MutedText,
                 style = MaterialTheme.typography.bodyMedium,
             )
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(26.dp))
 
             LegalSummaryCard(
                 icon = Icons.Rounded.Description,
                 title = "Terms & Conditions",
-                subtitle = "Streaming access via YouTube Music, fair usage, and optional accounts.",
+                subtitle = "Streaming via YouTube Music, fair usage, and optional accounts.",
                 onClick = onOpenTerms,
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             LegalSummaryCard(
                 icon = Icons.Rounded.PrivacyTip,
                 title = "Privacy Policy",
-                subtitle = "Optional Firebase profile sync, automatic crash logs, and we never sell personal data.",
+                subtitle = "Optional Firebase sync, diagnostic logs, and zero data selling.",
                 onClick = onOpenPrivacy,
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Download Permission note
             Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = SurfaceCard,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, BorderSubtle, RoundedCornerShape(20.dp)),
+                shape = RoundedCornerShape(18.dp),
+                color = GlassFill,
+                border = BorderStroke(0.5.dp, HairlineBorder),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
                     modifier = Modifier.padding(16.dp),
@@ -1547,51 +1515,45 @@ private fun TermsAndReadyStep(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
-                            .background(AccentSecondary.copy(alpha = 0.14f)),
+                            .background(GlassFillStrong),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Storage,
                             contentDescription = null,
-                            tint = AccentSecondary,
-                            modifier = Modifier.size(20.dp),
+                            tint = SolidWhite.copy(alpha = 0.85f),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = "Downloads & Notifications",
-                                color = TextPrimary,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "On Android 13+, offline tracks are stored safely in app-private storage — no broad storage permission required. Notification permission is only requested when you start a download.",
-                            color = TextSecondary,
+                            text = "Downloads & Notifications",
+                            color = SolidWhite,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = "Offline tracks stay in app-private storage on Android 13+. No broad storage permission is needed.",
+                            color = MutedText,
                             style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
-            // Required Terms checkbox
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(if (termsAccepted) AccentPrimary.copy(alpha = 0.14f) else SurfaceCard)
+                    .background(if (termsAccepted) GlassFillStrong else GlassFill)
                     .border(
-                        1.dp,
-                        if (termsAccepted) AccentPrimary.copy(alpha = 0.65f) else BorderSubtle,
+                        0.5.dp,
+                        if (termsAccepted) SolidWhite.copy(alpha = 0.55f) else HairlineBorder,
                         RoundedCornerShape(16.dp),
                     )
                     .clickable { onTermsAcceptedChange(!termsAccepted) }
@@ -1602,15 +1564,15 @@ private fun TermsAndReadyStep(
                     checked = termsAccepted,
                     onCheckedChange = onTermsAcceptedChange,
                     colors = CheckboxDefaults.colors(
-                        checkedColor = AccentPrimary,
-                        uncheckedColor = TextSecondary,
-                        checkmarkColor = Color.White,
+                        checkedColor = SolidWhite,
+                        uncheckedColor = MutedText,
+                        checkmarkColor = InkDark,
                     ),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "I agree to the Terms & Conditions and Privacy Policy",
-                    color = TextPrimary,
+                    color = SolidWhite,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f),
@@ -1623,11 +1585,15 @@ private fun TermsAndReadyStep(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(BgDark.copy(alpha = 0.92f))
-                .padding(horizontal = 24.dp, vertical = 14.dp),
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, OledBlack.copy(alpha = 0.94f), OledBlack),
+                    ),
+                )
+                .padding(horizontal = 24.dp, vertical = 16.dp),
         ) {
-            PrimaryPillButton(
-                text = if (isSaving) "Setting up…" else "Start Listening",
+            PrimaryWhitePillButton(
+                text = if (isSaving) "Setting up…" else "Start listening",
                 enabled = termsAccepted && !isSaving,
                 isLoading = isSaving,
                 onClick = onStartListening,
@@ -1645,11 +1611,11 @@ private fun LegalSummaryCard(
     onClick: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = SurfaceCardElevated,
+        shape = RoundedCornerShape(18.dp),
+        color = GlassFill,
+        border = BorderStroke(0.5.dp, HairlineBorder),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, BorderSubtle, RoundedCornerShape(20.dp))
             .clickable(onClick = onClick),
     ) {
         Row(
@@ -1659,29 +1625,29 @@ private fun LegalSummaryCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
-                    .background(AccentPrimary.copy(alpha = 0.16f)),
+                    .background(GlassFillStrong),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = AccentPrimary,
-                    modifier = Modifier.size(20.dp),
+                    tint = SolidWhite.copy(alpha = 0.85f),
+                    modifier = Modifier.size(18.dp),
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    color = TextPrimary,
+                    color = SolidWhite,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    color = TextSecondary,
+                    color = MutedText,
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -1690,7 +1656,7 @@ private fun LegalSummaryCard(
             Icon(
                 imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = "Read more",
-                tint = TextSecondary,
+                tint = MutedText,
             )
         }
     }
@@ -1699,7 +1665,7 @@ private fun LegalSummaryCard(
 @Composable
 private fun BottomActionBar(
     helperText: String,
-    helperAccent: Boolean,
+    helperHighlight: Boolean,
     buttonText: String,
     onButtonClick: () -> Unit,
 ) {
@@ -1708,7 +1674,7 @@ private fun BottomActionBar(
             .fillMaxWidth()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, BgDark.copy(alpha = 0.96f), BgDark),
+                    colors = listOf(Color.Transparent, OledBlack.copy(alpha = 0.96f), OledBlack),
                 ),
             )
             .padding(horizontal = 24.dp, vertical = 14.dp),
@@ -1716,12 +1682,12 @@ private fun BottomActionBar(
     ) {
         Text(
             text = helperText,
-            color = if (helperAccent) AccentSecondary else TextSecondary,
+            color = if (helperHighlight) SolidWhite.copy(alpha = 0.85f) else MutedText,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (helperAccent) FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = if (helperHighlight) FontWeight.Medium else FontWeight.Normal,
         )
         Spacer(modifier = Modifier.height(10.dp))
-        PrimaryPillButton(
+        PrimaryWhitePillButton(
             text = buttonText,
             onClick = onButtonClick,
         )
@@ -1729,7 +1695,7 @@ private fun BottomActionBar(
 }
 
 @Composable
-private fun PrimaryPillButton(
+private fun PrimaryWhitePillButton(
     text: String,
     onClick: () -> Unit,
     enabled: Boolean = true,
@@ -1740,10 +1706,10 @@ private fun PrimaryPillButton(
         enabled = enabled,
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = AccentPrimary,
-            contentColor = Color.White,
-            disabledContainerColor = SurfaceCardElevated,
-            disabledContentColor = TextSecondary.copy(alpha = 0.6f),
+            containerColor = SolidWhite,
+            contentColor = InkDark,
+            disabledContainerColor = GlassFillStrong,
+            disabledContentColor = MutedText.copy(alpha = 0.6f),
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -1751,17 +1717,17 @@ private fun PrimaryPillButton(
     ) {
         if (isLoading) {
             CircularProgressIndicator(
-                modifier = Modifier.size(20.dp),
-                color = Color.White,
-                strokeWidth = 2.2.dp,
+                modifier = Modifier.size(19.dp),
+                color = InkDark,
+                strokeWidth = 2.dp,
             )
             Spacer(modifier = Modifier.width(10.dp))
         }
         Text(
             text = text,
             style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.2.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.1.sp,
         )
     }
 }
@@ -1822,15 +1788,15 @@ private fun LegalDocumentDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = SurfaceCard,
-        titleContentColor = TextPrimary,
-        textContentColor = TextSecondary,
-        shape = RoundedCornerShape(24.dp),
+        containerColor = DialogSurface,
+        titleContentColor = SolidWhite,
+        textContentColor = MutedText,
+        shape = RoundedCornerShape(22.dp),
         title = {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
             )
         },
         text = {
@@ -1842,7 +1808,7 @@ private fun LegalDocumentDialog(
                 Text(
                     text = body,
                     style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
-                    color = TextSecondary,
+                    color = MutedText,
                 )
             }
         },
@@ -1850,8 +1816,8 @@ private fun LegalDocumentDialog(
             TextButton(onClick = onDismiss) {
                 Text(
                     text = "Close",
-                    color = AccentSecondary,
-                    fontWeight = FontWeight.Bold,
+                    color = SolidWhite,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
         },
