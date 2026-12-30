@@ -1,27 +1,28 @@
 package iad1tya.echo.music.lyrics
 
-import iad1tya.echo.music.lyrics.simpmusic.SimpMusicLyricsProvider
-
 import android.content.Context
 import android.util.LruCache
+import dagger.hilt.android.qualifiers.ApplicationContext
 import iad1tya.echo.music.constants.PreferredLyricsProvider
 import iad1tya.echo.music.constants.PreferredLyricsProviderKey
 import iad1tya.echo.music.db.entities.LyricsEntity.Companion.LYRICS_NOT_FOUND
 import iad1tya.echo.music.extensions.toEnum
+import iad1tya.echo.music.lyrics.simpmusic.SimpMusicLyricsProvider
 import iad1tya.echo.music.models.MediaMetadata
+import iad1tya.echo.music.utils.NetworkConnectivityObserver
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.reportException
-import iad1tya.echo.music.utils.NetworkConnectivityObserver
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import timber.log.Timber
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 class LyricsHelper
@@ -38,8 +39,12 @@ constructor(
             SimpMusicLyricsProvider,
             KuGouLyricsProvider,
             YouTubeSubtitleLyricsProvider,
-            YouTubeLyricsProvider
+            YouTubeLyricsProvider,
         )
+
+    // Rate-limit / error cooldown per provider so a 403/429 or hanging endpoint
+    // never stalls lyrics loading for subsequent tracks.
+    private val providerCooldownUntilMs = ConcurrentHashMap<String, Long>()
 
     val preferred =
         context.dataStore.data
@@ -55,7 +60,7 @@ constructor(
                         BetterLyricsProvider,
                         LyricsPlusProvider,
                         YouTubeSubtitleLyricsProvider,
-                        YouTubeLyricsProvider
+                        YouTubeLyricsProvider,
                     )
                     PreferredLyricsProvider.SIMPMUSIC -> listOf(
                         SimpMusicLyricsProvider,
@@ -64,7 +69,7 @@ constructor(
                         BetterLyricsProvider,
                         LyricsPlusProvider,
                         YouTubeSubtitleLyricsProvider,
-                        YouTubeLyricsProvider
+                        YouTubeLyricsProvider,
                     )
                     PreferredLyricsProvider.KUGOU -> listOf(
                         KuGouLyricsProvider,
@@ -73,7 +78,7 @@ constructor(
                         BetterLyricsProvider,
                         LyricsPlusProvider,
                         YouTubeSubtitleLyricsProvider,
-                        YouTubeLyricsProvider
+                        YouTubeLyricsProvider,
                     )
                     PreferredLyricsProvider.BETTERLYRICS -> listOf(
                         BetterLyricsProvider,
@@ -82,7 +87,7 @@ constructor(
                         KuGouLyricsProvider,
                         LyricsPlusProvider,
                         YouTubeSubtitleLyricsProvider,
-                        YouTubeLyricsProvider
+                        YouTubeLyricsProvider,
                     )
                     PreferredLyricsProvider.LYRICSPLUS -> listOf(
                         LyricsPlusProvider,
@@ -91,7 +96,7 @@ constructor(
                         SimpMusicLyricsProvider,
                         KuGouLyricsProvider,
                         YouTubeSubtitleLyricsProvider,
-                        YouTubeLyricsProvider
+                        YouTubeLyricsProvider,
                     )
                 }
             }
@@ -99,6 +104,33 @@ constructor(
     private val lyricsCache = LruCache<String, LyricsFetchResult>(MAX_CACHE_SIZE)
     private val allLyricsCache = LruCache<String, List<LyricsResult>>(MAX_CACHE_SIZE)
     private var currentLyricsJob: Job? = null
+
+    private fun isProviderCoolingDown(name: String): Boolean {
+        val until = providerCooldownUntilMs[name] ?: return false
+        if (System.currentTimeMillis() >= until) {
+            providerCooldownUntilMs.remove(name)
+            return false
+        }
+        return true
+    }
+
+    private fun shouldCooldownProvider(err: Throwable): Boolean {
+        val msg = err.message.orEmpty()
+        return msg.contains("429") ||
+            msg.contains("403") ||
+            msg.contains("503") ||
+            msg.contains("502") ||
+            msg.contains("timeout", ignoreCase = true) ||
+            err is java.net.SocketTimeoutException
+    }
+
+    private fun isExpectedLyricsMiss(err: Throwable): Boolean {
+        val msg = err.message.orEmpty()
+        return msg.contains("No lyrics found", ignoreCase = true) ||
+            msg.contains("Lyrics unavailable", ignoreCase = true) ||
+            msg.contains("404") ||
+            msg.contains("Not found", ignoreCase = true)
+    }
 
     suspend fun getLyrics(mediaMetadata: MediaMetadata): String {
         return getLyricsWithProvider(mediaMetadata).lyrics
@@ -108,44 +140,61 @@ constructor(
         currentLyricsJob?.cancel()
 
         val cached = lyricsCache.get(mediaMetadata.id)
-        if (cached != null) {
+        if (cached != null && cached.lyrics != LYRICS_NOT_FOUND) {
             return cached
         }
 
-        // Check network connectivity before making network requests
-        // Use synchronous check as fallback if flow doesn't emit
         val isNetworkAvailable = try {
             networkConnectivity.isCurrentlyConnected()
-        } catch (e: Exception) {
-            // If network check fails, try to proceed anyway
+        } catch (_: Exception) {
             true
         }
-        
+
         if (!isNetworkAvailable) {
-            // Still proceed but return not found to avoid hanging
             return LyricsFetchResult(LYRICS_NOT_FOUND, "Unknown")
         }
 
         val scope = CoroutineScope(SupervisorJob())
         val deferred = scope.async {
+            val artists = mediaMetadata.artists.joinToString { it.name }
             for (provider in lyricsProviders) {
-                if (provider.isEnabled(context)) {
-                    try {
-                        val result = provider.getLyrics(
+                if (!provider.isEnabled(context)) continue
+                if (isProviderCoolingDown(provider.name)) {
+                    Timber.d("LyricsHelper: skipping ${provider.name} (rate-limit/error cooldown)")
+                    continue
+                }
+                try {
+                    val result = withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
+                        provider.getLyrics(
                             mediaMetadata.id,
                             mediaMetadata.title,
-                            mediaMetadata.artists.joinToString { it.name },
+                            artists,
                             mediaMetadata.duration,
                         )
-                        result.onSuccess { lyrics ->
+                    }
+                    if (result == null) {
+                        Timber.w("LyricsHelper: ${provider.name} timed out after ${PROVIDER_TIMEOUT_MS}ms; cooling down")
+                        providerCooldownUntilMs[provider.name] = System.currentTimeMillis() + TIMEOUT_COOLDOWN_MS
+                        continue
+                    }
+                    result.onSuccess { lyrics ->
+                        if (lyrics.isNotBlank()) {
                             val fetched = LyricsFetchResult(lyrics, provider.name)
                             lyricsCache.put(mediaMetadata.id, fetched)
                             return@async fetched
-                        }.onFailure {
-                            reportException(it)
                         }
-                    } catch (e: Exception) {
-                        // Catch network-related exceptions like UnresolvedAddressException
+                    }.onFailure { err ->
+                        if (shouldCooldownProvider(err)) {
+                            Timber.w("LyricsHelper: ${provider.name} error (${err.message}); cooling down 5m")
+                            providerCooldownUntilMs[provider.name] = System.currentTimeMillis() + RATE_LIMIT_COOLDOWN_MS
+                        } else if (!isExpectedLyricsMiss(err)) {
+                            reportException(err)
+                        }
+                    }
+                } catch (e: Exception) {
+                    if (shouldCooldownProvider(e)) {
+                        providerCooldownUntilMs[provider.name] = System.currentTimeMillis() + RATE_LIMIT_COOLDOWN_MS
+                    } else if (!isExpectedLyricsMiss(e)) {
                         reportException(e)
                     }
                 }
@@ -154,7 +203,9 @@ constructor(
         }
 
         val lyrics = deferred.await()
-        lyricsCache.put(mediaMetadata.id, lyrics)
+        if (lyrics.lyrics != LYRICS_NOT_FOUND) {
+            lyricsCache.put(mediaMetadata.id, lyrics)
+        }
         scope.cancel()
         return lyrics
     }
@@ -170,43 +221,43 @@ constructor(
 
         val cacheKey = "$songArtists-$songTitle".replace(" ", "")
         allLyricsCache.get(cacheKey)?.let { results ->
-            results.forEach {
-                callback(it)
-            }
+            results.forEach { callback(it) }
             return
         }
 
-        // Check network connectivity before making network requests
-        // Use synchronous check as fallback if flow doesn't emit
         val isNetworkAvailable = try {
             networkConnectivity.isCurrentlyConnected()
-        } catch (e: Exception) {
-            // If network check fails, try to proceed anyway
+        } catch (_: Exception) {
             true
         }
-        
+
         if (!isNetworkAvailable) {
-            // Still try to proceed in case of false negative
             return
         }
 
         val allResult = mutableListOf<LyricsResult>()
         currentLyricsJob = CoroutineScope(SupervisorJob()).launch {
             lyricsProviders.forEach { provider ->
-                if (provider.isEnabled(context)) {
-                    try {
+                if (!provider.isEnabled(context) || isProviderCoolingDown(provider.name)) return@forEach
+                try {
+                    withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
                         provider.getAllLyrics(mediaId, songTitle, songArtists, duration) { lyrics ->
                             val result = LyricsResult(provider.name, lyrics)
                             allResult += result
                             callback(result)
                         }
-                    } catch (e: Exception) {
-                        // Catch network-related exceptions like UnresolvedAddressException
+                    }
+                } catch (e: Exception) {
+                    if (shouldCooldownProvider(e)) {
+                        providerCooldownUntilMs[provider.name] = System.currentTimeMillis() + RATE_LIMIT_COOLDOWN_MS
+                    } else if (!isExpectedLyricsMiss(e)) {
                         reportException(e)
                     }
                 }
             }
-            allLyricsCache.put(cacheKey, allResult)
+            if (allResult.isNotEmpty()) {
+                allLyricsCache.put(cacheKey, allResult)
+            }
         }
 
         currentLyricsJob?.join()
@@ -218,7 +269,10 @@ constructor(
     }
 
     companion object {
-        private const val MAX_CACHE_SIZE = 3
+        private const val MAX_CACHE_SIZE = 40
+        private const val PROVIDER_TIMEOUT_MS = 4_000L
+        private const val RATE_LIMIT_COOLDOWN_MS = 5 * 60_000L
+        private const val TIMEOUT_COOLDOWN_MS = 2 * 60_000L
     }
 }
 

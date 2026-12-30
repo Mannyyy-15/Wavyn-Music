@@ -68,7 +68,9 @@ class MusicWidgetProvider : AppWidgetProvider() {
             songTitle: String?,
             artistName: String?,
             albumArtUrl: String?,
-            isPlaying: Boolean
+            isPlaying: Boolean,
+            progress: Int = 0,
+            isLiked: Boolean = false,
         ) {
             val appWidgetManager = AppWidgetManager.getInstance(context)
             val componentName = ComponentName(context, MusicWidgetProvider::class.java)
@@ -82,7 +84,9 @@ class MusicWidgetProvider : AppWidgetProvider() {
                 songTitle,
                 artistName,
                 albumArtUrl,
-                isPlaying
+                isPlaying,
+                progress,
+                isLiked,
             )
         }
     }
@@ -92,7 +96,7 @@ class MusicWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        updateWidgets(context, appWidgetManager, appWidgetIds, null, null, null, false)
+        updateWidgets(context, appWidgetManager, appWidgetIds, null, null, null, false, 0, false)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -104,6 +108,8 @@ class MusicWidgetProvider : AppWidgetProvider() {
                 val artistName = intent.getStringExtra("artistName")
                 val albumArtUrl = intent.getStringExtra("albumArtUrl")
                 val isPlaying = intent.getBooleanExtra("isPlaying", false)
+                val progress = intent.getIntExtra("progress", 0)
+                val isLiked = intent.getBooleanExtra("isLiked", false)
                 
                 val appWidgetManager = AppWidgetManager.getInstance(context)
                 val componentName = ComponentName(context, MusicWidgetProvider::class.java)
@@ -116,9 +122,30 @@ class MusicWidgetProvider : AppWidgetProvider() {
                     songTitle,
                     artistName,
                     albumArtUrl,
-                    isPlaying
+                    isPlaying,
+                    progress,
+                    isLiked,
                 )
             }
+        }
+    }
+
+    private fun servicePendingIntent(context: Context, requestCode: Int, action: String): PendingIntent {
+        val intent = Intent(context, MusicService::class.java).apply { this.action = action }
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            PendingIntent.getForegroundService(
+                context,
+                requestCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        } else {
+            PendingIntent.getService(
+                context,
+                requestCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
         }
     }
 
@@ -129,7 +156,9 @@ class MusicWidgetProvider : AppWidgetProvider() {
         songTitle: String?,
         artistName: String?,
         albumArtUrl: String?,
-        isPlaying: Boolean
+        isPlaying: Boolean,
+        progress: Int,
+        isLiked: Boolean,
     ) {
         for (appWidgetId in appWidgetIds) {
             val views = RemoteViews(context.packageName, R.layout.widget_music_player)
@@ -224,6 +253,25 @@ class MusicWidgetProvider : AppWidgetProvider() {
                 )
             }
             views.setOnClickPendingIntent(R.id.widget_next, nextPendingIntent)
+
+            // Progress bar, Like, -10s, and +10s controls
+            views.setProgressBar(R.id.widget_progress, 1000, progress.coerceIn(0, 1000), false)
+            views.setImageViewResource(
+                R.id.widget_like,
+                if (isLiked) R.drawable.favorite else R.drawable.favorite_border,
+            )
+            views.setOnClickPendingIntent(
+                R.id.widget_like,
+                servicePendingIntent(context, 6, MusicService.ACTION_TOGGLE_LIKE),
+            )
+            views.setOnClickPendingIntent(
+                R.id.widget_seek_back,
+                servicePendingIntent(context, 7, MusicService.ACTION_SEEK_BACK_10),
+            )
+            views.setOnClickPendingIntent(
+                R.id.widget_seek_forward,
+                servicePendingIntent(context, 8, MusicService.ACTION_SEEK_FORWARD_10),
+            )
             
             // First update widget with default logo
             views.setImageViewResource(R.id.widget_album_art, R.drawable.wavyn_logo)

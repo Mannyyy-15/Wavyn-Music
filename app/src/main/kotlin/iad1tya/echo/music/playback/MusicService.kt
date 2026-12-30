@@ -280,6 +280,26 @@ class MusicService :
         AudioQualityKey,
         iad1tya.echo.music.constants.AudioQuality.AUTO
     )
+    private val audioQualityWifi by enumPreference(
+        this,
+        iad1tya.echo.music.constants.AudioQualityWifiKey,
+        iad1tya.echo.music.constants.AudioQuality.HIGH
+    )
+    private val audioQualityMobile by enumPreference(
+        this,
+        iad1tya.echo.music.constants.AudioQualityMobileKey,
+        iad1tya.echo.music.constants.AudioQuality.AUTO
+    )
+
+    private fun resolveEffectiveAudioQuality(): iad1tya.echo.music.constants.AudioQuality {
+        val isMetered = connectivityManager.isActiveNetworkMetered
+        return if (isMetered) audioQualityMobile else audioQualityWifi
+    }
+
+    val currentAudioStats = MutableStateFlow<AudioPlaybackStats?>(null)
+    private var crossfadeJob: Job? = null
+    @Volatile
+    private var isCrossfading = false
     private val playerStreamClient by enumPreference(
         this,
         PlayerStreamClientKey,
@@ -404,6 +424,20 @@ class MusicService :
                     player.seekToNext()
                 }
                 ACTION_PREVIOUS -> if (player.hasPreviousMediaItem()) player.seekToPrevious()
+                ACTION_SEEK_BACK_10 -> {
+                    player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
+                    updateWidget()
+                }
+                ACTION_SEEK_FORWARD_10 -> {
+                    val dur = player.duration
+                    val maxPos = if (dur > 0L) dur else Long.MAX_VALUE
+                    player.seekTo((player.currentPosition + 10_000L).coerceAtMost(maxPos))
+                    updateWidget()
+                }
+                ACTION_TOGGLE_LIKE -> {
+                    toggleLike()
+                    updateWidget()
+                }
             }
         }
 
@@ -453,16 +487,85 @@ class MusicService :
                     setSmallIcon(R.drawable.small_icon)
                 },
         )
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                45_000, // minBufferMs (generous 45s buffer to absorb any network latency)
-                120_000, // maxBufferMs (buffers up to 2 full minutes ahead)
-                1_000,  // bufferForPlaybackMs (ultra-fast 1s start)
-                2_000   // bufferForPlaybackAfterRebufferMs (fast 2s rebuffer recovery)
-            )
-            .setPrioritizeTimeOverSizeThresholds(true)
-            .setBackBuffer(30_000, true)
-            .build()
+        val smartBufferingEnabled = dataStore.get(iad1tya.echo.music.constants.SmartTrackBufferingKey, false)
+        val loadControl = if (smartBufferingEnabled) {
+            DefaultLoadControl.Builder()
+                .setBufferDurationsMs(
+                    90_000,  // minBufferMs (keeps long tracks buffered ahead)
+                    300_000, // maxBufferMs (up to 5 min — full song in memory/cache)
+                    1_500,   // bufferForPlaybackMs
+                    2_500,   // bufferForPlaybackAfterRebufferMs
+                )
+                .setPrioritizeTimeOverSizeThresholds(true)
+                .setBackBuffer(180_000, true)
+                .build()
+        } else {
+            DefaultLoadControl.Builder()
+                .setBufferDurationsMs(
+                    45_000, // minBufferMs (generous 45s buffer to absorb any network latency)
+                    120_000, // maxBufferMs (buffers up to 2 full minutes ahead)
+                    1_000,  // bufferForPlaybackMs (ultra-fast 1s start)
+                    2_000   // bufferForPlaybackAfterRebufferMs (fast 2s rebuffer recovery)
+                )
+                .setPrioritizeTimeOverSizeThresholds(true)
+                .setBackBuffer(30_000, true)
+                .build()
+        }
+
+        // Start real equal-power crossfade monitor (reads CrossfadeEnabled/Duration/Gapless keys)
+        crossfadeJob?.cancel()
+        crossfadeJob = scope.launch {
+            while (isActive) {
+                delay(150L)
+                val enabled = dataStore.get(iad1tya.echo.music.constants.CrossfadeEnabledKey, false)
+                if (!enabled || isCrossfading || !player.isPlaying) continue
+                val fadeSec = dataStore.get(iad1tya.echo.music.constants.CrossfadeDurationKey, 4f).coerceIn(1f, 12f)
+                val fadeMs = (fadeSec * 1000f).toLong()
+                val duration = player.duration
+                if (duration <= fadeMs + 2_000L || !player.hasNextMediaItem()) continue
+                val remaining = duration - player.currentPosition
+                if (remaining in 120L..fadeMs) {
+                    val gaplessSameAlbum = dataStore.get(iad1tya.echo.music.constants.CrossfadeGaplessKey, true)
+                    if (gaplessSameAlbum) {
+                        val currentAlbum = player.currentMediaItem?.mediaMetadata?.albumTitle?.toString()
+                        val nextIdx = player.nextMediaItemIndex
+                        val nextAlbum = if (nextIdx != C.INDEX_UNSET) {
+                            player.getMediaItemAt(nextIdx).mediaMetadata.albumTitle?.toString()
+                        } else null
+                        if (!currentAlbum.isNullOrBlank() && currentAlbum == nextAlbum) {
+                            continue
+                        }
+                    }
+                    isCrossfading = true
+                    try {
+                        val baseVol = playerVolume.value.coerceIn(0f, 1f)
+                        val steps = 16
+                        val halfFadeMs = (fadeMs / 2L).coerceAtLeast(300L)
+                        val stepDelay = (halfFadeMs / steps).coerceAtLeast(25L)
+                        // Equal-power fade-out (cosine curve)
+                        for (i in 1..steps) {
+                            if (!player.isPlaying) break
+                            val t = i.toFloat() / steps
+                            player.volume = baseVol * kotlin.math.cos(t * (Math.PI / 2.0)).toFloat()
+                            delay(stepDelay)
+                        }
+                        if (player.hasNextMediaItem()) {
+                            player.seekToNextMediaItem()
+                        }
+                        // Equal-power fade-in (sine curve)
+                        for (i in 1..steps) {
+                            val t = i.toFloat() / steps
+                            player.volume = baseVol * kotlin.math.sin(t * (Math.PI / 2.0)).toFloat()
+                            delay(stepDelay)
+                        }
+                        player.volume = baseVol
+                    } finally {
+                        player.volume = playerVolume.value.coerceIn(0f, 1f)
+                        isCrossfading = false
+                    }
+                }
+            }
+        }
 
         val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
         wifiLock = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -2707,11 +2810,12 @@ class MusicService :
             val isUploadedSong = runBlocking(Dispatchers.IO) {
                 database.song(mediaId).first()?.song?.isUploaded == true
             }
+            val effectiveQuality = resolveEffectiveAudioQuality()
             val playbackData = runBlocking(Dispatchers.IO) {
                 YTPlayerUtils.playerResponseForPlayback(
                     mediaId,
                     playlistId = if (isUploadedSong) "MLPT" else null,
-                    audioQuality = audioQuality,
+                    audioQuality = effectiveQuality,
                     connectivityManager = connectivityManager,
                     preferredStreamClient = playerStreamClient,
                     webClientPoTokenEnabled = dataStore.get(WebClientPoTokenEnabledKey, false),
@@ -2752,6 +2856,19 @@ class MusicService :
             }
             run {
                 val format = nonNullPlayback.format
+                val codecName = Regex("""codecs="([^"]+)"""").find(format.mimeType)
+                    ?.groupValues?.getOrNull(1)?.split(",")?.firstOrNull()?.trim() ?: "unknown"
+                val clientTag = nonNullPlayback.streamUrl.toHttpUrlOrNull()?.queryParameter("c") ?: "UNKNOWN"
+                currentAudioStats.value = AudioPlaybackStats(
+                    mediaId = mediaId,
+                    codec = codecName,
+                    mimeType = format.mimeType.substringBefore(";").trim(),
+                    bitrateKbps = format.bitrate / 1000,
+                    sampleRateHz = format.audioSampleRate ?: 0,
+                    clientName = clientTag,
+                    audioQuality = effectiveQuality.name,
+                    isMetered = connectivityManager.isActiveNetworkMetered,
+                )
 
                 database.query {
                     upsert(
@@ -3020,6 +3137,8 @@ class MusicService :
         }
         wifiLock = null
 
+        crossfadeJob?.cancel()
+        crossfadeJob = null
         scope.cancel()
         super.onDestroy()
     }
@@ -3080,12 +3199,17 @@ class MusicService :
     
     private fun updateWidget() {
         val metadata = player.currentMetadata
+        val duration = player.duration.coerceAtLeast(0L)
+        val position = player.currentPosition.coerceAtLeast(0L)
+        val progress = if (duration > 0L) ((position * 1000L) / duration).toInt().coerceIn(0, 1000) else 0
         MusicWidgetProvider.updateWidget(
             context = this,
             songTitle = metadata?.title,
             artistName = metadata?.artists?.joinToString(", ") { it.name },
             albumArtUrl = metadata?.thumbnailUrl,
-            isPlaying = player.isPlaying
+            isPlaying = player.isPlaying,
+            progress = progress,
+            isLiked = currentSong.value?.song?.liked == true,
         )
     }
 
@@ -3108,6 +3232,9 @@ class MusicService :
         const val ACTION_PLAY_PAUSE = "iad1tya.echo.music.playback.ACTION_PLAY_PAUSE"
         const val ACTION_NEXT = "iad1tya.echo.music.playback.ACTION_NEXT"
         const val ACTION_PREVIOUS = "iad1tya.echo.music.playback.ACTION_PREVIOUS"
+        const val ACTION_SEEK_BACK_10 = "iad1tya.echo.music.playback.ACTION_SEEK_BACK_10"
+        const val ACTION_SEEK_FORWARD_10 = "iad1tya.echo.music.playback.ACTION_SEEK_FORWARD_10"
+        const val ACTION_TOGGLE_LIKE = "iad1tya.echo.music.playback.ACTION_TOGGLE_LIKE"
         const val ERROR_CODE_NO_STREAM = 1000001
         const val CHUNK_LENGTH = 512 * 1024L
         const val PERSISTENT_QUEUE_FILE = "persistent_queue.data"

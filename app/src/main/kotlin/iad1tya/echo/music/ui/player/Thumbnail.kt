@@ -481,21 +481,22 @@ fun Thumbnail(
                                                 }
                                                 lastTapTime = now
 
-                                                val skipAmount = 5000 * skipMultiplier
+                                                val skipAmount = 10_000L * skipMultiplier
+                                                val safeDuration = if (duration > 0L) duration else Long.MAX_VALUE
 
                                                 if ((layoutDirection == LayoutDirection.Ltr && offset.x < size.width / 2) ||
                                                     (layoutDirection == LayoutDirection.Rtl && offset.x > size.width / 2)
                                                 ) {
                                                     playerConnection.player.seekTo(
-                                                        (currentPosition - skipAmount).coerceAtLeast(0)
+                                                        (currentPosition - skipAmount).coerceAtLeast(0L)
                                                     )
                                                     seekDirection =
-                                                        context.getString(R.string.seek_backward_dynamic, skipAmount / 1000)
+                                                        context.getString(R.string.seek_backward_dynamic, (skipAmount / 1000L).toInt())
                                                 } else {
                                                     playerConnection.player.seekTo(
-                                                        (currentPosition + skipAmount).coerceAtMost(duration)
+                                                        (currentPosition + skipAmount).coerceAtMost(safeDuration)
                                                     )
-                                                    seekDirection = context.getString(R.string.seek_forward_dynamic, skipAmount / 1000)
+                                                    seekDirection = context.getString(R.string.seek_forward_dynamic, (skipAmount / 1000L).toInt())
                                                 }
 
                                                 showSeekEffect = true

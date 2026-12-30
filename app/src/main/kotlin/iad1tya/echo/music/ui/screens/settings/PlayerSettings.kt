@@ -163,6 +163,34 @@ fun PlayerSettings(
         AudioQualityKey,
         defaultValue = AudioQuality.AUTO
     )
+    val (audioQualityWifi, onAudioQualityWifiChange) = rememberEnumPreference(
+        iad1tya.echo.music.constants.AudioQualityWifiKey,
+        defaultValue = AudioQuality.HIGH
+    )
+    val (audioQualityMobile, onAudioQualityMobileChange) = rememberEnumPreference(
+        iad1tya.echo.music.constants.AudioQualityMobileKey,
+        defaultValue = AudioQuality.AUTO
+    )
+    val (smartTrackBuffering, onSmartTrackBufferingChange) = rememberPreference(
+        iad1tya.echo.music.constants.SmartTrackBufferingKey,
+        defaultValue = false
+    )
+    val (statsForNerdsEnabled, onStatsForNerdsEnabledChange) = rememberPreference(
+        iad1tya.echo.music.constants.StatsForNerdsEnabledKey,
+        defaultValue = false
+    )
+    val (crossfadeEnabled, onCrossfadeEnabledChange) = rememberPreference(
+        iad1tya.echo.music.constants.CrossfadeEnabledKey,
+        defaultValue = false
+    )
+    val (crossfadeDuration, onCrossfadeDurationChange) = rememberPreference(
+        iad1tya.echo.music.constants.CrossfadeDurationKey,
+        defaultValue = 4f
+    )
+    val (crossfadeGapless, onCrossfadeGaplessChange) = rememberPreference(
+        iad1tya.echo.music.constants.CrossfadeGaplessKey,
+        defaultValue = true
+    )
     val (persistentQueue, onPersistentQueueChange) = rememberPreference(
         PersistentQueueKey,
         defaultValue = true
@@ -344,8 +372,42 @@ fun PlayerSettings(
             )
         )
 
-        // 1. Playback (crossfade stub intentionally hidden until implemented in MusicService)
+        // 1. Playback (real equal-power crossfade wired in MusicService)
         SettingsSectionCard(title = "Playback") {
+            SwitchPreference(
+                title = { Text("Crossfade") },
+                description = "Smooth equal-power transition between tracks",
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.GraphicEq), null) },
+                checked = crossfadeEnabled,
+                onCheckedChange = onCrossfadeEnabledChange
+            )
+
+            if (crossfadeEnabled) {
+                SliderPreference(
+                    title = { Text("Crossfade duration (${crossfadeDuration.toInt()}s)") },
+                    icon = { Icon(rememberVectorPainter(Icons.Rounded.Speed), null) },
+                    value = ((crossfadeDuration - 1f) / 11f).coerceIn(0f, 1f),
+                    onValueChange = { normalized ->
+                        onCrossfadeDurationChange((1f + normalized * 11f).coerceIn(1f, 12f))
+                    },
+                )
+
+                SwitchPreference(
+                    title = { Text("Gapless same-album tracks") },
+                    description = "Keep consecutive album tracks gapless instead of crossfading",
+                    icon = { Icon(rememberVectorPainter(Icons.Rounded.FastForward), null) },
+                    checked = crossfadeGapless,
+                    onCheckedChange = onCrossfadeGaplessChange
+                )
+            }
+
+            SwitchPreference(
+                title = { Text("Smart track buffering") },
+                description = "Buffer more of the current track to prevent seek & network drop pauses (uses extra memory)",
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.Speed), null) },
+                checked = smartTrackBuffering,
+                onCheckedChange = onSmartTrackBufferingChange
+            )
             SwitchPreference(
                 title = { Text(stringResource(R.string.skip_silence)) },
                 icon = { Icon(rememberVectorPainter(Icons.Rounded.FastForward), null) },
@@ -399,6 +461,42 @@ fun PlayerSettings(
                         AudioQuality.LOW -> stringResource(R.string.audio_quality_low)
                     }
                 }
+            )
+
+            EnumListPreference(
+                title = { Text("Wi-Fi Audio Quality") },
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.GraphicEq), null) },
+                selectedValue = audioQualityWifi,
+                onValueSelected = onAudioQualityWifiChange,
+                valueText = {
+                    when (it) {
+                        AudioQuality.AUTO -> stringResource(R.string.audio_quality_auto)
+                        AudioQuality.HIGH -> stringResource(R.string.audio_quality_high)
+                        AudioQuality.LOW -> stringResource(R.string.audio_quality_low)
+                    }
+                }
+            )
+
+            EnumListPreference(
+                title = { Text("Mobile Data Audio Quality") },
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.GraphicEq), null) },
+                selectedValue = audioQualityMobile,
+                onValueSelected = onAudioQualityMobileChange,
+                valueText = {
+                    when (it) {
+                        AudioQuality.AUTO -> stringResource(R.string.audio_quality_auto)
+                        AudioQuality.HIGH -> stringResource(R.string.audio_quality_high)
+                        AudioQuality.LOW -> stringResource(R.string.audio_quality_low)
+                    }
+                }
+            )
+
+            SwitchPreference(
+                title = { Text("Stats for nerds") },
+                description = "Track live codec, bitrate, sample rate & stream client metadata",
+                icon = { Icon(rememberVectorPainter(Icons.Rounded.History), null) },
+                checked = statsForNerdsEnabled,
+                onCheckedChange = onStatsForNerdsEnabledChange
             )
 
             SwitchPreference(

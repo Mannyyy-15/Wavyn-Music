@@ -461,14 +461,14 @@ object YTPlayerUtils {
 
         val effectiveQuality =
             when (audioQuality) {
-                AudioQuality.AUTO -> AudioQuality.HIGH
+                AudioQuality.AUTO -> if (networkMetered) AudioQuality.LOW else AudioQuality.HIGH
                 else -> audioQuality
             }
 
         val targetBitrateBps =
             when (effectiveQuality) {
-                AudioQuality.LOW -> 70_000
-                AudioQuality.HIGH -> 160_000
+                AudioQuality.LOW -> if (networkMetered) 96_000 else 70_000
+                AudioQuality.HIGH -> 256_000
                 AudioQuality.AUTO -> null
             }
 

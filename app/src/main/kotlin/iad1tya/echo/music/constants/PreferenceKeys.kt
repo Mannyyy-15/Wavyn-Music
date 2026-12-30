@@ -143,6 +143,10 @@ val ListenTogetherBlockedUsersKey = stringPreferencesKey("listenTogetherBlockedU
 val ListenTogetherInTopBarKey = booleanPreferencesKey("listenTogetherInTopBar")
 
 val AudioQualityKey = stringPreferencesKey("audioQuality")
+val AudioQualityWifiKey = stringPreferencesKey("audioQualityWifi")
+val AudioQualityMobileKey = stringPreferencesKey("audioQualityMobile")
+val SmartTrackBufferingKey = booleanPreferencesKey("smartTrackBuffering")
+val StatsForNerdsEnabledKey = booleanPreferencesKey("statsForNerdsEnabled")
 
 enum class AudioQuality {
     AUTO,
