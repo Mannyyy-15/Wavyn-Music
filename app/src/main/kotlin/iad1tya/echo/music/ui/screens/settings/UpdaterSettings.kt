@@ -294,6 +294,19 @@ fun UpdaterScreen(
                                     UpdateManager.installApk(context, apkFile)
                                 } else if (!isDownloading && downloadUrl != null) {
                                     downloadAndInstallApk(downloadUrl!!, version, apkDigest)
+                                } else if (!isDownloading) {
+                                    Toast.makeText(
+                                        context,
+                                        "No APK attached to v$version yet. Opening releases page…",
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                    val browserIntent = Intent(
+                                        Intent.ACTION_VIEW,
+                                        UpdateManager.RELEASES_PAGE_URL.toUri(),
+                                    ).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    context.startActivity(browserIntent)
                                 }
                             }
                         },

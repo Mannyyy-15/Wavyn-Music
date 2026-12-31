@@ -51,3 +51,14 @@ build_log_utf8.txt
 # Crash dumps and TypeScript build cache
 core
 *.tsbuildinfo
+hs_err_pid*.log
+replay_pid*.log
+
+# Reference clones, IDE metadata & Eclipse bin outputs
+reference/
+.settings/
+.vscode/
+.freebuff/
+innertube/bin/
+kugou/bin/
+*/bin/
