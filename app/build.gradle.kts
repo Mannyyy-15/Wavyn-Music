@@ -41,9 +41,9 @@ android {
     defaultConfig {
         applicationId = "com.manthan.wavyn.music"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 600
-        versionName = "6.0.0"
+        targetSdk = 36
+        versionCode = 610
+        versionName = "6.1.0"
 
         val lastFmKey = localProperties.getProperty("LASTFM_API_KEY") ?: System.getenv("LASTFM_API_KEY") ?: ""
         val lastFmSecret = localProperties.getProperty("LASTFM_SECRET") ?: System.getenv("LASTFM_SECRET") ?: ""
@@ -124,8 +124,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             isCrunchPngs = false
             isDebuggable = false
             proguardFiles(

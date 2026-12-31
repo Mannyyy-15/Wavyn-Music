@@ -45,8 +45,9 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
-# @Serializable and @Polymorphic are used at runtime for polymorphic serialization.
--keepattributes RuntimeVisibleAnnotations,AnnotationDefault
+# Keep class names readable in stack traces and preserve reflection lookups
+-dontobfuscate
+-keepattributes SourceFile,LineNumberTable,Signature,InnerClasses,EnclosingMethod,Exceptions,*Annotation*,RuntimeVisibleAnnotations,AnnotationDefault
 
 -dontwarn javax.servlet.ServletContainerInitializer
 -dontwarn org.bouncycastle.jsse.BCSSLParameters
@@ -60,24 +61,45 @@
 -dontwarn org.openjsse.net.ssl.OpenJSSE
 -dontwarn org.slf4j.impl.StaticLoggerBinder
 
-## Rules for NewPipeExtractor
--keep class org.schabi.newpipe.extractor.services.youtube.protos.** { *; }
--keep class org.schabi.newpipe.extractor.timeago.patterns.** { *; }
+## Script engines, extractors, and parsers
+-keep class org.schabi.newpipe.** { *; }
 -keep class org.mozilla.javascript.** { *; }
 -keep class org.mozilla.javascript.engine.** { *; }
+-keep class org.mozilla.classfile.** { *; }
 -dontwarn org.mozilla.javascript.JavaToJSONConverters
 -dontwarn org.mozilla.javascript.tools.**
+-keep class com.grack.nanojson.** { *; }
+-keep class org.jsoup.** { *; }
+-keep class com.metrolist.** { *; }
+-keep class com.dokar.quickjs.** { *; }
+-keep class meow.nyx.quackjs.** { *; }
 -keep class javax.script.** { *; }
 -dontwarn javax.script.**
 -keep class jdk.dynalink.** { *; }
 -dontwarn jdk.dynalink.**
+-dontwarn com.sun.nio.file.SensitivityWatchEventModifier
+-dontwarn java.beans.**
+-dontwarn java.lang.management.**
+-dontwarn javax.el.**
+-dontwarn org.ietf.jgss.**
 
-## Logging (does not affect Timber)
+## Native methods (QuickJS / JNI)
+-keepclasseswithmembernames,includedescriptorclasses class * { native <methods>; }
+
+## Conscrypt
+-keep class org.conscrypt.** { *; }
+-keep class com.android.org.conscrypt.** { *; }
+-dontwarn com.android.org.conscrypt.**
+
+## WebView JavaScript bridges
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+
+## Logging (does not affect Timber; keep Log.d/i/w/e intact)
 -assumenosideeffects class android.util.Log {
-    public static boolean isLoggable(java.lang.String, int);
     public static int v(...);
-    public static int d(...);
-    ## Leave in release builds
+    #public static int d(...);
     #public static int i(...);
     #public static int w(...);
     #public static int e(...);
@@ -181,6 +203,15 @@
 # Keep legacy media support
 -keep class androidx.media.** { *; }
 
+## Serialization / Ktor / Protobuf-lite
+-keep class * extends com.google.protobuf.GeneratedMessageLite { *; }
+-keep class io.ktor.** { *; }
+-keep @kotlinx.serialization.Serializable class iad1tya.echo.music.** { *; }
+-keep @kotlinx.serialization.Serializable class com.echo.innertube.** { *; }
+-keep @kotlinx.serialization.Serializable class com.echo.kugou.** { *; }
+-keep @kotlinx.serialization.Serializable class com.metrolist.** { *; }
+-keep @kotlinx.serialization.Serializable class com.my.kizzy.** { *; }
+
 ## DataStore Rules
 -keep class androidx.datastore.** { *; }
 -keepclassmembers class * extends androidx.datastore.preferences.protobuf.GeneratedMessageLite {
@@ -203,12 +234,34 @@
 ## Coil Rules
 -keep class coil.** { *; }
 -dontwarn coil.**
+-keep class coil3.** { *; }
+-dontwarn coil3.**
 
-## OkHttp/Retrofit Rules
+## OkHttp / Retrofit / Gson Rules
 -keep class okhttp3.** { *; }
 -keep interface okhttp3.** { *; }
 -dontwarn okhttp3.**
 -dontwarn okio.**
+-keep class retrofit2.** { *; }
+-dontwarn retrofit2.**
+-keepclassmembers,allowobfuscation interface * {
+    @retrofit2.http.* <methods>;
+}
+-keep class com.google.gson.** { *; }
+-keepclassmembers class * {
+    @com.google.gson.annotations.SerializedName <fields>;
+}
+
+## NanoHTTPD (DLNA/UPnP), Cast, ML Kit
+-keep class fi.iki.elonen.** { *; }
+-keep class com.google.android.gms.cast.** { *; }
+-keep class * implements com.google.android.gms.cast.framework.OptionsProvider { *; }
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**
+
+## Kizzy / Last.fm
+-keep class com.my.kizzy.** { *; }
+-keep class com.metrolist.lastfm.** { *; }
 
 ## Keep App Classes
 -keep class iad1tya.echo.music.** { *; }
@@ -281,3 +334,9 @@
 -keep class com.echo.kugou.** { *; }
 -keep interface com.echo.kugou.** { *; }
 -dontwarn com.echo.kugou.**
+
+## Firebase Firestore optional proto types not bundled on Android runtime
+-dontwarn com.google.rpc.Status
+-dontwarn com.google.rpc.Status$Builder
+-dontwarn com.google.type.LatLng
+-dontwarn com.google.type.LatLng$Builder

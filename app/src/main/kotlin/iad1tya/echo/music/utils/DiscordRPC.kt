@@ -57,7 +57,7 @@ class DiscordRPC(
                 button2Text.ifEmpty { "Visit Wavyn Music" },
                 song
             )
-            buttonsList.add(resolvedText to "https://Wavynmusic.fun")
+            buttonsList.add(resolvedText to "https://github.com/Mannyyy-15/Wavyn-Music")
         }
 
         val type = when (activityType) {

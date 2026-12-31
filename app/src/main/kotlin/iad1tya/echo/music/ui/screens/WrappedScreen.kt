@@ -598,7 +598,7 @@ suspend fun shareWrapped(context: Context, data: WrappedData) {
     textPaint.textSize = 120f
     textPaint.alpha = 255
     textPaint.letterSpacing = 0.05f
-    canvas.drawText("ECHO WRAPPED", width / 2f, 300f, textPaint)
+    canvas.drawText("WAVYN WRAPPED", width / 2f, 300f, textPaint)
 
     // 4. MAIN CONTENT (Top Song)
     var currentY = 450f

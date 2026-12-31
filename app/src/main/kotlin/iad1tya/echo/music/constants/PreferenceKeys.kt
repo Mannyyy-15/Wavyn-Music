@@ -74,6 +74,12 @@ val EqualizerVirtualizerEnabledKey = booleanPreferencesKey("equalizerVirtualizer
 val EqualizerVirtualizerStrengthKey = intPreferencesKey("equalizerVirtualizerStrength")
 val EqualizerSelectedProfileIdKey = stringPreferencesKey("equalizerSelectedProfileId")
 val EqualizerCustomProfilesJsonKey = stringPreferencesKey("equalizerCustomProfilesJson")
+val Eq10BandEnabledKey = booleanPreferencesKey("eq10BandEnabled")
+val Eq10BandPresetKey = stringPreferencesKey("eq10BandPreset")
+val Eq10BandGainsKey = stringPreferencesKey("eq10BandGains")
+val EqPreampDbKey = floatPreferencesKey("eqPreampDb")
+val EqAutoEqProfileTextKey = stringPreferencesKey("eqAutoEqProfileText")
+val LoudnessNormSpeakerBypassKey = booleanPreferencesKey("loudnessNormSpeakerBypass")
 val SpatialAudioEnabledKey = booleanPreferencesKey("spatialAudioEnabled")
 val SpatialAudioStrengthKey = intPreferencesKey("spatialAudioStrength")
 
@@ -123,6 +129,7 @@ val ProxyUrlKey = stringPreferencesKey("proxyUrl")
 val ProxyTypeKey = stringPreferencesKey("proxyType")
 val ProxyUsernameKey = stringPreferencesKey("proxyUsername")
 val ProxyPasswordKey = stringPreferencesKey("proxyPassword")
+val ProxyFailClosedKey = booleanPreferencesKey("proxyFailClosed")
 val YtmSyncKey = booleanPreferencesKey("ytmSync")
 val YtmSyncLibraryContentKey = booleanPreferencesKey("ytmSyncLibraryContent")
 val YtmSyncPlaylistsKey = booleanPreferencesKey("ytmSyncPlaylists")
@@ -509,6 +516,9 @@ enum class VisualizerStyle {
 val LyricsTextSizeKey = floatPreferencesKey("lyricsTextSize")
 val LyricsLineSpacingKey = floatPreferencesKey("lyricsLineSpacing")
 val LyricsProviderOrderKey = stringPreferencesKey("lyricsProviderOrder")
+val LyricsOffsetMsKey = intPreferencesKey("lyricsOffsetMs")
+val PerTrackLyricsOffsetsJsonKey = stringPreferencesKey("perTrackLyricsOffsetsJson")
+val LyricsPrioritizeWordSyncKey = booleanPreferencesKey("lyricsPrioritizeWordSync")
 
 // Discord Rich Presence
 val DiscordTokenKey = stringPreferencesKey("discordToken")
@@ -536,6 +546,10 @@ val LastFMUseSendLikes = booleanPreferencesKey("lastfmUseSendLikes")
 val ScrobbleDelayPercentKey = floatPreferencesKey("scrobbleDelayPercent")
 val ScrobbleMinSongDurationKey = intPreferencesKey("scrobbleMinSongDuration")
 val ScrobbleDelaySecondsKey = intPreferencesKey("scrobbleDelaySeconds")
+
+// ListenBrainz Scrobbling
+val ListenBrainzEnabledKey = booleanPreferencesKey("listenBrainzEnabled")
+val ListenBrainzTokenKey = stringPreferencesKey("listenBrainzToken")
 
 // Podcasts
 val PodcastFilterKey = stringPreferencesKey("podcastFilter")

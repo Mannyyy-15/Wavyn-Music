@@ -2,9 +2,7 @@ package iad1tya.echo.music.ui.screens.settings
 
 import android.os.Build
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.NavigateNext
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -50,7 +49,6 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -93,12 +91,12 @@ fun SupporterScreen(
 
             Spacer(Modifier.height(16.dp))
 
-            // Hall of Fame Header
+            // Community Contributors Header
             Column(
                 modifier = Modifier.padding(horizontal = 4.dp)
             ) {
                 Text(
-                    text = "Hall of Fame",
+                    text = "Community & Contributors",
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontFamily = FontFamily(Font(R.font.zalando_sans_expanded)),
                         fontWeight = FontWeight.Bold
@@ -109,7 +107,7 @@ fun SupporterScreen(
                 Spacer(Modifier.height(4.dp))
 
                 Text(
-                    text = "Special thanks to our amazing supporters",
+                    text = "Powered by open-source contributors on GitHub",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colorScheme.onSurfaceVariant
                 )
@@ -117,24 +115,20 @@ fun SupporterScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            // Hall of Fame - Featured Supporters
-            Row(
+            // Community Contributors Note Card
+            Card(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                colors = CardDefaults.cardColors(
+                    containerColor = colorScheme.surfaceContainer
+                ),
+                shape = RoundedCornerShape(20.dp)
             ) {
-                SupporterBadgeCard(
-                    initials = "E",
-                    name = "Emagik",
-                    role = "Early Supporter",
-                    note = "First believer",
-                    modifier = Modifier.weight(1f),
-                )
-                SupporterBadgeCard(
-                    initials = "A",
-                    name = "AdamPoy",
-                    role = "Generous Supporter",
-                    note = "Supporting the vision",
-                    modifier = Modifier.weight(1f),
+                SupportOptionItem(
+                    icon = Icons.Rounded.Group,
+                    title = "GitHub Contributors",
+                    subtitle = "View everyone contributing to Mannyyy-15/Wavyn-Music",
+                    onClick = { uriHandler.openUri("https://github.com/Mannyyy-15/Wavyn-Music/graphs/contributors") },
+                    isLast = true
                 )
             }
 
@@ -284,76 +278,6 @@ fun SupporterScreen(
             scrollBehavior = scrollBehavior,
             modifier = Modifier.zIndex(11f)
         )
-    }
-}
-
-@Composable
-private fun SupporterBadgeCard(
-    initials: String,
-    name: String,
-    role: String,
-    note: String,
-    modifier: Modifier = Modifier,
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(
-            containerColor = colorScheme.surfaceContainer
-        ),
-        shape = RoundedCornerShape(20.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(CircleShape)
-                    .background(colorScheme.primary.copy(alpha = 0.14f))
-                    .border(2.dp, colorScheme.primary.copy(alpha = 0.45f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = initials,
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = colorScheme.primary,
-                )
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            Text(
-                text = name,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold
-                ),
-                color = colorScheme.onSurface,
-            )
-
-            Spacer(Modifier.height(4.dp))
-
-            Text(
-                text = role,
-                style = MaterialTheme.typography.bodySmall,
-                color = colorScheme.primary,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            Text(
-                text = note,
-                style = MaterialTheme.typography.bodySmall,
-                color = colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-        }
     }
 }
 

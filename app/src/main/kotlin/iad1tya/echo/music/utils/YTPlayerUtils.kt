@@ -8,8 +8,11 @@ import androidx.media3.common.util.UnstableApi
 import iad1tya.echo.music.constants.AudioQuality
 import iad1tya.echo.music.constants.PlayerStreamClient
 import iad1tya.echo.music.playback.ChunkedDataSource
+import iad1tya.echo.music.playback.StreamChoice
 import iad1tya.echo.music.playback.bitchord.BitChordInnerTubeXBridge
 import iad1tya.echo.music.playback.bitchord.BitChordPlayerClient
+import iad1tya.echo.music.utils.potoken.PoTokenGenerator
+import iad1tya.echo.music.utils.potoken.PoTokenResult
 import com.echo.innertube.InnerTube
 import com.echo.innertube.NewPipeUtils
 import com.echo.innertube.YouTube
@@ -59,6 +62,7 @@ object YTPlayerUtils {
     private const val UNPLAYABLE_TTL_MS = 10 * 60 * 1000L
     private const val MAX_UNPLAYABLE_ENTRIES = 64
     private const val MAX_STREAM_URL_CACHE_ENTRIES = 128
+    private const val MAX_LOUDNESS_ENTRIES = 128
 
     /** Where googlevideo stops authorizing some clients' URLs ("CDN 403 after 1 MiB"). */
     private const val AUTH_BOUNDARY_BYTES = 1024L * 1024L
@@ -112,6 +116,30 @@ object YTPlayerUtils {
         override fun removeEldestEntry(
             eldest: MutableMap.MutableEntry<String, UnplayableVerdict>?,
         ): Boolean = size > MAX_UNPLAYABLE_ENTRIES
+    }
+
+    private val loudnessLock = Any()
+    private val loudnessDbMap = object : LinkedHashMap<String, Float>(
+        MAX_LOUDNESS_ENTRIES + 1,
+        0.75f,
+        true,
+    ) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<String, Float>?,
+        ): Boolean = size > MAX_LOUDNESS_ENTRIES
+    }
+
+    /** Cached YouTube `audioConfig.loudnessDb` (dB) for [videoId], or `null` if not yet observed. */
+    fun loudnessDbFor(videoId: String): Float? = synchronized(loudnessLock) {
+        loudnessDbMap[videoId]
+    }
+
+    private fun recordLoudnessDb(videoId: String, loudnessDb: Double?) {
+        val value = loudnessDb?.toFloat() ?: return
+        if (!value.isFinite()) return
+        synchronized(loudnessLock) {
+            loudnessDbMap[videoId] = value
+        }
     }
 
     @Volatile private var cachedPublicVideoId: String? = null
@@ -333,6 +361,9 @@ object YTPlayerUtils {
             ?: matchedKeys.firstOrNull()?.substringBefore(':')?.takeIf { it.isNotEmpty() }
             ?: return
 
+        if (StreamChoice.of(resolvedVideoId)?.url == url) {
+            StreamChoice.forget(resolvedVideoId)
+        }
         markStreamClientFailed(resolvedVideoId, clientParam, httpStatusCode)
     }
 
@@ -353,6 +384,11 @@ object YTPlayerUtils {
     fun forgetUnplayable(videoId: String? = null) {
         synchronized(unplayableLock) {
             if (videoId == null) unplayable.clear() else unplayable.remove(videoId)
+        }
+        if (videoId == null) {
+            StreamChoice.clear()
+        } else {
+            StreamChoice.forget(videoId)
         }
     }
 
@@ -456,6 +492,10 @@ object YTPlayerUtils {
                                 audioQuality = attempt,
                                 connectivityManager = connectivityManager,
                                 preferredStreamClient = preferredStreamClient,
+                                webClientPoTokenEnabled = webClientPoTokenEnabled,
+                                useVisitorData = useVisitorData,
+                                manualGvsPoToken = manualGvsPoToken,
+                                manualPlayerPoToken = manualPlayerPoToken,
                             )
                         )
                     } catch (e: CancellationException) {
@@ -478,10 +518,16 @@ object YTPlayerUtils {
         audioQuality: AudioQuality,
         connectivityManager: ConnectivityManager,
         preferredStreamClient: PlayerStreamClient,
+        webClientPoTokenEnabled: Boolean = false,
+        useVisitorData: Boolean = false,
+        manualGvsPoToken: String? = null,
+        manualPlayerPoToken: String? = null,
     ): PlaybackData {
         Timber.tag(logTag).i("Fetching player response for videoId: $videoId, playlistId: $playlistId")
         val isUploadedTrack = playlistId == "MLPT" || playlistId?.startsWith("MLPT") == true
         val apiPlaylistId: String? = if (isUploadedTrack) null else playlistId
+        val pinnedChoice = StreamChoice.of(videoId)
+        val requirePinnedM4a = pinnedChoice?.mimeType?.contains("mp4", ignoreCase = true) == true
 
         // Try BitChord's InnerTubeX resolver first when initialized and ready.
         if (BitChordInnerTubeXBridge.isReady) {
@@ -500,7 +546,7 @@ object YTPlayerUtils {
                     region = YouTube.locale.gl,
                     language = YouTube.locale.hl,
                     maxKbps = maxKbps,
-                    requireM4a = false,
+                    requireM4a = requirePinnedM4a,
                     uploaded = isUploadedTrack,
                 )
             } catch (e: CancellationException) {
@@ -533,7 +579,7 @@ object YTPlayerUtils {
                                     region = YouTube.locale.gl,
                                     language = YouTube.locale.hl,
                                     maxKbps = maxKbps,
-                                    requireM4a = false,
+                                    requireM4a = requirePinnedM4a,
                                     uploaded = isUploadedTrack,
                                 )
                             } catch (e: CancellationException) {
@@ -602,8 +648,36 @@ object YTPlayerUtils {
         Timber.tag(logTag).v("Signature timestamp: $signatureTimestamp")
 
         val isLoggedIn = YouTube.cookie != null
-        val sessionId = if (isLoggedIn) YouTube.dataSyncId else YouTube.visitorData
+        val sessionId = if (useVisitorData || !isLoggedIn) YouTube.visitorData else YouTube.dataSyncId
         Timber.tag(logTag).v("Session authentication status: ${if (isLoggedIn) "Logged in" else "Not logged in"} (sessionId=${sessionId.orEmpty()})")
+
+        var poTokenAttempted = false
+        var poTokenResolved: PoTokenResult? = null
+
+        suspend fun resolvePlayerPoToken(): String? {
+            manualPlayerPoToken?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+            if (!webClientPoTokenEnabled) return null
+            if (!poTokenAttempted) {
+                poTokenAttempted = true
+                val session = sessionId?.takeIf { it.isNotBlank() }
+                if (session != null) {
+                    poTokenResolved = try {
+                        PoTokenGenerator.shared.getWebClientPoToken(videoId, session)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        Timber.tag(logTag).w(e, "Legacy PoToken generation failed for $videoId")
+                        null
+                    }
+                }
+            }
+            return poTokenResolved?.playerRequestPoToken
+        }
+
+        fun resolveGvsPoToken(): String? {
+            manualGvsPoToken?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+            return poTokenResolved?.streamingDataPoToken
+        }
 
         var format: PlayerResponse.StreamingData.Format? = null
         var streamUrl: String? = null
@@ -632,14 +706,16 @@ object YTPlayerUtils {
             preferredYouTubeClient.takeIf { preferredStreamClient == PlayerStreamClient.ANDROID_VR } ?: MAIN_CLIENT
 
         Timber.tag(logTag).i("Fetching metadata response using client: ${metadataClient.clientName}")
+        val metadataPoToken = if (metadataClient.useWebPoTokens) resolvePlayerPoToken() else null
         val metadataPlayerResponse = try {
-            YouTube.player(videoId, apiPlaylistId, metadataClient, signatureTimestamp).getOrThrow()
+            YouTube.player(videoId, apiPlaylistId, metadataClient, signatureTimestamp, metadataPoToken).getOrThrow()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
             null
         }
         val audioConfig = metadataPlayerResponse?.playerConfig?.audioConfig
+        recordLoudnessDb(videoId, audioConfig?.loudnessDb)
         val videoDetails = metadataPlayerResponse?.videoDetails
         val playbackTracking = metadataPlayerResponse?.playbackTracking
         val expectedDurationMs = videoDetails?.lengthSeconds?.toLongOrNull()?.takeIf { it > 0 }?.times(1000L)
@@ -695,7 +771,8 @@ object YTPlayerUtils {
                                     "Fetching player response for fallback client: ${client.clientName}"
                                 }
                             )
-                            YouTube.player(videoId, apiPlaylistId, client, signatureTimestamp)
+                            val clientPoToken = if (client.useWebPoTokens) resolvePlayerPoToken() else null
+                            YouTube.player(videoId, apiPlaylistId, client, signatureTimestamp, clientPoToken)
                                 .onFailure { if (it is CancellationException) throw it }
                                 .getOrNull()
                         }
@@ -730,16 +807,29 @@ object YTPlayerUtils {
                     }
 
                     val isMetered = connectivityManager.isActiveNetworkMetered
-                    val candidates =
+                    val baseCandidates =
                         selectAudioFormatCandidates(
                             streamPlayerResponse,
                             audioQuality,
                             isMetered,
                         )
 
-                    if (candidates.isEmpty()) {
+                    if (baseCandidates.isEmpty()) {
                         sawTransientFailure = true
                         break
+                    }
+
+                    val candidates = if (pinnedChoice != null) {
+                        val pinnedContainer = containerFamily(pinnedChoice.mimeType)
+                        baseCandidates.sortedByDescending { candidate ->
+                            when {
+                                pinnedChoice.itag != null && candidate.itag == pinnedChoice.itag -> 2
+                                pinnedContainer != null && containerFamily(candidate.mimeType) == pinnedContainer -> 1
+                                else -> 0
+                            }
+                        }
+                    } else {
+                        baseCandidates
                     }
 
                     var selectedFormat: PlayerResponse.StreamingData.Format? = null
@@ -749,12 +839,17 @@ object YTPlayerUtils {
                         if (isLoggedIn && expectedDurationMs != null && isLikelyPreview(candidate, expectedDurationMs)) continue
                         val cacheKey = buildCacheKey(videoId, candidate.itag, client.clientName)
                         val cached = if (isIpv4Retry) null else getCachedStreamUrl(cacheKey)
-                        val candidateUrl =
+                        val rawUrl =
                             if (cached != null) {
                                 cached.url
                             } else {
                                 findUrlOrNull(candidate, videoId, client)
                             } ?: continue
+                        val candidateUrl = if (client.useWebPoTokens) {
+                            appendPoTokenIfMissing(rawUrl, resolveGvsPoToken())
+                        } else {
+                            rawUrl
+                        }
                         selectedFormat = candidate
                         selectedUrl = candidateUrl
                         break
@@ -840,6 +935,7 @@ object YTPlayerUtils {
             }
             if (!sawValidationFailure && !sawTransientFailure && observedPermanentReason != null) {
                 rememberUnplayable(videoId, observedPermanentReason!!)
+                StreamChoice.forget(videoId)
                 Timber.tag(logTag).w("$videoId is permanently unplayable: $observedPermanentReason; memoized for 10m")
                 throw PermanentlyUnplayableException(observedPermanentReason!!)
             }
@@ -883,12 +979,23 @@ object YTPlayerUtils {
             ),
         )
 
+        val resolvedAudioConfig = audioConfig ?: streamPlayerResponse.playerConfig?.audioConfig
+        recordLoudnessDb(videoId, resolvedAudioConfig?.loudnessDb ?: format.loudnessDb)
+        StreamChoice.remember(
+            videoId = videoId,
+            url = streamUrl,
+            mimeType = format.mimeType,
+            itag = format.itag,
+            clientName = resolvedClientName,
+            substituted = false,
+        )
+
         if (!isUploadedTrack) {
             cachedPublicVideoId = videoId
         }
 
         return PlaybackData(
-            audioConfig,
+            resolvedAudioConfig,
             videoDetails,
             playbackTracking,
             format,
@@ -940,6 +1047,15 @@ object YTPlayerUtils {
         val audioConfig = extracted.loudnessDb?.let {
             PlayerResponse.PlayerConfig.AudioConfig(loudnessDb = it, perceptualLoudnessDb = it)
         }
+        recordLoudnessDb(videoId, extracted.loudnessDb)
+        StreamChoice.remember(
+            videoId = videoId,
+            url = extracted.url,
+            mimeType = format.mimeType,
+            itag = itag,
+            clientName = extracted.clientName,
+            substituted = false,
+        )
         putCachedStreamUrl(
             buildCacheKey(videoId, itag, extracted.clientName),
             CachedStreamUrl(
@@ -969,7 +1085,10 @@ object YTPlayerUtils {
     ): Result<PlayerResponse> {
         Timber.tag(logTag).i("Fetching metadata-only player response for videoId: $videoId using MAIN_CLIENT: ${MAIN_CLIENT.clientName}")
         return YouTube.player(videoId, playlistId, client = MAIN_CLIENT)
-            .onSuccess { Timber.tag(logTag).d("Successfully fetched metadata") }
+            .onSuccess { response ->
+                recordLoudnessDb(videoId, response.playerConfig?.audioConfig?.loudnessDb)
+                Timber.tag(logTag).d("Successfully fetched metadata")
+            }
             .onFailure {
                 if (it is CancellationException) throw it
                 Timber.tag(logTag).e(it, "Failed to fetch metadata")
@@ -1234,6 +1353,22 @@ object YTPlayerUtils {
         return url
     }
 
+    private fun containerFamily(mimeType: String): String? {
+        val lower = mimeType.lowercase(Locale.US)
+        return when {
+            "mp4" in lower || "m4a" in lower -> "mp4"
+            "webm" in lower || "opus" in lower -> "webm"
+            else -> null
+        }
+    }
+
+    private fun appendPoTokenIfMissing(url: String, poToken: String?): String {
+        val token = poToken?.trim()?.takeIf { it.isNotEmpty() } ?: return url
+        val parsed = url.toHttpUrlOrNull() ?: return url
+        if (parsed.queryParameter("pot") != null) return url
+        return parsed.newBuilder().addQueryParameter("pot", token).build().toString()
+    }
+
     private fun buildCacheKey(videoId: String, itag: Int, clientName: String? = null): String {
         val normalizedClient = normalizeStreamClientKey(clientName).ifEmpty { "UNKNOWN" }
         return "$videoId:$itag:$normalizedClient"
@@ -1262,6 +1397,7 @@ object YTPlayerUtils {
         Timber.tag(logTag).d("Force refreshing caches for videoId: $videoId")
         invalidateCachedStreamUrls(videoId)
         forgetUnplayable(videoId)
+        StreamChoice.forget(videoId)
         val prefix = "$videoId:"
         inFlight.entries.forEach { (key, deferred) ->
             if (key.startsWith(prefix) && inFlight.remove(key, deferred)) {

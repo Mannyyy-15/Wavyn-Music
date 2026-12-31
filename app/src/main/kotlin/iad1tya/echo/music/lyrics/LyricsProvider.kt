@@ -14,6 +14,15 @@ interface LyricsProvider {
         duration: Int,
     ): Result<String>
 
+    suspend fun getLyrics(
+        id: String,
+        title: String,
+        artist: String,
+        duration: Int,
+        album: String? = null,
+        isrc: String? = null,
+    ): Result<String> = getLyrics(id, title, artist, duration)
+
     suspend fun getAllLyrics(
         id: String,
         title: String,
@@ -22,5 +31,17 @@ interface LyricsProvider {
         callback: (String) -> Unit,
     ) {
         getLyrics(id, title, artist, duration).onSuccess(callback)
+    }
+
+    suspend fun getAllLyrics(
+        id: String,
+        title: String,
+        artist: String,
+        duration: Int,
+        album: String? = null,
+        isrc: String? = null,
+        callback: (String) -> Unit,
+    ) {
+        getLyrics(id, title, artist, duration, album, isrc).onSuccess(callback)
     }
 }

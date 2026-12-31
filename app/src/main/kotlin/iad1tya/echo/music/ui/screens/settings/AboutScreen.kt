@@ -20,14 +20,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Mail
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -179,22 +174,6 @@ fun AboutScreen(
                     showChevron = true,
                     onClick = { uriHandler.openUri("https://github.com/Mannyyy-15/Wavyn-Music") },
                 )
-                BcRowDivider()
-                BcSettingsRow(
-                    title = "Discord",
-                    subtitle = "Join our community",
-                    icon = Icons.Rounded.Group,
-                    showChevron = true,
-                    onClick = { uriHandler.openUri("https://discord.gg/EcfV3AxH5c") },
-                )
-                BcRowDivider()
-                BcSettingsRow(
-                    title = "Telegram",
-                    subtitle = "Follow for updates",
-                    icon = Icons.AutoMirrored.Rounded.Send,
-                    showChevron = true,
-                    onClick = { uriHandler.openUri("https://t.me/WavynMusicApp") },
-                )
             }
 
             // Support Development
@@ -213,33 +192,6 @@ fun AboutScreen(
                     icon = Icons.Rounded.BugReport,
                     showChevron = true,
                     onClick = { uriHandler.openUri("https://github.com/Mannyyy-15/Wavyn-Music/issues") },
-                )
-            }
-
-            // Information & Legal
-            BcSettingsGroup(header = "Information") {
-                BcSettingsRow(
-                    title = "Contact",
-                    subtitle = "hello@Wavynmusic.fun",
-                    icon = Icons.Rounded.Mail,
-                    showChevron = true,
-                    onClick = { uriHandler.openUri("mailto:hello@Wavynmusic.fun") },
-                )
-                BcRowDivider()
-                BcSettingsRow(
-                    title = "Privacy Policy",
-                    subtitle = "How we handle your data",
-                    icon = Icons.Rounded.Lock,
-                    showChevron = true,
-                    onClick = { uriHandler.openUri("https://Wavynmusic.fun/p/privacy-policy") },
-                )
-                BcRowDivider()
-                BcSettingsRow(
-                    title = "Terms & Conditions",
-                    subtitle = "Terms of service",
-                    icon = Icons.Rounded.Info,
-                    showChevron = true,
-                    onClick = { uriHandler.openUri("https://Wavynmusic.fun/p/toc") },
                 )
             }
 

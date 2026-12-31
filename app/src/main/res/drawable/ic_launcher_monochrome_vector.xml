@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Wavyn double-W waveform monochrome glyph (inside 66dp adaptive safe zone) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M27,43 C30,43 32,53 35,53 C38,53 41,39 44,39 C47.5,39 50.5,53 54,53 C57.5,53 60.5,39 64,39 C67,39 70,53 73,53 C76,53 78,43 81,43"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.2" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M27,59 C30,59 32,69 35,69 C38,69 41,55 44,55 C47.5,55 50.5,69 54,69 C57.5,69 60.5,55 64,55 C67,55 70,69 73,69 C76,69 78,59 81,59"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.2" />
+</vector>

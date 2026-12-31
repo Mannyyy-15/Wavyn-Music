@@ -188,7 +188,7 @@ object ComposeToImage {
         secondaryTxtColor: Int,
         backgroundColor: Int
     ) {
-        val appName = "Wavynmusic.fun"
+        val appName = "Wavyn Music"
         val appNamePaint = TextPaint().apply {
             color = secondaryTxtColor
             textSize = cardSize * 0.030f

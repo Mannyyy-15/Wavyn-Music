@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,10 +28,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ListItem
@@ -38,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,6 +53,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,18 +63,26 @@ import androidx.room.util.copy
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
+import iad1tya.echo.music.constants.LyricsOffsetMsKey
+import iad1tya.echo.music.constants.PerTrackLyricsOffsetsJsonKey
 import iad1tya.echo.music.db.entities.LyricsEntity
 import iad1tya.echo.music.db.entities.SongEntity
+import iad1tya.echo.music.lyrics.clampLyricsOffsetMs
+import iad1tya.echo.music.lyrics.decodeTrackOffsets
+import iad1tya.echo.music.lyrics.updateTrackOffset
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.ui.component.DefaultDialog
 import iad1tya.echo.music.ui.component.ListDialog
 import iad1tya.echo.music.ui.component.NewAction
 import iad1tya.echo.music.ui.component.NewActionGrid
 import iad1tya.echo.music.ui.component.TextFieldDialog
+import iad1tya.echo.music.utils.rememberPreference
 import iad1tya.echo.music.viewmodels.LyricsMenuViewModel
 import androidx.compose.runtime.rememberCoroutineScope
 import iad1tya.echo.music.utils.LyricsPdfGenerator
 import kotlinx.coroutines.launch
+import java.util.Locale
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -329,6 +343,170 @@ fun LyricsMenu(
 
     var showRomanization by rememberSaveable { mutableStateOf(false) }
     var isChecked by remember { mutableStateOf(songProvider()?.romanizeLyrics ?: true) }
+    var showOffsetDialog by rememberSaveable { mutableStateOf(false) }
+
+    val (globalLyricsOffsetMs, onGlobalLyricsOffsetMsChange) = rememberPreference(
+        key = LyricsOffsetMsKey,
+        defaultValue = 0,
+    )
+    val (trackOffsetsJson, onTrackOffsetsJsonChange) = rememberPreference(
+        key = PerTrackLyricsOffsetsJsonKey,
+        defaultValue = "",
+    )
+    val currentMediaId = mediaMetadataProvider().id
+    val trackOffsetsMap = remember(trackOffsetsJson) { decodeTrackOffsets(trackOffsetsJson) }
+    val trackOverrideMs = trackOffsetsMap[currentMediaId]
+    val effectiveOffsetSummary = remember(trackOverrideMs, globalLyricsOffsetMs) {
+        when {
+            trackOverrideMs != null -> {
+                val clamped = clampLyricsOffsetMs(trackOverrideMs)
+                "${formatLyricsOffsetSigned(clamped)} (track)"
+            }
+            globalLyricsOffsetMs != 0 -> {
+                val clamped = clampLyricsOffsetMs(globalLyricsOffsetMs)
+                "${formatLyricsOffsetSigned(clamped)} (global)"
+            }
+            else -> "0.0 s"
+        }
+    }
+
+    if (showOffsetDialog) {
+        var useTrackScope by rememberSaveable(showOffsetDialog, currentMediaId) {
+            mutableStateOf(currentMediaId.isNotBlank())
+        }
+        val activeOffsetMs = if (useTrackScope && currentMediaId.isNotBlank()) {
+            clampLyricsOffsetMs(trackOverrideMs ?: globalLyricsOffsetMs)
+        } else {
+            clampLyricsOffsetMs(globalLyricsOffsetMs)
+        }
+        var sliderMs by remember(useTrackScope, trackOverrideMs, globalLyricsOffsetMs) {
+            mutableIntStateOf(activeOffsetMs)
+        }
+
+        val persistOffset: (Int) -> Unit = { rawMs ->
+            val clamped = clampLyricsOffsetMs((rawMs / 100f).roundToInt() * 100)
+            sliderMs = clamped
+            if (useTrackScope && currentMediaId.isNotBlank()) {
+                onTrackOffsetsJsonChange(updateTrackOffset(trackOffsetsJson, currentMediaId, clamped))
+            } else {
+                onGlobalLyricsOffsetMsChange(clamped)
+            }
+        }
+
+        DefaultDialog(
+            onDismiss = { showOffsetDialog = false },
+            icon = {
+                Icon(
+                    painter = painterResource(R.drawable.timer),
+                    contentDescription = null,
+                )
+            },
+            title = { Text("Lyrics timing offset") },
+            buttons = {
+                TextButton(
+                    onClick = {
+                        if (useTrackScope && currentMediaId.isNotBlank()) {
+                            onTrackOffsetsJsonChange(updateTrackOffset(trackOffsetsJson, currentMediaId, null))
+                            sliderMs = clampLyricsOffsetMs(globalLyricsOffsetMs)
+                        } else {
+                            onGlobalLyricsOffsetMsChange(0)
+                            sliderMs = 0
+                        }
+                    },
+                ) {
+                    Text("Reset")
+                }
+
+                Spacer(Modifier.width(8.dp))
+
+                TextButton(
+                    onClick = { showOffsetDialog = false },
+                ) {
+                    Text("Done")
+                }
+            },
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(
+                    selected = useTrackScope,
+                    enabled = currentMediaId.isNotBlank(),
+                    onClick = { useTrackScope = true },
+                    label = { Text("This track") },
+                )
+                FilterChip(
+                    selected = !useTrackScope,
+                    onClick = { useTrackScope = false },
+                    label = { Text("Global") },
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Text(
+                text = if (useTrackScope && currentMediaId.isNotBlank()) {
+                    if (trackOverrideMs != null) {
+                        "Track override active"
+                    } else {
+                        "Using global (${formatLyricsOffsetSigned(clampLyricsOffsetMs(globalLyricsOffsetMs))})"
+                    }
+                } else {
+                    "Default for tracks without an override"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    enabled = sliderMs > -5_000,
+                    onClick = { persistOffset(sliderMs - 100) },
+                ) {
+                    Text("−100 ms")
+                }
+
+                Text(
+                    text = formatLyricsOffsetSigned(sliderMs),
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+
+                TextButton(
+                    enabled = sliderMs < 5_000,
+                    onClick = { persistOffset(sliderMs + 100) },
+                ) {
+                    Text("+100 ms")
+                }
+            }
+
+            Slider(
+                value = sliderMs.toFloat(),
+                onValueChange = { raw ->
+                    sliderMs = clampLyricsOffsetMs((raw / 100f).roundToInt() * 100)
+                },
+                onValueChangeFinished = {
+                    persistOffset(sliderMs)
+                },
+                valueRange = -5000f..5000f,
+                steps = 99,
+                colors = SliderDefaults.colors(
+                    thumbColor = MaterialTheme.colorScheme.primary,
+                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
 
     // Sync isChecked with song changes
     LaunchedEffect(songProvider()) {
@@ -433,6 +611,28 @@ fun LyricsMenu(
                 }
             )
         }
+
+        item {
+            ListItem(
+                headlineContent = { Text(text = "Lyrics timing offset") },
+                leadingContent = {
+                    Icon(
+                        painter = painterResource(R.drawable.timer),
+                        contentDescription = null,
+                    )
+                },
+                trailingContent = {
+                    Text(
+                        text = effectiveOffsetSummary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                modifier = Modifier.clickable {
+                    showOffsetDialog = true
+                },
+            )
+        }
     }
     /* if (showRomanizationDialog) {
         var isChecked by remember { mutableStateOf(songProvider()?.romanizeLyrics ?: true) }
@@ -480,3 +680,6 @@ fun LyricsMenu(
         }
     } */
 }
+
+private fun formatLyricsOffsetSigned(offsetMs: Int): String =
+    String.format(Locale.US, "%+.1f s", offsetMs / 1000f)

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,13 +38,20 @@ import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SignalCellularAlt
+import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,8 +59,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -61,7 +71,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -79,7 +91,13 @@ import iad1tya.echo.music.constants.DjAutomixBassSwapKey
 import iad1tya.echo.music.constants.DjAutomixDurationKey
 import iad1tya.echo.music.constants.DjAutomixEnabledKey
 import iad1tya.echo.music.constants.DjAutomixSkipOutroSilenceKey
+import iad1tya.echo.music.constants.Eq10BandEnabledKey
+import iad1tya.echo.music.constants.Eq10BandGainsKey
+import iad1tya.echo.music.constants.Eq10BandPresetKey
+import iad1tya.echo.music.constants.EqAutoEqProfileTextKey
+import iad1tya.echo.music.constants.EqPreampDbKey
 import iad1tya.echo.music.constants.HistoryDuration
+import iad1tya.echo.music.constants.LoudnessNormSpeakerBypassKey
 import iad1tya.echo.music.constants.PauseOnMute
 import iad1tya.echo.music.constants.PersistentQueueKey
 import iad1tya.echo.music.constants.ProEqEnabledKey
@@ -88,11 +106,15 @@ import iad1tya.echo.music.constants.SeekExtraSeconds
 import iad1tya.echo.music.constants.SkipSilenceKey
 import iad1tya.echo.music.constants.SmartTrackBufferingKey
 import iad1tya.echo.music.constants.StatsForNerdsEnabledKey
+import iad1tya.echo.music.playback.audio.AutoEqParser
+import iad1tya.echo.music.playback.audio.EqLayout
+import iad1tya.echo.music.playback.audio.EqPreset
 import iad1tya.echo.music.ui.component.IconButton
 import iad1tya.echo.music.ui.menu.EqualizerDialog
 import iad1tya.echo.music.ui.utils.backToMain
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberPreference
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -118,6 +140,10 @@ fun PlayerSettings(
         AudioNormalizationKey,
         defaultValue = true,
     )
+    val (loudnessNormSpeakerBypass, onLoudnessNormSpeakerBypassChange) = rememberPreference(
+        LoudnessNormSpeakerBypassKey,
+        defaultValue = false,
+    )
     val (smartTrackBuffering, onSmartTrackBufferingChange) = rememberPreference(
         SmartTrackBufferingKey,
         defaultValue = false,
@@ -126,6 +152,43 @@ fun PlayerSettings(
         ProEqEnabledKey,
         defaultValue = false,
     )
+
+    // 10-Band Parametric Equalizer
+    val (eq10BandEnabled, onEq10BandEnabledChange) = rememberPreference(
+        Eq10BandEnabledKey,
+        defaultValue = false,
+    )
+    val (eq10BandPresetName, onEq10BandPresetNameChange) = rememberPreference(
+        Eq10BandPresetKey,
+        defaultValue = "FLAT",
+    )
+    val (eq10BandGainsEncoded, onEq10BandGainsEncodedChange) = rememberPreference(
+        Eq10BandGainsKey,
+        defaultValue = "0,0,0,0,0,0,0,0,0,0",
+    )
+    val (eqPreampDb, onEqPreampDbChange) = rememberPreference(
+        EqPreampDbKey,
+        defaultValue = 0f,
+    )
+    val (eqAutoEqProfileText, onEqAutoEqProfileTextChange) = rememberPreference(
+        EqAutoEqProfileTextKey,
+        defaultValue = "",
+    )
+    val selectedEqPreset = remember(eq10BandPresetName) {
+        EqPreset.entries.firstOrNull { it.name == eq10BandPresetName } ?: EqPreset.CUSTOM
+    }
+    var localBandGains by remember {
+        mutableStateOf(EqLayout.decodeGains(eq10BandGainsEncoded))
+    }
+    LaunchedEffect(eq10BandGainsEncoded) {
+        localBandGains = EqLayout.decodeGains(eq10BandGainsEncoded)
+    }
+    var localPreampDb by remember {
+        mutableFloatStateOf(eqPreampDb.coerceIn(EqLayout.MIN_PREAMP_DB, EqLayout.MAX_PREAMP_DB))
+    }
+    LaunchedEffect(eqPreampDb) {
+        localPreampDb = eqPreampDb.coerceIn(EqLayout.MIN_PREAMP_DB, EqLayout.MAX_PREAMP_DB)
+    }
 
     // Transitions & Automix
     val (djAutomixEnabled, onDjAutomixEnabledChange) = rememberPreference(
@@ -191,6 +254,8 @@ fun PlayerSettings(
     var showWifiQualityDialog by rememberSaveable { mutableStateOf(false) }
     var showMobileQualityDialog by rememberSaveable { mutableStateOf(false) }
     var showEqualizerDialog by rememberSaveable { mutableStateOf(false) }
+    var showEqPresetDialog by rememberSaveable { mutableStateOf(false) }
+    var showAutoEqImportDialog by rememberSaveable { mutableStateOf(false) }
 
     val autoLabel = stringResource(R.string.audio_quality_auto)
     val highLabel = stringResource(R.string.audio_quality_high)
@@ -233,6 +298,47 @@ fun PlayerSettings(
 
     if (showEqualizerDialog) {
         EqualizerDialog(onDismiss = { showEqualizerDialog = false })
+    }
+
+    if (showEqPresetDialog) {
+        PlayerOptionPickerDialog(
+            title = "10-Band EQ Preset",
+            options = EqPreset.entries,
+            selected = selectedEqPreset,
+            labelFor = { it.displayName },
+            onSelect = { preset ->
+                onEq10BandPresetNameChange(preset.name)
+                if (preset != EqPreset.CUSTOM) {
+                    val presetGains = preset.gainsDb.copyOf()
+                    val recommendedPreamp = EqLayout.recommendedPreampDb(presetGains)
+                        .coerceIn(EqLayout.MIN_PREAMP_DB, EqLayout.MAX_PREAMP_DB)
+                    localBandGains = presetGains
+                    localPreampDb = recommendedPreamp
+                    onEq10BandGainsEncodedChange(EqLayout.encodeGains(presetGains))
+                    onEqPreampDbChange(recommendedPreamp)
+                    onEqAutoEqProfileTextChange("")
+                }
+                showEqPresetDialog = false
+            },
+            onDismiss = { showEqPresetDialog = false },
+        )
+    }
+
+    if (showAutoEqImportDialog) {
+        AutoEqImportDialog(
+            initialText = eqAutoEqProfileText,
+            onApply = { rawText, gainsDb, preampDb ->
+                val clampedPreamp = preampDb.coerceIn(EqLayout.MIN_PREAMP_DB, EqLayout.MAX_PREAMP_DB)
+                localBandGains = gainsDb
+                localPreampDb = clampedPreamp
+                onEqAutoEqProfileTextChange(rawText)
+                onEq10BandGainsEncodedChange(EqLayout.encodeGains(gainsDb))
+                onEqPreampDbChange(clampedPreamp)
+                onEq10BandPresetNameChange(EqPreset.CUSTOM.name)
+                showAutoEqImportDialog = false
+            },
+            onDismiss = { showAutoEqImportDialog = false },
+        )
     }
 
     Box(
@@ -290,6 +396,15 @@ fun PlayerSettings(
                 )
                 BcRowDivider()
                 BcToggleRow(
+                    title = "Bypass loudness norm on speaker",
+                    subtitle = "Disable volume leveling when using built-in speakers",
+                    icon = Icons.Rounded.Speaker,
+                    checked = loudnessNormSpeakerBypass,
+                    onCheckedChange = onLoudnessNormSpeakerBypassChange,
+                    enabled = audioNormalization,
+                )
+                BcRowDivider()
+                BcToggleRow(
                     title = "Smart track buffering",
                     subtitle = "Pre-buffer more audio to prevent pauses",
                     icon = Icons.Rounded.Speed,
@@ -312,6 +427,184 @@ fun PlayerSettings(
                     showChevron = true,
                     onClick = { showEqualizerDialog = true },
                 )
+            }
+
+            // 1B. 10-BAND PARAMETRIC EQUALIZER
+            BcSettingsGroup(
+                header = "10-Band Parametric Equalizer",
+                footer = "Adjust individual frequency bands or import an AutoEQ profile. Selecting a preset applies its recommended preamp to prevent clipping.",
+            ) {
+                BcToggleRow(
+                    title = "Enable 10-band EQ",
+                    subtitle = "Precision parametric EQ with preamp gain",
+                    icon = Icons.Rounded.GraphicEq,
+                    checked = eq10BandEnabled,
+                    onCheckedChange = onEq10BandEnabledChange,
+                )
+
+                AnimatedVisibility(
+                    visible = eq10BandEnabled,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    val activeAutoEqFilterCount = remember(eqAutoEqProfileText) {
+                        if (eqAutoEqProfileText.isBlank()) {
+                            0
+                        } else {
+                            AutoEqParser.parse(eqAutoEqProfileText)?.filters?.size ?: 0
+                        }
+                    }
+
+                    Column {
+                        BcRowDivider()
+                        BcSettingsRow(
+                            title = "Preset",
+                            value = selectedEqPreset.displayName,
+                            icon = Icons.Rounded.Tune,
+                            showChevron = true,
+                            onClick = { showEqPresetDialog = true },
+                        )
+                        BcRowDivider()
+                        BcSliderRow(
+                            title = "Preamp",
+                            subtitle = "Headroom before peak limiting",
+                            value = localPreampDb.coerceIn(EqLayout.MIN_PREAMP_DB, EqLayout.MAX_PREAMP_DB),
+                            valueRange = EqLayout.MIN_PREAMP_DB..EqLayout.MAX_PREAMP_DB,
+                            formattedValue = formatDbValue(localPreampDb),
+                            onValueChange = { raw ->
+                                val snapped = ((raw * 2f).roundToInt() / 2f)
+                                    .coerceIn(EqLayout.MIN_PREAMP_DB, EqLayout.MAX_PREAMP_DB)
+                                localPreampDb = snapped
+                                onEqPreampDbChange(snapped)
+                            },
+                        )
+                        BcRowDivider(startInset = BitChordSettingsTokens.RowInset)
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = BitChordSettingsTokens.RowInset, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            for (bandIndex in 0 until EqLayout.BAND_COUNT) {
+                                val label = EqLayout.LABELS.getOrElse(bandIndex) { "" }
+                                val bandGain = localBandGains.getOrElse(bandIndex) { 0f }
+                                    .coerceIn(EqLayout.MIN_DB, EqLayout.MAX_DB)
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = colorScheme.onSurface,
+                                        modifier = Modifier.width(42.dp),
+                                    )
+                                    Slider(
+                                        value = bandGain,
+                                        onValueChange = { raw ->
+                                            val snapped = ((raw * 2f).roundToInt() / 2f)
+                                                .coerceIn(EqLayout.MIN_DB, EqLayout.MAX_DB)
+                                            val updated = if (localBandGains.size == EqLayout.BAND_COUNT) {
+                                                localBandGains.copyOf()
+                                            } else {
+                                                FloatArray(EqLayout.BAND_COUNT) { i ->
+                                                    localBandGains.getOrElse(i) { 0f }
+                                                }
+                                            }
+                                            updated[bandIndex] = snapped
+                                            localBandGains = updated
+                                        },
+                                        onValueChangeFinished = {
+                                            onEq10BandGainsEncodedChange(EqLayout.encodeGains(localBandGains))
+                                            onEq10BandPresetNameChange(EqPreset.CUSTOM.name)
+                                        },
+                                        valueRange = EqLayout.MIN_DB..EqLayout.MAX_DB,
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = colorScheme.onSurface,
+                                            activeTrackColor = colorScheme.onSurface,
+                                            inactiveTrackColor = colorScheme.onSurface.copy(alpha = 0.2f),
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(32.dp),
+                                    )
+                                    Text(
+                                        text = formatDbValue(bandGain),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (bandGain == 0f) {
+                                            colorScheme.onSurfaceVariant
+                                        } else {
+                                            colorScheme.primary
+                                        },
+                                        textAlign = TextAlign.End,
+                                        modifier = Modifier.width(56.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        if (eqAutoEqProfileText.isNotBlank()) {
+                            Text(
+                                text = if (activeAutoEqFilterCount > 0) {
+                                    "AutoEQ profile active ($activeAutoEqFilterCount filters)"
+                                } else {
+                                    "Custom AutoEQ profile stored"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colorScheme.primary,
+                                modifier = Modifier.padding(
+                                    start = BitChordSettingsTokens.RowInset,
+                                    end = BitChordSettingsTokens.RowInset,
+                                    bottom = 6.dp,
+                                ),
+                            )
+                        }
+
+                        BcRowDivider(startInset = BitChordSettingsTokens.RowInset)
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = BitChordSettingsTokens.RowInset, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            FilledTonalButton(
+                                onClick = { showAutoEqImportDialog = true },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.UploadFile,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Import AutoEQ")
+                            }
+
+                            TextButton(
+                                onClick = {
+                                    val flatGains = FloatArray(EqLayout.BAND_COUNT)
+                                    localBandGains = flatGains
+                                    localPreampDb = 0f
+                                    onEq10BandPresetNameChange("FLAT")
+                                    onEq10BandGainsEncodedChange(EqLayout.encodeGains(flatGains))
+                                    onEqPreampDbChange(0f)
+                                    onEqAutoEqProfileTextChange("")
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.RestartAlt,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Reset")
+                            }
+                        }
+                    }
+                }
             }
 
             // 2. TRANSITIONS & AUTOMIX
@@ -586,3 +879,96 @@ private fun <T> PlayerOptionPickerDialog(
         }
     }
 }
+
+@Composable
+private fun AutoEqImportDialog(
+    initialText: String,
+    onApply: (rawText: String, gainsDb: FloatArray, preampDb: Float) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var draftText by rememberSaveable { mutableStateOf(initialText) }
+    val parsedProfile = remember(draftText) {
+        if (draftText.isBlank()) null else AutoEqParser.parse(draftText)
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            tonalElevation = 0.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+            ) {
+                Text(
+                    text = "Import AutoEQ",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Paste EqualizerAPO / AutoEQ parametric text containing Preamp and Filter lines.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = draftText,
+                    onValueChange = { draftText = it },
+                    placeholder = {
+                        Text(
+                            text = "Preamp: -4.2 dB\nFilter 1: ON PK Fc 105 Hz Gain 2.3 dB Q 0.7",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    minLines = 6,
+                    maxLines = 10,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (draftText.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    if (parsedProfile != null) {
+                        Text(
+                            text = "Matched ${parsedProfile.filters.size} filter(s) • Preamp ${formatDbValue(parsedProfile.preampDb)}",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    } else {
+                        Text(
+                            text = "No valid AutoEQ Preamp/Filter entries detected.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    TextButton(
+                        enabled = parsedProfile != null,
+                        onClick = {
+                            val profile = parsedProfile ?: return@TextButton
+                            val gains = AutoEqParser.to10BandGains(profile)
+                            onApply(draftText.trim(), gains, profile.preampDb)
+                        },
+                    ) {
+                        Text("Apply")
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatDbValue(db: Float): String =
+    String.format(Locale.US, "%+.1f dB", db)

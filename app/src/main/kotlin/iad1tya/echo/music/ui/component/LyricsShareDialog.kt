@@ -333,7 +333,7 @@ fun LyricsImageCard(
              }
              
              // Footer
-             Text("Wavynmusic.fun", color = Color.White.copy(alpha=0.5f), style = MaterialTheme.typography.labelSmall)
+             Text("Wavyn Music", color = Color.White.copy(alpha=0.5f), style = MaterialTheme.typography.labelSmall)
          }
     }
 }

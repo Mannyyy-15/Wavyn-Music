@@ -14,13 +14,12 @@ import com.metrolist.innertubex.extraction.AudioQuality
 import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.innertubex.extraction.ExtractedStream
 import com.metrolist.innertubex.extraction.InnerTubeExtractor
-import com.metrolist.innertubex.extraction.PoTokenResult
 import com.metrolist.innertubex.extraction.TokenProvider
-import com.metrolist.innertubex.extraction.TokenProviderCapabilities
 import com.metrolist.innertubex.extraction.YtConfigParserImpl
 import com.metrolist.innertubex.extraction.generateClientPlaybackNonce
 import com.metrolist.innertubex.models.YouTubeLocale
 import iad1tya.echo.music.utils.YTPlayerUtils
+import iad1tya.echo.music.utils.potoken.PoTokenGenerator
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -120,18 +119,8 @@ object BitChordInnerTubeXBridge {
     val isWarmed: Boolean
         get() = warmed
 
-    private val tokenProvider = object : TokenProvider {
-        override val capabilities: TokenProviderCapabilities
-            get() = TokenProviderCapabilities(providers = emptySet(), usesWebView = false)
-
-        override suspend fun getPoToken(
-            videoId: String,
-            visitorData: String,
-            cookie: String?,
-        ): PoTokenResult? = null
-
-        override suspend fun close() = Unit
-    }
+    private val poTokenGenerator: PoTokenGenerator = PoTokenGenerator.shared
+    private val tokenProvider: TokenProvider by lazy { poTokenGenerator.asTokenProvider() }
 
     private val logger = InnerTubeLogger { event ->
         if (event.level == InnerTubeLogLevel.DEBUG && !debugLogging) return@InnerTubeLogger
@@ -454,6 +443,10 @@ object BitChordInnerTubeXBridge {
             warmupJob = null
         }
         jobToCancel?.cancel()
+        scope.launch {
+            runCatching { poTokenGenerator.close() }
+                .onFailure { if (it is CancellationException) throw it }
+        }
     }
 
     private fun remember(videoId: String, stream: ExtractedStream): Extracted {

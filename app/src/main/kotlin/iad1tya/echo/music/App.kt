@@ -30,11 +30,12 @@ import iad1tya.echo.music.constants.*
 import com.metrolist.lastfm.LastFM
 import iad1tya.echo.music.canvas.CanvasArtworkPlaybackCache
 import iad1tya.echo.music.di.ApplicationScope
-import iad1tya.echo.music.extensions.toEnum
-import iad1tya.echo.music.extensions.toInetSocketAddress
 import iad1tya.echo.music.playback.bitchord.BitChordInnerTubeXBridge
 import iad1tya.echo.music.utils.CrashHandler
 import iad1tya.echo.music.utils.DiagnosticsLogTree
+import iad1tya.echo.music.utils.ProxyConfig
+import iad1tya.echo.music.utils.ProxyKind
+import iad1tya.echo.music.utils.ProxyRouter
 import iad1tya.echo.music.utils.UpdateCheckWorker
 import iad1tya.echo.music.utils.YTPlayerUtils
 import iad1tya.echo.music.utils.YouTubeAddressFamily
@@ -49,11 +50,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.Credentials
 import timber.log.Timber
-import java.net.Authenticator
-import java.net.PasswordAuthentication
-import java.net.Proxy
 import java.util.Locale
 import javax.inject.Inject
 
@@ -138,30 +135,18 @@ class App : Application(), SingletonImageLoader.Factory {
 
         CloudflareDnsResolver.isEnabled = settings[CloudflareDnsEnabledKey] ?: true
 
-        if (settings[ProxyEnabledKey] == true) {
-            val username = settings[ProxyUsernameKey].orEmpty()
-            val password = settings[ProxyPasswordKey].orEmpty()
-            val type = settings[ProxyTypeKey].toEnum(defaultValue = Proxy.Type.HTTP)
-
-            if (username.isNotEmpty() || password.isNotEmpty()) {
-                if (type == Proxy.Type.HTTP) {
-                    YouTube.proxyAuth = Credentials.basic(username, password)
-                } else {
-                    Authenticator.setDefault(object : Authenticator() {
-                        override fun getPasswordAuthentication(): PasswordAuthentication =
-                            PasswordAuthentication(username, password.toCharArray())
-                    })
-                }
-            }
-            try {
-                settings[ProxyUrlKey]?.let {
-                    YouTube.proxy = Proxy(type, it.toInetSocketAddress())
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(this@App, "Failed to parse proxy url.", Toast.LENGTH_SHORT).show()
-                }
-                reportException(e)
+        val proxyError = applyProxySettings(
+            enabled = settings[ProxyEnabledKey] == true,
+            typeName = settings[ProxyTypeKey],
+            rawUrl = settings[ProxyUrlKey],
+            username = settings[ProxyUsernameKey].orEmpty(),
+            password = settings[ProxyPasswordKey].orEmpty(),
+            failClosed = settings[ProxyFailClosedKey] == true,
+        )
+        if (proxyError != null) {
+            Timber.w("Proxy configuration invalid: %s", proxyError)
+            withContext(Dispatchers.Main) {
+                Toast.makeText(this@App, proxyError, Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -300,6 +285,77 @@ class App : Application(), SingletonImageLoader.Factory {
                 }
         }
 
+        // Apply proxy settings dynamically so changes take effect without restarting the app
+        applicationScope.launch(Dispatchers.IO) {
+            var hasSeenInitialProxy = false
+            dataStore.data
+                .map { prefs ->
+                    ProxyConfig.parse(
+                        enabled = prefs[ProxyEnabledKey] == true,
+                        typeName = prefs[ProxyTypeKey],
+                        rawUrl = prefs[ProxyUrlKey],
+                        failClosed = prefs[ProxyFailClosedKey] == true,
+                        fallbackUsername = prefs[ProxyUsernameKey].orEmpty(),
+                        fallbackPassword = prefs[ProxyPasswordKey].orEmpty(),
+                    )
+                }
+                .distinctUntilChanged()
+                .collect { parsed ->
+                    if (!hasSeenInitialProxy) {
+                        hasSeenInitialProxy = true
+                        return@collect
+                    }
+                    val error = applyParsedProxySettings(parsed)
+                    if (error != null) {
+                        Timber.w("Updated proxy configuration invalid: %s", error)
+                    }
+                }
+        }
+
+    }
+
+    private fun applyProxySettings(
+        enabled: Boolean,
+        typeName: String?,
+        rawUrl: String?,
+        username: String,
+        password: String,
+        failClosed: Boolean,
+    ): String? {
+        val parsed = ProxyConfig.parse(
+            enabled = enabled,
+            typeName = typeName,
+            rawUrl = rawUrl,
+            failClosed = failClosed,
+            fallbackUsername = username,
+            fallbackPassword = password,
+        )
+        return applyParsedProxySettings(parsed)
+    }
+
+    private fun applyParsedProxySettings(parsed: iad1tya.echo.music.utils.ProxySettings): String? {
+        ProxyRouter.apply(parsed)
+        val error = ProxyConfig.validate(parsed)
+        when {
+            !parsed.enabled || parsed.kind == ProxyKind.DIRECT -> {
+                YouTube.proxyAuth = null
+                YouTube.proxy = null
+            }
+            error == null -> {
+                // Set proxyAuth before proxy because InnerTube's proxy setter recreates its client.
+                YouTube.proxyAuth = ProxyRouter.basicProxyAuthHeader()
+                YouTube.proxy = parsed.toJavaProxy()
+            }
+            parsed.failClosed -> {
+                YouTube.proxyAuth = null
+                YouTube.proxy = ProxyRouter.failClosedProxy()
+            }
+            else -> {
+                YouTube.proxyAuth = null
+                YouTube.proxy = null
+            }
+        }
+        return error
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {

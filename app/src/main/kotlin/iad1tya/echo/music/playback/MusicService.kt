@@ -24,6 +24,7 @@ import android.net.ConnectivityManager
 import android.net.wifi.WifiManager
 import android.os.Binder
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
@@ -43,6 +44,7 @@ import androidx.media3.common.Player.REPEAT_MODE_OFF
 import androidx.media3.common.Player.REPEAT_MODE_ONE
 import androidx.media3.common.Player.STATE_IDLE
 import androidx.media3.common.Timeline
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
@@ -107,13 +109,27 @@ import iad1tya.echo.music.constants.DiscordTokenKey
 import iad1tya.echo.music.constants.DiscordUseDetailsKey
 import iad1tya.echo.music.constants.EnableDiscordRPCKey
 import iad1tya.echo.music.constants.EnableLastFMScrobblingKey
+import iad1tya.echo.music.constants.Eq10BandEnabledKey
+import iad1tya.echo.music.constants.Eq10BandGainsKey
+import iad1tya.echo.music.constants.EqAutoEqProfileTextKey
+import iad1tya.echo.music.constants.EqPreampDbKey
 import iad1tya.echo.music.constants.LastFMUseNowPlaying
+import iad1tya.echo.music.constants.ListenBrainzEnabledKey
+import iad1tya.echo.music.constants.ListenBrainzTokenKey
+import iad1tya.echo.music.constants.LoudnessNormSpeakerBypassKey
 import iad1tya.echo.music.constants.ScrobbleDelayPercentKey
 import iad1tya.echo.music.constants.ScrobbleDelaySecondsKey
 import iad1tya.echo.music.constants.ScrobbleMinSongDurationKey
 import com.metrolist.lastfm.LastFM
+import iad1tya.echo.music.playback.audio.AutoEqParser
+import iad1tya.echo.music.playback.audio.EqLayout
+import iad1tya.echo.music.playback.audio.EqualizerProcessor
+import iad1tya.echo.music.playback.audio.LoudnessProcessor
 import iad1tya.echo.music.utils.DiscordRPC
+import iad1tya.echo.music.utils.ListenBrainzManager
+import iad1tya.echo.music.utils.PendingListen
 import iad1tya.echo.music.utils.ScrobbleManager
+import iad1tya.echo.music.utils.ScrobbleOutbox
 import android.os.Handler
 import android.os.Looper
 import iad1tya.echo.music.constants.CrossfadeDurationKey
@@ -247,6 +263,7 @@ import java.time.LocalDateTime
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.seconds
 
+@androidx.annotation.OptIn(UnstableApi::class)
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @AndroidEntryPoint
 class MusicService :
@@ -399,11 +416,33 @@ class MusicService :
     lateinit var dlnaManager: DLNAManager
 
     private var isAudioEffectSessionOpened = false
+    private val equalizerProcessor = EqualizerProcessor()
+    private val loudnessProcessor = LoudnessProcessor()
+    private val scrobbleOutbox by lazy { ScrobbleOutbox(ScrobbleOutbox.fileFor(filesDir)) }
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
     private var virtualizer: Virtualizer? = null
     private var spatialAudioManager: SpatialAudioManager? = null
+    @Volatile
+    private var audioNormalizationEnabled = true
+    @Volatile
+    private var loudnessNormSpeakerBypass = false
+    @Volatile
+    private var currentTrackLoudnessDb: Float? = null
+    @Volatile
+    private var listenBrainzEnabled = false
+    @Volatile
+    private var listenBrainzToken = ""
+    @Volatile
+    private var pauseListenHistoryCached = false
+    private var lbScrobbleJob: Job? = null
+    private var lbStarted = false
+    private var lbSubmitted = false
+    private var lbTrackMediaId: String? = null
+    private var lbTrackStartWallMs = 0L
+    private var lbRemainingMs = 0L
+    private var lbTimerStartedElapsedMs = 0L
 
     private var lastPlaybackSpeed = 1.0f
 
@@ -450,6 +489,7 @@ class MusicService :
     // Bluetooth resume callback
     private val audioDeviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+            applyLoudnessProcessorState()
             val hasBluetooth = addedDevices?.any {
                 it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
                         it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
@@ -461,6 +501,10 @@ class MusicService :
                     player.play()
                 }
             }
+        }
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+            applyLoudnessProcessorState()
         }
     }
 
@@ -554,25 +598,99 @@ class MusicService :
         val loadControl = if (smartBufferingEnabled) {
             DefaultLoadControl.Builder()
                 .setBufferDurationsMs(
-                    90_000,  // minBufferMs (keeps long tracks buffered ahead)
-                    300_000, // maxBufferMs (up to 5 min — full song in memory/cache)
-                    1_500,   // bufferForPlaybackMs
-                    2_500,   // bufferForPlaybackAfterRebufferMs
+                    DefaultLoadControl.DEFAULT_MIN_BUFFER_MS, // 50s minimum buffer
+                    15 * 60_000, // 15 min max buffer for full-track Smart Track Buffering
+                    500,         // bufferForPlaybackMs (BitChord-parity instant start)
+                    2_000,       // bufferForPlaybackAfterRebufferMs
                 )
+                .setTargetBufferBytes(8 * 1024 * 1024)
                 .setPrioritizeTimeOverSizeThresholds(true)
-                .setBackBuffer(180_000, true)
+                .setBackBuffer(30_000, true)
                 .build()
         } else {
             DefaultLoadControl.Builder()
                 .setBufferDurationsMs(
-                    45_000, // minBufferMs (generous 45s buffer to absorb any network latency)
-                    120_000, // maxBufferMs (buffers up to 2 full minutes ahead)
-                    1_000,  // bufferForPlaybackMs (ultra-fast 1s start)
-                    2_000   // bufferForPlaybackAfterRebufferMs (fast 2s rebuffer recovery)
+                    DefaultLoadControl.DEFAULT_MIN_BUFFER_MS, // 50s minimum buffer
+                    120_000,     // 2 min max buffer
+                    500,         // bufferForPlaybackMs (BitChord-parity instant start)
+                    2_000,       // bufferForPlaybackAfterRebufferMs
                 )
-                .setPrioritizeTimeOverSizeThresholds(true)
+                .setTargetBufferBytes(8 * 1024 * 1024)
+                .setPrioritizeTimeOverSizeThresholds(false)
                 .setBackBuffer(30_000, true)
                 .build()
+        }
+
+        // Collect DSP (10-band/AutoEq + loudness bypass) and ListenBrainz preferences off Main.
+        scope.launch(Dispatchers.IO) {
+            data class DspAndScrobblePrefs(
+                val eq10Enabled: Boolean,
+                val eq10Gains: String,
+                val eqPreampDb: Float,
+                val autoEqText: String,
+                val normalizeAudio: Boolean,
+                val speakerBypass: Boolean,
+                val lbEnabled: Boolean,
+                val lbToken: String,
+                val pauseHistory: Boolean,
+            )
+
+            var lastEqConfig: List<Any>? = null
+            dataStore.data
+                .map { prefs ->
+                    DspAndScrobblePrefs(
+                        eq10Enabled = prefs[Eq10BandEnabledKey] ?: false,
+                        eq10Gains = prefs[Eq10BandGainsKey] ?: "0,0,0,0,0,0,0,0,0,0",
+                        eqPreampDb = prefs[EqPreampDbKey] ?: 0f,
+                        autoEqText = prefs[EqAutoEqProfileTextKey] ?: "",
+                        normalizeAudio = prefs[AudioNormalizationKey] ?: true,
+                        speakerBypass = prefs[LoudnessNormSpeakerBypassKey] ?: false,
+                        lbEnabled = prefs[ListenBrainzEnabledKey] ?: false,
+                        lbToken = prefs[ListenBrainzTokenKey].orEmpty(),
+                        pauseHistory = prefs[PauseListenHistoryKey] ?: false,
+                    )
+                }
+                .distinctUntilChanged()
+                .collect { prefs ->
+                    val eqKey = listOf<Any>(
+                        prefs.eq10Enabled,
+                        prefs.eq10Gains,
+                        prefs.eqPreampDb,
+                        prefs.autoEqText,
+                    )
+                    if (eqKey != lastEqConfig) {
+                        lastEqConfig = eqKey
+                        val parametric = if (prefs.autoEqText.isNotBlank()) {
+                            AutoEqParser.parse(prefs.autoEqText)
+                        } else {
+                            null
+                        }
+                        equalizerProcessor.configure(
+                            enabled = prefs.eq10Enabled,
+                            gainsDb = EqLayout.decodeGains(prefs.eq10Gains),
+                            preampDb = prefs.eqPreampDb,
+                            parametricProfile = parametric,
+                        )
+                    }
+
+                    audioNormalizationEnabled = prefs.normalizeAudio
+                    loudnessNormSpeakerBypass = prefs.speakerBypass
+                    pauseListenHistoryCached = prefs.pauseHistory
+
+                    val previousToken = listenBrainzToken
+                    listenBrainzEnabled = prefs.lbEnabled
+                    listenBrainzToken = prefs.lbToken
+                    if (prefs.lbToken != previousToken) {
+                        scrobbleOutbox.clearPauseIfTokenChanged(prefs.lbToken)
+                    }
+                    if (prefs.lbEnabled && prefs.lbToken.isNotBlank()) {
+                        flushListenBrainzOutbox()
+                    }
+
+                    withContext(Dispatchers.Main) {
+                        applyLoudnessProcessorState()
+                    }
+                }
         }
 
         // Cache crossfade / DJ Automix preferences off Dispatchers.Main so crossfadeJob never blocks.
@@ -633,6 +751,7 @@ class MusicService :
                     eqUserDirtyDuringCrossfade = false
                     proAudioSetupDeferred = false
                     isCrossfading = true
+                    loudnessProcessor.setHoldLimiter(true)
 
                     val eq = if (bassSwapEnabled) equalizer else null
                     val originalEqEnabled = eq?.let { runCatching { it.enabled }.getOrNull() }
@@ -754,6 +873,7 @@ class MusicService :
                         }
                         fadeFactor = 1f
                         applyEffectiveVolume()
+                        loudnessProcessor.setHoldLimiter(false)
                         isCrossfading = false
                         if (userModifiedEq || deferredSetup) {
                             setupProAudioEffects()
@@ -773,6 +893,7 @@ class MusicService :
                     eqUserDirtyDuringCrossfade = false
                     proAudioSetupDeferred = false
                     isCrossfading = true
+                    loudnessProcessor.setHoldLimiter(true)
                     try {
                         val steps = 16
                         val halfFadeMs = (fadeMs / 2L).coerceAtLeast(300L)
@@ -810,6 +931,7 @@ class MusicService :
                         proAudioSetupDeferred = false
                         fadeFactor = 1f
                         applyEffectiveVolume()
+                        loudnessProcessor.setHoldLimiter(false)
                         isCrossfading = false
                         if (deferredSetup) {
                             setupProAudioEffects()
@@ -1014,6 +1136,9 @@ class MusicService :
         scope.launch {
             connectivityObserver.networkStatus.collect { isConnected ->
                 isNetworkConnected.value = isConnected
+                if (isConnected) {
+                    flushListenBrainzOutbox()
+                }
                 if (isConnected && waitingForNetworkConnection.value) {
                     // Simple auto-play logic like OuterTune
                     waitingForNetworkConnection.value = false
@@ -1922,43 +2047,51 @@ class MusicService :
                     player.currentMediaItem?.mediaId
                 }
 
-                val normalizeAudio = withContext(Dispatchers.IO) {
-                    dataStore.data.map { it[AudioNormalizationKey] ?: true }.first()
-                }
-
-                if (normalizeAudio && currentMediaId != null) {
+                if (currentMediaId != null) {
                     val format = withContext(Dispatchers.IO) {
                         database.format(currentMediaId).first()
                     }
-
-                    val loudnessDb = format?.loudnessDb
-                    val outputGainMb = if (dataStore.get(EqualizerOutputGainEnabledKey, false)) {
-                        dataStore.get(EqualizerOutputGainMbKey, 0)
+                    val resolvedLoudnessDb = YTPlayerUtils.loudnessDbFor(currentMediaId)
+                        ?: format?.loudnessDb?.toFloat()
+                    val outputGainEnabled = withContext(Dispatchers.IO) {
+                        dataStore.get(EqualizerOutputGainEnabledKey, false)
+                    }
+                    val outputGainMb = if (outputGainEnabled) {
+                        withContext(Dispatchers.IO) {
+                            dataStore.get(EqualizerOutputGainMbKey, 0)
+                        }
                     } else {
                         0
                     }
 
                     withContext(Dispatchers.Main) {
-                        if (loudnessDb != null) {
-                            val targetGain = (-loudnessDb * 100).toInt() + outputGainMb
-                            val clampedGain = targetGain.coerceIn(MIN_GAIN_MB, MAX_GAIN_MB)
+                        currentTrackLoudnessDb = resolvedLoudnessDb
+                        applyLoudnessProcessorState(
+                            mediaId = currentMediaId,
+                            resolvedLoudnessDb = resolvedLoudnessDb,
+                        )
+                        // Normalization is applied in LoudnessProcessor; keep LoudnessEnhancer
+                        // strictly for optional manual output gain to avoid double-normalizing.
+                        if (outputGainMb != 0) {
+                            val clampedGain = outputGainMb.coerceIn(MIN_GAIN_MB, MAX_GAIN_MB)
                             try {
                                 loudnessEnhancer?.setTargetGain(clampedGain)
                                 loudnessEnhancer?.enabled = true
-                                Log.d(TAG, "LoudnessEnhancer gain applied: $clampedGain mB")
+                                Log.d(TAG, "LoudnessEnhancer manual output gain applied: $clampedGain mB")
                             } catch (e: Exception) {
                                 reportException(e)
                                 releaseLoudnessEnhancer()
                             }
                         } else {
                             loudnessEnhancer?.enabled = false
-                            Log.w(TAG, "setupLoudnessEnhancer: loudnessDb is null, enhancer disabled")
                         }
                     }
                 } else {
                     withContext(Dispatchers.Main) {
+                        currentTrackLoudnessDb = null
+                        applyLoudnessProcessorState(mediaId = null, resolvedLoudnessDb = null)
                         loudnessEnhancer?.enabled = false
-                        Log.d(TAG, "setupLoudnessEnhancer: normalization disabled or mediaId unavailable")
+                        Log.d(TAG, "setupLoudnessEnhancer: mediaId unavailable")
                     }
                 }
             } catch (e: Exception) {
@@ -1968,6 +2101,243 @@ class MusicService :
         }
     }
 
+
+    private fun isRoutingToBuiltinSpeaker(): Boolean {
+        if (!::audioManager.isInitialized) return false
+        val outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        val hasExternalOutput = outputs.any { device ->
+            val type = device.type
+            type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                type == AudioDeviceInfo.TYPE_USB_DEVICE ||
+                type == AudioDeviceInfo.TYPE_USB_HEADSET ||
+                type == AudioDeviceInfo.TYPE_HDMI ||
+                type == AudioDeviceInfo.TYPE_LINE_ANALOG ||
+                type == AudioDeviceInfo.TYPE_LINE_DIGITAL ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && type == AudioDeviceInfo.TYPE_HEARING_AID) ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    (type == AudioDeviceInfo.TYPE_BLE_HEADSET || type == AudioDeviceInfo.TYPE_BLE_SPEAKER))
+        }
+        return !hasExternalOutput && outputs.any { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+    }
+
+    private fun applyLoudnessProcessorState(
+        mediaId: String? = if (::player.isInitialized) player.currentMediaItem?.mediaId else null,
+        resolvedLoudnessDb: Float? = null,
+    ) {
+        val bypassSpeaker = loudnessNormSpeakerBypass && isRoutingToBuiltinSpeaker()
+        val effectiveEnabled = audioNormalizationEnabled && !bypassSpeaker
+        loudnessProcessor.setEnabled(effectiveEnabled)
+        val loudnessDb = resolvedLoudnessDb
+            ?: mediaId?.let { YTPlayerUtils.loudnessDbFor(it) }
+            ?: currentTrackLoudnessDb
+        loudnessProcessor.setLoudnessDb(loudnessDb)
+    }
+
+    private fun flushListenBrainzOutbox() {
+        val token = listenBrainzToken
+        if (!listenBrainzEnabled || token.isBlank()) return
+        scope.launch(Dispatchers.IO) {
+            scrobbleOutbox.flush(token)
+        }
+    }
+
+    private fun stopListenBrainzTracking() {
+        lbScrobbleJob?.cancel()
+        lbScrobbleJob = null
+        lbStarted = false
+        lbSubmitted = false
+        lbTrackMediaId = null
+        lbRemainingMs = 0L
+        lbTimerStartedElapsedMs = 0L
+        lbTrackStartWallMs = 0L
+    }
+
+    private fun onListenBrainzTrackStart(
+        metadata: iad1tya.echo.music.models.MediaMetadata?,
+        durationMs: Long,
+    ) {
+        if (metadata == null) return
+        val token = listenBrainzToken
+        if (!listenBrainzEnabled || token.isBlank() || pauseListenHistoryCached) return
+        if (lbStarted && lbTrackMediaId == metadata.id) return
+
+        lbScrobbleJob?.cancel()
+        lbTrackMediaId = metadata.id
+        lbTrackStartWallMs = System.currentTimeMillis()
+        lbStarted = true
+        lbSubmitted = false
+
+        val artistRaw = metadata.artists.joinToString(", ") { it.name }.trim()
+        val trackTitle = metadata.title.trim()
+        val effectiveDurationMs = when {
+            durationMs > 0L && durationMs != C.TIME_UNSET -> durationMs
+            metadata.duration > 0 -> metadata.duration * 1000L
+            else -> 0L
+        }
+
+        if (artistRaw.isNotEmpty() && trackTitle.isNotEmpty() && !scrobbleOutbox.isPausedFor(token)) {
+            scope.launch(Dispatchers.IO) {
+                val code = ListenBrainzManager.submitPlayingNow(
+                    token = token,
+                    artist = artistRaw,
+                    track = trackTitle,
+                    album = metadata.album?.title,
+                    durationMs = effectiveDurationMs.takeIf { it > 0L },
+                    positionMs = 0L,
+                    primaryArtistOnly = true,
+                ).exceptionOrNull()
+                if (code is iad1tya.echo.music.utils.ListenBrainzHttpException && code.statusCode == 401) {
+                    scrobbleOutbox.pauseForInvalidToken(token)
+                }
+            }
+        }
+
+        scheduleListenBrainzThreshold(metadata, effectiveDurationMs)
+    }
+
+    private fun scheduleListenBrainzThreshold(
+        metadata: iad1tya.echo.music.models.MediaMetadata,
+        effectiveDurationMs: Long,
+    ) {
+        if (lbSubmitted || effectiveDurationMs < 30_000L) {
+            lbRemainingMs = 0L
+            return
+        }
+        lbRemainingMs = minOf(effectiveDurationMs / 2L, 240_000L).coerceAtLeast(1_000L)
+        resumeListenBrainzTimer(metadata, effectiveDurationMs)
+    }
+
+    private fun pauseListenBrainzTimer() {
+        lbScrobbleJob?.cancel()
+        lbScrobbleJob = null
+        if (lbTimerStartedElapsedMs != 0L) {
+            val elapsed = SystemClock.elapsedRealtime() - lbTimerStartedElapsedMs
+            lbRemainingMs = (lbRemainingMs - elapsed).coerceAtLeast(0L)
+            lbTimerStartedElapsedMs = 0L
+        }
+    }
+
+    private fun resumeListenBrainzTimer(
+        metadata: iad1tya.echo.music.models.MediaMetadata,
+        effectiveDurationMs: Long,
+    ) {
+        if (lbSubmitted || lbRemainingMs <= 0L) return
+        val expectedMediaId = metadata.id
+        val expectedStartWallMs = lbTrackStartWallMs
+        lbScrobbleJob?.cancel()
+        lbTimerStartedElapsedMs = SystemClock.elapsedRealtime()
+        lbScrobbleJob = scope.launch {
+            delay(lbRemainingMs)
+            lbTimerStartedElapsedMs = 0L
+            lbRemainingMs = 0L
+            lbScrobbleJob = null
+            if (!lbSubmitted && lbTrackMediaId == expectedMediaId && lbTrackStartWallMs == expectedStartWallMs) {
+                lbSubmitted = true
+                submitListenBrainzListen(metadata, expectedStartWallMs, effectiveDurationMs)
+            }
+        }
+    }
+
+    private fun onListenBrainzPlayStateChanged(
+        isPlaying: Boolean,
+        metadata: iad1tya.echo.music.models.MediaMetadata?,
+        durationMs: Long,
+    ) {
+        if (metadata == null) return
+        if (!listenBrainzEnabled || listenBrainzToken.isBlank() || pauseListenHistoryCached) {
+            pauseListenBrainzTimer()
+            return
+        }
+        val effectiveDurationMs = when {
+            durationMs > 0L && durationMs != C.TIME_UNSET -> durationMs
+            metadata.duration > 0 -> metadata.duration * 1000L
+            else -> 0L
+        }
+        if (isPlaying) {
+            if (!lbStarted || lbTrackMediaId != metadata.id) {
+                onListenBrainzTrackStart(metadata, effectiveDurationMs)
+            } else if (!lbSubmitted && lbRemainingMs == 0L && effectiveDurationMs >= 30_000L) {
+                scheduleListenBrainzThreshold(metadata, effectiveDurationMs)
+            } else {
+                resumeListenBrainzTimer(metadata, effectiveDurationMs)
+            }
+        } else {
+            pauseListenBrainzTimer()
+        }
+    }
+
+    private fun submitListenBrainzListen(
+        metadata: iad1tya.echo.music.models.MediaMetadata,
+        startWallMs: Long,
+        durationMs: Long,
+    ) {
+        val token = listenBrainzToken
+        if (!listenBrainzEnabled || token.isBlank() || pauseListenHistoryCached) return
+        val artistRaw = metadata.artists.joinToString(", ") { it.name }.trim()
+        val trackTitle = metadata.title.trim()
+        if (artistRaw.isEmpty() || trackTitle.isEmpty()) return
+        val artist = ListenBrainzManager.primaryArtist(artistRaw)
+        val album = metadata.album?.title
+        val endWallMs = System.currentTimeMillis()
+        val listenedAtSec = startWallMs / 1000L
+        val tokenFp = ScrobbleOutbox.fingerprint(token)
+        val duration = durationMs.takeIf { it > 0L }
+
+        scope.launch(Dispatchers.IO) {
+            val code = if (scrobbleOutbox.isPausedFor(token)) {
+                401
+            } else {
+                ListenBrainzManager.submitListenStatus(
+                    token = token,
+                    artist = artist,
+                    track = trackTitle,
+                    album = album,
+                    durationMs = duration,
+                    listenedAtSec = listenedAtSec,
+                    startMs = startWallMs,
+                    endMs = endWallMs,
+                )
+            }
+            when {
+                code in 200..299 -> scrobbleOutbox.flush(token)
+                code == 401 -> {
+                    scrobbleOutbox.enqueue(
+                        PendingListen(
+                            artist = artist,
+                            track = trackTitle,
+                            album = album,
+                            durationMs = duration,
+                            listenedAtSec = listenedAtSec,
+                            startMs = startWallMs,
+                            endMs = endWallMs,
+                            tokenFingerprint = tokenFp,
+                        ),
+                    )
+                    scrobbleOutbox.pauseForInvalidToken(token)
+                }
+                code == ListenBrainzManager.HTTP_TRANSPORT_FAILURE ||
+                    code == 408 ||
+                    code == 429 ||
+                    code in 500..599 -> {
+                    scrobbleOutbox.enqueue(
+                        PendingListen(
+                            artist = artist,
+                            track = trackTitle,
+                            album = album,
+                            durationMs = duration,
+                            listenedAtSec = listenedAtSec,
+                            startMs = startWallMs,
+                            endMs = endWallMs,
+                            tokenFingerprint = tokenFp,
+                        ),
+                    )
+                }
+            }
+        }
+    }
 
     private fun releaseLoudnessEnhancer() {
         try {
@@ -2282,13 +2652,21 @@ class MusicService :
     ) {
         lastPlaybackSpeed = -1.0f // force update song
 
+        currentTrackLoudnessDb = mediaItem?.mediaId?.let { YTPlayerUtils.loudnessDbFor(it) }
+        applyLoudnessProcessorState(
+            mediaId = mediaItem?.mediaId,
+            resolvedLoudnessDb = currentTrackLoudnessDb,
+        )
         setupLoudnessEnhancer()
         setupProAudioEffects()
 
         // Last.fm scrobble on track change
         scrobbleManager?.onSongStop()
+        stopListenBrainzTracking()
+        flushListenBrainzOutbox()
         if (player.playWhenReady && player.playbackState == Player.STATE_READY) {
             scrobbleManager?.onSongStart(player.currentMetadata, duration = player.duration)
+            onListenBrainzTrackStart(player.currentMetadata, player.duration)
         }
 
         // TTS Song Announcement
@@ -2473,6 +2851,7 @@ class MusicService :
 
         if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
             scrobbleManager?.onSongStop()
+            stopListenBrainzTracking()
         }
         
         // Reset consecutive error counter when playback is successful
@@ -2484,6 +2863,9 @@ class MusicService :
             }
 
             setupProAudioEffects()
+            if (player.isPlaying) {
+                onListenBrainzPlayStateChanged(true, player.currentMetadata, player.duration)
+            }
         }
         
         // Update widget
@@ -2568,9 +2950,10 @@ class MusicService :
             }
         }
 
-        // Last.fm scrobble state tracking
+        // Last.fm & ListenBrainz scrobble state tracking
         if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED)) {
             scrobbleManager?.onPlayerStateChanged(player.isPlaying, player.currentMetadata, duration = player.duration)
+            onListenBrainzPlayStateChanged(player.isPlaying, player.currentMetadata, player.duration)
         }
 
         // Discord RPC updates
@@ -3247,6 +3630,17 @@ class MusicService :
                         )
                     )
                 }
+                val resolvedLoudness = nonNullPlayback.audioConfig?.loudnessDb?.toFloat()
+                    ?: YTPlayerUtils.loudnessDbFor(mediaId)
+                scope.launch(Dispatchers.Main) {
+                    if (::player.isInitialized && player.currentMediaItem?.mediaId == mediaId) {
+                        currentTrackLoudnessDb = resolvedLoudness
+                        applyLoudnessProcessorState(
+                            mediaId = mediaId,
+                            resolvedLoudnessDb = resolvedLoudness,
+                        )
+                    }
+                }
                 scope.launch(Dispatchers.IO) { recoverSong(mediaId, nonNullPlayback) }
 
                 val streamUrl = nonNullPlayback.streamUrl
@@ -3333,11 +3727,17 @@ class MusicService :
                 return DefaultAudioSink
                     .Builder(this@MusicService)
                     .setEnableFloatOutput(enableFloatOutput || hiFiMode)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams || hiFiMode)
+                    .setEnableAudioTrackPlaybackParams(true)
                     .setAudioProcessorChain(
                         DefaultAudioSink.DefaultAudioProcessorChain(
-                            emptyArray(),
-                            SilenceSkippingAudioProcessor(2_000_000, 20_000, 256),
+                            arrayOf<AudioProcessor>(equalizerProcessor, loudnessProcessor),
+                            SilenceSkippingAudioProcessor(
+                                1_000_000L,
+                                SilenceSkippingAudioProcessor.DEFAULT_SILENCE_RETENTION_RATIO,
+                                SilenceSkippingAudioProcessor.DEFAULT_MAX_SILENCE_TO_KEEP_DURATION_US,
+                                SilenceSkippingAudioProcessor.DEFAULT_MIN_VOLUME_TO_KEEP_PERCENTAGE,
+                                SilenceSkippingAudioProcessor.DEFAULT_SILENCE_THRESHOLD_LEVEL,
+                            ),
                             SonicAudioProcessor(),
                         ),
                     ).build()
@@ -3514,9 +3914,10 @@ class MusicService :
         hapticsPollingJob?.cancel()
         hapticsManager.stop()
 
-        // Last.fm cleanup
+        // Last.fm & ListenBrainz cleanup
         scrobbleManager?.destroy()
         scrobbleManager = null
+        stopListenBrainzTracking()
 
         // Discord cleanup
         if (discordRpc?.isRpcRunning() == true) {
