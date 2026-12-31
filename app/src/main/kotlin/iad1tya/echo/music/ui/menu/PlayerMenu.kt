@@ -1,6 +1,5 @@
 package iad1tya.echo.music.ui.menu
 
-import android.content.res.Configuration
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -47,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -58,39 +56,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import android.widget.Toast
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
 import androidx.navigation.NavController
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.echo.innertube.YouTube
 import com.echo.innertube.models.WatchEndpoint
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalDownloadUtil
 import iad1tya.echo.music.LocalPlayerConnection
 import iad1tya.echo.music.R
-import iad1tya.echo.music.constants.ListItemHeight
-import iad1tya.echo.music.constants.CrossfadeEnabledKey
 import iad1tya.echo.music.models.MediaMetadata
 import iad1tya.echo.music.playback.ExoDownloadService
 import iad1tya.echo.music.playback.queues.YouTubeQueue
-import iad1tya.echo.music.ui.component.BigSeekBar
 import iad1tya.echo.music.ui.component.BottomSheetState
 import iad1tya.echo.music.ui.component.ListDialog
-import iad1tya.echo.music.ui.component.AdvancedDownloadDialog
 import iad1tya.echo.music.ui.component.NewAction
 import iad1tya.echo.music.ui.component.NewActionGrid
-import iad1tya.echo.music.ui.component.RingtoneTrimDialog
-import iad1tya.echo.music.viewmodels.ConnectivityViewModel
-import iad1tya.echo.music.constants.VisualizerStyle
-import iad1tya.echo.music.constants.VisualizerStyleKey
-import iad1tya.echo.music.constants.PremiumVisualizerKey
-import iad1tya.echo.music.utils.rememberEnumPreference
-import iad1tya.echo.music.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlin.math.log2
@@ -111,9 +94,6 @@ fun PlayerMenu(
     val context = LocalContext.current
     val database = LocalDatabase.current
     val playerConnection = LocalPlayerConnection.current ?: return
-    val connectivityViewModel: ConnectivityViewModel = hiltViewModel()
-    val playerVolume = playerConnection.service.playerVolume.collectAsState()
-    val connectedBluetoothDevices by connectivityViewModel.connectedBluetoothDevices.collectAsState()
     val librarySong by database.song(mediaMetadata.id).collectAsState(initial = null)
     val coroutineScope = rememberCoroutineScope()
 
@@ -121,7 +101,6 @@ fun PlayerMenu(
     val download by downloadUtil.getDownload(mediaMetadata.id)
         .collectAsState(initial = null)
 
-    val (crossfadeEnabled, onCrossfadeEnabledChange) = rememberPreference(CrossfadeEnabledKey, defaultValue = false)
     val artists =
         remember(mediaMetadata.artists) {
             mediaMetadata.artists.filter { it.id != null }
@@ -149,25 +128,6 @@ fun PlayerMenu(
 
     var showSelectArtistDialog by rememberSaveable {
         mutableStateOf(false)
-    }
-
-    var showRingtoneTrimDialog by rememberSaveable {
-        mutableStateOf(false)
-    }
-
-    if (showRingtoneTrimDialog) {
-        RingtoneTrimDialog(
-            songId        = mediaMetadata.id,
-            title         = mediaMetadata.title,
-            artist        = mediaMetadata.artists.firstOrNull()?.name ?: "",
-            duration      = mediaMetadata.duration ?: 0,
-            downloadCache = downloadUtil.downloadCache,
-            playerCache   = downloadUtil.playerCache,
-            onDismiss     = {
-                showRingtoneTrimDialog = false
-                onDismiss()
-            },
-        )
     }
 
     if (showSelectArtistDialog) {
@@ -252,141 +212,12 @@ fun PlayerMenu(
         )
     }
 
-    var showAdvancedDownloadDialog by rememberSaveable {
-        mutableStateOf(false)
-    }
-
-    var showVisualizerStyleDialog by rememberSaveable {
-        mutableStateOf(false)
-    }
-
-    if (showVisualizerStyleDialog) {
-        val (currentStyle, onStyleChange) = rememberEnumPreference(VisualizerStyleKey, VisualizerStyle.HIDDEN)
-        ListDialog(
-            onDismiss = { showVisualizerStyleDialog = false },
-        ) {
-            item {
-                Text(
-                    text = "Visualizer Style",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
-                )
-            }
-            
-            items(VisualizerStyle.entries) { style ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (currentStyle == style) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
-                    ),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onStyleChange(style)
-                                coroutineScope.launch {
-                                    delay(150)
-                                    showVisualizerStyleDialog = false
-                                    onDismiss()
-                                }
-                            }
-                            .padding(12.dp)
-                    ) {
-                        Text(
-                            text = when(style) {
-                                VisualizerStyle.HIDDEN -> "Off"
-                                VisualizerStyle.NORMAL_LINES -> "Normal Lines"
-                                VisualizerStyle.MULTILINES -> "Multilines"
-                                VisualizerStyle.MULTI_COLOR_LIQUID -> "Multi Color Liquid"
-                            },
-                            style = MaterialTheme.typography.bodyLarge.copy(
-                                fontWeight = if (currentStyle == style) FontWeight.Bold else FontWeight.Medium
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-                        
-                        if (currentStyle == style) {
-                            Icon(
-                                painter = painterResource(R.drawable.check),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
-                }
-            }
-            
-            item {
-                Spacer(Modifier.height(8.dp))
-            }
-        }
-    }
-
-    if (showAdvancedDownloadDialog) {
-        AdvancedDownloadDialog(
-            mediaMetadata = mediaMetadata,
-            onDismiss = { showAdvancedDownloadDialog = false }
-        )
-    }
-
-    val configuration = LocalConfiguration.current
-    val isPortrait = configuration.orientation == Configuration.ORIENTATION_PORTRAIT
-
     LazyColumn(
         contentPadding = PaddingValues(
             bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
         ),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (isQueueTrigger != true) {
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .padding(top = 16.dp)
-                ) {
-                    // Volume Control Container
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.volume_up),
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp),
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-
-                            BigSeekBar(
-                                progressProvider = playerVolume::value,
-                                onProgressChange = { playerConnection.service.playerVolume.value = it },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(36.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        
         item {
              // Quick Actions Container
             Card(
@@ -488,6 +319,7 @@ fun PlayerMenu(
             }
         }
 
+        // Priority 2: playback discovery & sound shaping
         item {
             MenuGroup {
                 MenuEntry(
@@ -498,43 +330,7 @@ fun PlayerMenu(
                         onDismiss()
                     }
                 )
-                MenuEntry(
-                    icon = R.drawable.waves,
-                    text = if (crossfadeEnabled) "Disable crossfade" else "Enable crossfade",
-                    onClick = {
-                        onCrossfadeEnabledChange(!crossfadeEnabled)
-                        onDismiss()
-                    }
-                )
-                MenuEntry(
-                    icon = R.drawable.bedtime,
-                    text = "Ambient mode",
-                    onClick = {
-                        navController.navigate("ambient_mode")
-                        playerBottomSheetState.collapseSoft()
-                        onDismiss()
-                    }
-                )
-                MenuEntry(
-                    icon = R.drawable.download,
-                    text = "Local Download",
-                    onClick = {
-                        showAdvancedDownloadDialog = true
-                    }
-                )
-                MenuEntry(
-                    icon = R.drawable.notification,
-                    text = "Set ringtone",
-                    onClick = {
-                        showRingtoneTrimDialog = true
-                    }
-                )
-            }
-        }
-
-        if (isQueueTrigger != true) {
-            item {
-                MenuGroup {
+                if (isQueueTrigger != true) {
                     MenuEntry(
                         icon = R.drawable.equalizer,
                         text = stringResource(R.string.equalizer),
@@ -549,31 +345,11 @@ fun PlayerMenu(
                             showPitchTempoDialog = true
                         }
                     )
-                    MenuEntry(
-                        icon = R.drawable.waves,
-                        text = "Visualizer style",
-                        onClick = {
-                            showVisualizerStyleDialog = true
-                        }
-                    )
-                }
-            }
-
-            item {
-                MenuGroup {
-                    MenuEntry(
-                        icon = R.drawable.group_outlined,
-                        text = "Listen Together",
-                        onClick = {
-                            navController.navigate("listen_together")
-                            playerBottomSheetState.collapseSoft()
-                            onDismiss()
-                        },
-                    )
                 }
             }
         }
 
+        // Priority 3: context navigation & song information
         item {
             MenuGroup {
                 if (mediaMetadata.album != null) {

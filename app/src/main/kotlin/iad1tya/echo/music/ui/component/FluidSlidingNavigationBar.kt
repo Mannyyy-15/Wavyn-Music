@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,6 +57,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import iad1tya.echo.music.multiplatform.PlatformMode
+import iad1tya.echo.music.multiplatform.rememberPlatformCapabilities
+import iad1tya.echo.music.ui.icons.BitChordIcons
 import iad1tya.echo.music.ui.screens.Screens
 import iad1tya.echo.music.ui.theme.SfProDisplay
 import kotlin.math.abs
@@ -75,6 +79,18 @@ private val TAB_ICON_SIZE = 23.dp
 private val SLIM_TAB_ICON_SIZE = 21.dp
 private val NAV_BAR_LIFT = 6.dp
 private val SLIM_NAV_BAR_LIFT = 4.dp
+
+// TV/large-screen readiness: keep phone visuals intact, but make remote/D-pad targets easier to hit.
+private val TV_PILL_INSET = 5.dp
+private val TV_TAB_GAP = 8.dp
+private val TV_TAB_VERTICAL_PADDING = 10.dp
+private val TV_TAB_ICON_LABEL_GAP = 3.dp
+private val TV_TAB_ICON_SIZE = 28.dp
+private val TV_NAV_BAR_LIFT = 10.dp
+private val TV_MIN_TAB_HEIGHT = 56.dp
+
+private val TABLET_TAB_VERTICAL_PADDING = 8.dp
+private val TABLET_TAB_ICON_SIZE = 24.dp
 
 /**
  * BitChord-inspired iOS Liquid Glass floating pill navigation bar.
@@ -103,6 +119,9 @@ fun FluidSlidingNavigationBar(
         isSelected?.invoke(it) ?: (it.route == currentRoute)
     }.coerceAtLeast(0)
 
+    val platform = rememberPlatformCapabilities()
+    val isTv = platform.mode == PlatformMode.TV
+    val isTablet = platform.mode == PlatformMode.TABLET
     val isDark = pureBlack || MaterialTheme.colorScheme.background.luminance() < 0.5f
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
@@ -112,30 +131,62 @@ fun FluidSlidingNavigationBar(
         if (isDark) Color.White else Color.Black
     }
     val inactiveTint = remember(isDark) {
-        if (isDark) Color.White.copy(alpha = 0.62f) else Color.Black.copy(alpha = 0.56f)
+        // Slightly stronger inactive contrast on TV for 10-foot readability.
+        val alpha = if (isTv) 0.72f else 0.62f
+        if (isDark) Color.White.copy(alpha = alpha) else Color.Black.copy(alpha = if (isTv) 0.66f else 0.56f)
     }
-    val indicatorFill = remember(isDark, activeAccentColor) {
+    val indicatorFill = remember(isDark, activeAccentColor, isTv) {
         if (activeAccentColor != null) {
-            activeAccentColor.copy(alpha = if (isDark) 0.22f else 0.14f)
+            activeAccentColor.copy(alpha = if (isDark) 0.24f else 0.16f)
         } else {
-            if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+            if (isDark) Color.White.copy(alpha = if (isTv) 0.18f else 0.14f)
+            else Color.Black.copy(alpha = if (isTv) 0.10f else 0.08f)
         }
     }
-    val indicatorBorderColor = remember(isDark) {
-        if (isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.06f)
+    val indicatorBorderColor = remember(isDark, isTv) {
+        if (isDark) Color.White.copy(alpha = if (isTv) 0.24f else 0.18f)
+        else Color.Black.copy(alpha = if (isTv) 0.10f else 0.06f)
     }
 
-    val pillInset = if (slim) SLIM_PILL_INSET else PILL_INSET
-    val verticalPadding = if (slim) SLIM_TAB_VERTICAL_PADDING else TAB_VERTICAL_PADDING
-    val iconSize = if (slim) SLIM_TAB_ICON_SIZE else TAB_ICON_SIZE
-    val iconLabelGap = if (slim) SLIM_TAB_ICON_LABEL_GAP else TAB_ICON_LABEL_GAP
-    val barLift = if (slim) SLIM_NAV_BAR_LIFT else NAV_BAR_LIFT
+    val pillInset = when {
+        isTv -> TV_PILL_INSET
+        slim -> SLIM_PILL_INSET
+        else -> PILL_INSET
+    }
+    val tabGap = when {
+        isTv -> TV_TAB_GAP
+        else -> TAB_GAP
+    }
+    val verticalPadding = when {
+        isTv -> TV_TAB_VERTICAL_PADDING
+        isTablet -> TABLET_TAB_VERTICAL_PADDING
+        slim -> SLIM_TAB_VERTICAL_PADDING
+        else -> TAB_VERTICAL_PADDING
+    }
+    val iconSize = when {
+        isTv -> TV_TAB_ICON_SIZE
+        isTablet -> TABLET_TAB_ICON_SIZE
+        slim -> SLIM_TAB_ICON_SIZE
+        else -> TAB_ICON_SIZE
+    }
+    val iconLabelGap = when {
+        isTv -> TV_TAB_ICON_LABEL_GAP
+        slim -> SLIM_TAB_ICON_LABEL_GAP
+        else -> TAB_ICON_LABEL_GAP
+    }
+    val barLift = when {
+        isTv -> TV_NAV_BAR_LIFT
+        slim -> SLIM_NAV_BAR_LIFT
+        else -> NAV_BAR_LIFT
+    }
+    val minTabHeight = if (isTv) TV_MIN_TAB_HEIGHT else 0.dp
+    val barHorizontalPadding = if (isTv) (NAV_BAR_GUTTER + 8.dp) else NAV_BAR_GUTTER
 
     var dragOffset by remember { mutableFloatStateOf(0f) }
     var lastHapticTab by remember { mutableIntStateOf(selectedIndex) }
     var rowSize by remember { mutableStateOf(IntSize.Zero) }
 
-    val gapPx = with(density) { TAB_GAP.toPx() }
+    val gapPx = with(density) { tabGap.toPx() }
     val tabCount = items.size
     val tabWidthPx = if (rowSize.width > 0) {
         (rowSize.width - gapPx * (tabCount - 1)) / tabCount
@@ -179,7 +230,7 @@ fun FluidSlidingNavigationBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = NAV_BAR_GUTTER)
+                .padding(horizontal = barHorizontalPadding)
                 .padding(bottom = bottomInsetDp + barLift)
                 .liquidGlassSurface(shape = CircleShape, isDark = isDark)
                 // Absorb taps on the pill rim/padding so touches never pass through to the player behind.
@@ -260,7 +311,7 @@ fun FluidSlidingNavigationBar(
                             },
                         )
                     },
-                horizontalArrangement = Arrangement.spacedBy(TAB_GAP),
+                horizontalArrangement = Arrangement.spacedBy(tabGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 items.forEachIndexed { index, item ->
@@ -280,6 +331,7 @@ fun FluidSlidingNavigationBar(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
+                            .then(if (minTabHeight > 0.dp) Modifier.heightIn(min = minTabHeight) else Modifier)
                             .clip(CircleShape)
                             .combinedClickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -301,19 +353,41 @@ fun FluidSlidingNavigationBar(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(
-                            painter = painterResource(
-                                id = if (tabSelected) item.iconIdActive else item.iconIdInactive
-                            ),
-                            contentDescription = stringResource(id = item.titleId),
-                            tint = tint,
-                            modifier = Modifier
-                                .size(iconSize)
-                                .graphicsLayer {
-                                    scaleX = iconScale
-                                    scaleY = iconScale
-                                },
-                        )
+                        val icon = when (item) {
+                            Screens.Home -> BitChordIcons.Home
+                            Screens.Search -> BitChordIcons.TabSearch
+                            Screens.Library -> BitChordIcons.TabLibrary
+                            Screens.Party -> BitChordIcons.Queue
+                            Screens.Settings -> BitChordIcons.Performance
+                            else -> null
+                        }
+                        if (icon != null) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = stringResource(id = item.titleId),
+                                tint = tint,
+                                modifier = Modifier
+                                    .size(iconSize)
+                                    .graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    },
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(
+                                    id = if (tabSelected) item.iconIdActive else item.iconIdInactive
+                                ),
+                                contentDescription = stringResource(id = item.titleId),
+                                tint = tint,
+                                modifier = Modifier
+                                    .size(iconSize)
+                                    .graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    },
+                            )
+                        }
                         Spacer(modifier = Modifier.height(iconLabelGap))
                         Text(
                             text = stringResource(id = item.titleId),

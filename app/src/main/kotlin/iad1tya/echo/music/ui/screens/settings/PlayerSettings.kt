@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Equalizer
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -103,9 +105,12 @@ import iad1tya.echo.music.constants.PersistentQueueKey
 import iad1tya.echo.music.constants.ProEqEnabledKey
 import iad1tya.echo.music.constants.ResumeOnBluetoothConnectKey
 import iad1tya.echo.music.constants.SeekExtraSeconds
+import iad1tya.echo.music.constants.ShowBestPartKey
 import iad1tya.echo.music.constants.SkipSilenceKey
 import iad1tya.echo.music.constants.SmartTrackBufferingKey
 import iad1tya.echo.music.constants.StatsForNerdsEnabledKey
+import iad1tya.echo.music.constants.VisualizerStyle
+import iad1tya.echo.music.constants.VisualizerStyleKey
 import iad1tya.echo.music.playback.audio.AutoEqParser
 import iad1tya.echo.music.playback.audio.EqLayout
 import iad1tya.echo.music.playback.audio.EqPreset
@@ -219,6 +224,17 @@ fun PlayerSettings(
         CrossfadeGaplessKey,
         defaultValue = true,
     )
+
+    // Player extras (relocated from the 3-dot menu by priority)
+    val (showBestPart, onShowBestPartChange) = rememberPreference(
+        ShowBestPartKey,
+        defaultValue = true,
+    )
+    val (visualizerStyle, onVisualizerStyleChange) = rememberEnumPreference(
+        VisualizerStyleKey,
+        defaultValue = VisualizerStyle.HIDDEN,
+    )
+    var showVisualizerStyleDialog by remember { mutableStateOf(false) }
 
     // Playback
     val (skipSilence, onSkipSilenceChange) = rememberPreference(
@@ -761,6 +777,81 @@ fun PlayerSettings(
                     icon = Icons.Rounded.Info,
                     checked = statsForNerdsEnabled,
                     onCheckedChange = onStatsForNerdsEnabledChange,
+                )
+            }
+
+            // 4. PLAYER EXTRAS
+            BcSettingsGroup(
+                header = "Player extras",
+                footer = "Best Part, visualizer and ambient mode live here to keep the player's 3-dot menu focused.",
+            ) {
+                BcToggleRow(
+                    title = "Best Part button",
+                    subtitle = "Jump straight to the most replayed part of a song",
+                    icon = Icons.Rounded.AutoAwesome,
+                    checked = showBestPart,
+                    onCheckedChange = onShowBestPartChange,
+                )
+                BcRowDivider()
+                BcSettingsRow(
+                    title = "Visualizer style",
+                    subtitle = when (visualizerStyle) {
+                        VisualizerStyle.HIDDEN -> "Off"
+                        VisualizerStyle.NORMAL_LINES -> "Normal Lines"
+                        VisualizerStyle.MULTILINES -> "Multilines"
+                        VisualizerStyle.MULTI_COLOR_LIQUID -> "Multi Color Liquid"
+                    },
+                    icon = Icons.Rounded.GraphicEq,
+                    showChevron = true,
+                    onClick = { showVisualizerStyleDialog = true },
+                )
+                BcRowDivider()
+                BcSettingsRow(
+                    title = "Ambient mode",
+                    subtitle = "Distraction-free full-screen playback",
+                    icon = Icons.Rounded.Bedtime,
+                    showChevron = true,
+                    onClick = { navController.navigate("ambient_mode") },
+                )
+            }
+
+            if (showVisualizerStyleDialog) {
+                AlertDialog(
+                    onDismissRequest = { showVisualizerStyleDialog = false },
+                    title = { Text("Visualizer style") },
+                    text = {
+                        Column {
+                            VisualizerStyle.entries.forEach { style ->
+                                val label = when (style) {
+                                    VisualizerStyle.HIDDEN -> "Off"
+                                    VisualizerStyle.NORMAL_LINES -> "Normal Lines"
+                                    VisualizerStyle.MULTILINES -> "Multilines"
+                                    VisualizerStyle.MULTI_COLOR_LIQUID -> "Multi Color Liquid"
+                                }
+                                TextButton(
+                                    onClick = {
+                                        onVisualizerStyleChange(style)
+                                        showVisualizerStyleDialog = false
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (visualizerStyle == style) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showVisualizerStyleDialog = false }) {
+                            Text("Close")
+                        }
+                    },
                 )
             }
 

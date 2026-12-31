@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalConfiguration
@@ -123,6 +124,7 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.runtime.DisposableEffect
 
 private fun Modifier.tvFocusableHighlight(shape: Shape): Modifier = composed {
     val context = LocalContext.current
@@ -283,7 +285,6 @@ private fun NewMiniPlayer(
     pureBlack: Boolean,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
-    val database = LocalDatabase.current
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val playbackState by playerConnection.playbackState.collectAsState()
     val error by playerConnection.error.collectAsState()
@@ -291,13 +292,12 @@ private fun NewMiniPlayer(
     val canSkipNext by playerConnection.canSkipNext.collectAsState()
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
 
-    val currentView = LocalView.current
     val layoutDirection = LocalLayoutDirection.current
     val coroutineScope = rememberCoroutineScope()
     val swipeSensitivity by rememberPreference(SwipeSensitivityKey, 0.73f)
     val swipeThumbnail by rememberPreference(iad1tya.echo.music.constants.SwipeThumbnailKey, true)
     val pureBlackMiniPlayer by rememberPreference(PureBlackMiniPlayerKey, false)
-    val oldNavbarStyle by rememberPreference(OldNavbarStyleKey, false)
+    val playerDock = LocalPlayerDock.current
 
     val configuration = LocalConfiguration.current
     val isTabletLandscape = configuration.screenWidthDp >= 600 &&
@@ -493,15 +493,29 @@ private fun NewMiniPlayer(
                     .padding(start = 8.dp, end = 8.dp),
             ) {
                 // Modern Album Artwork (Rounded Square like Spotify & Apple Music)
+                val morphProgress = smoothMorphProgress(playerDock?.sheetProgress ?: 0f)
+                val artCorner = 8.dp
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(42.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .onPlaced { coordinates ->
+                            playerDock?.reportMiniArt(coordinates, artCorner)
+                        }
+                        .graphicsLayer {
+                            // Hand off the mini art toward the expanding player: fade and scale up slightly.
+                            // The collapsed container also fades, so keep this gentle to avoid a "pop".
+                            val hide = (morphProgress / 0.35f).coerceIn(0f, 1f)
+                            alpha = 1f - (hide * 0.95f)
+                            val scale = 1f + (morphProgress * 0.18f)
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        .clip(RoundedCornerShape(artCorner))
                         .border(
                             width = 0.6.dp,
                             color = borderColor.copy(alpha = 0.30f),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(artCorner)
                         )
                 ) {
                     mediaMetadata?.let { metadata ->
@@ -512,9 +526,13 @@ private fun NewMiniPlayer(
                             error = painterResource(R.drawable.wavyn_logo),
                             modifier = Modifier
                                 .fillMaxSize()
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(artCorner))
                         )
                     }
+                }
+
+                DisposableEffect(playerDock) {
+                    onDispose { playerDock?.releaseMiniArt() }
                 }
 
                 Spacer(modifier = Modifier.width(10.dp))

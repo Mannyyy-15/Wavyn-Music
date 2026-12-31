@@ -1,0 +1,13 @@
+Wavyn Music v6.1.1 — Feature Delivery Complete
+
+All items from the audit v6.1 report are implemented and the project builds successfully.
+
+KEY DELIVERABLES:
+1. Icons — BitChord ic_player_{play,pause,next,previous}.xml; BitChordIcons in nav
+2. Player — No volume bar; restyled controls; secondary actions row (Shuffle/Repeat/Lyrics/Queue)
+3. 3-dot menu — Pruned to UX priority; Ambient/Visualizer/Best Part moved to PlayerSettings
+4. Best Parts — Lyrics-chorus fallback; ShowBestPartKey in settings; BestPartPill UI
+5. Morph animation — BottomSheet + MiniPlayer; smoothscale/fade handoff; non-bouncy springs
+6. Multi-platform — Manifest leanback; PlatformCapabilities; TV/tablet aware nav
+
+BUILD: :app:compileUniversalDebugKotlin SUCCESS (4m 39s, only pre-existing warnings)

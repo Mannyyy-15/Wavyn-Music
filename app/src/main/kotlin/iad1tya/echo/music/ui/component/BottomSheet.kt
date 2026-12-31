@@ -24,7 +24,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -58,6 +60,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import iad1tya.echo.music.constants.NavigationBarAnimationSpec
+import iad1tya.echo.music.ui.player.LocalPlayerDock
+import iad1tya.echo.music.ui.player.rememberPlayerDock
+import iad1tya.echo.music.ui.player.smoothMorphProgress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.pow
@@ -80,6 +85,13 @@ fun BottomSheet(
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
     }
     val collapsedFocusRequester = remember { FocusRequester() }
+    val playerDock = rememberPlayerDock()
+
+    // Publish eased progress for mini-player morph consumers (draw-time reads are fine).
+    val easedProgress = smoothMorphProgress(state.progress)
+    SideEffect {
+        playerDock.sheetProgress = easedProgress
+    }
 
     LaunchedEffect(isTvDevice, state.isExpanded, state.isDismissed, onDismiss) {
         if (isTvDevice && !state.isExpanded && (onDismiss == null || !state.isDismissed)) {
@@ -87,94 +99,105 @@ fun BottomSheet(
         }
     }
 
-    Box(
-        modifier = modifier
-            .graphicsLayer {
-                // background fades during about 10%-61% progress
-                alpha = (1.4f * (state.progress.coerceAtLeast(0.1f) - 0.1f).pow(0.5f)).coerceIn(0f, 1f)
-            }
-            .fillMaxSize(),
-        content = background
-    )
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .offset {
-                val y = (state.expandedBound - state.value)
-                    .roundToPx()
-                    .coerceAtLeast(0)
-                IntOffset(x = 0, y = y)
-            }
-            .pointerInput(state) {
-                val velocityTracker = VelocityTracker()
+    CompositionLocalProvider(LocalPlayerDock provides playerDock) {
+        Box(
+            modifier = modifier
+                .graphicsLayer {
+                    // Background fades in early but stays subtle until the sheet is mostly open.
+                    val p = smoothMorphProgress(state.progress)
+                    alpha = (1.5f * (p.coerceAtLeast(0.08f) - 0.08f).pow(0.55f)).coerceIn(0f, 1f)
+                }
+                .fillMaxSize(),
+            content = background
+        )
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .offset {
+                    val y = (state.expandedBound - state.value)
+                        .roundToPx()
+                        .coerceAtLeast(0)
+                    IntOffset(x = 0, y = y)
+                }
+                .pointerInput(state) {
+                    val velocityTracker = VelocityTracker()
 
-                detectVerticalDragGestures(
-                    onVerticalDrag = { change, dragAmount ->
-                        velocityTracker.addPointerInputChange(change)
-                        state.dispatchRawDelta(dragAmount)
-                    },
-                    onDragCancel = {
-                        velocityTracker.resetTracking()
-                        state.snapTo(state.collapsedBound)
-                    },
-                    onDragEnd = {
-                        val velocity = -velocityTracker.calculateVelocity().y
-                        velocityTracker.resetTracking()
-                        state.performFling(velocity, onDismiss)
-                    }
-                )
-            }
-            .clip(
-                RoundedCornerShape(
-                    topStart = if (!state.isExpanded) 16.dp else 0.dp,
-                    topEnd = if (!state.isExpanded) 16.dp else 0.dp
-                )
-            )
-    ) {
-        if (!state.isCollapsed && !state.isDismissed) {
-            BackHandler(onBack = state::collapseSoft)
-        }
-
-        if (!state.isCollapsed) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        alpha = ((state.progress - 0.25f) * 4).coerceIn(0f, 1f)
-                    },
-                content = content
-            )
-        }
-
-        if (!state.isExpanded && (onDismiss == null || !state.isDismissed)) {
-            Box(
-                modifier = Modifier
-                    .graphicsLayer {
-                        alpha = 1f - (state.progress * 4).coerceAtMost(1f)
-                    }
-                    .focusRequester(collapsedFocusRequester)
-                    .focusable()
-                    .onPreviewKeyEvent { keyEvent ->
-                        if (keyEvent.type == KeyEventType.KeyDown &&
-                            (keyEvent.key == Key.DirectionCenter ||
-                                keyEvent.key == Key.Enter ||
-                                keyEvent.key == Key.NumPadEnter)
-                        ) {
-                            state.expandSoft()
-                            true
-                        } else {
-                            false
+                    detectVerticalDragGestures(
+                        onVerticalDrag = { change, dragAmount ->
+                            velocityTracker.addPointerInputChange(change)
+                            state.dispatchRawDelta(dragAmount)
+                        },
+                        onDragCancel = {
+                            velocityTracker.resetTracking()
+                            state.snapTo(state.collapsedBound)
+                        },
+                        onDragEnd = {
+                            val velocity = -velocityTracker.calculateVelocity().y
+                            velocityTracker.resetTracking()
+                            state.performFling(velocity, onDismiss)
                         }
-                    }
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = state::expandSoft
                     )
-                    .fillMaxWidth()
-                    .height(state.collapsedBound),
-                content = collapsedContent
-            )
+                }
+                .clip(
+                    RoundedCornerShape(
+                        topStart = if (!state.isExpanded) 16.dp else 0.dp,
+                        topEnd = if (!state.isExpanded) 16.dp else 0.dp
+                    )
+                )
+        ) {
+            if (!state.isCollapsed && !state.isDismissed) {
+                BackHandler(onBack = state::collapseSoft)
+            }
+
+            if (!state.isCollapsed) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val p = smoothMorphProgress(state.progress)
+                            // Expanded content fades in as the mini player fades out; slight rise for depth.
+                            alpha = ((p - 0.18f) / 0.52f).coerceIn(0f, 1f)
+                            translationY = (1f - p) * 28f
+                        },
+                    content = content
+                )
+            }
+
+            if (!state.isExpanded && (onDismiss == null || !state.isDismissed)) {
+                Box(
+                    modifier = Modifier
+                        .graphicsLayer {
+                            val p = smoothMorphProgress(state.progress)
+                            // Mini chrome fades/scales away quickly to hand off to the expanding player.
+                            alpha = (1f - p / 0.42f).coerceIn(0f, 1f)
+                            val scale = 1f - (p * 0.06f)
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        .focusRequester(collapsedFocusRequester)
+                        .focusable()
+                        .onPreviewKeyEvent { keyEvent ->
+                            if (keyEvent.type == KeyEventType.KeyDown &&
+                                (keyEvent.key == Key.DirectionCenter ||
+                                    keyEvent.key == Key.Enter ||
+                                    keyEvent.key == Key.NumPadEnter)
+                            ) {
+                                state.expandSoft()
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = state::expandSoft
+                        )
+                        .fillMaxWidth()
+                        .height(state.collapsedBound),
+                    content = collapsedContent
+                )
+            }
         }
     }
 }
@@ -234,11 +257,21 @@ class BottomSheetState(
     }
 
     fun collapseSoft() {
-        collapse(spring(stiffness = Spring.StiffnessMedium))
+        collapse(
+            spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        )
     }
 
     fun expandSoft() {
-        expand(spring(stiffness = Spring.StiffnessMedium))
+        expand(
+            spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        )
     }
 
     fun dismiss() {

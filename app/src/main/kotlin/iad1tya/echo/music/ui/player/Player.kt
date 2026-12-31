@@ -107,6 +107,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -118,6 +119,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -132,6 +134,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import androidx.media3.common.C
@@ -184,6 +187,7 @@ import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.db.entities.LyricsEntity
 import iad1tya.echo.music.ui.menu.LyricsMenu
 import iad1tya.echo.music.ui.menu.PlayerMenu
+import iad1tya.echo.music.ui.icons.BitChordIcons
 import iad1tya.echo.music.playback.ExoDownloadService
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.text.style.TextAlign
@@ -1535,114 +1539,138 @@ fun BottomSheetPlayer(
             Spacer(Modifier.height(12.dp))
 
             if (useNewPlayerDesign) {
+                // BitChord-style transport: bare, generously sized glyphs on the
+                // player canvas with SpaceAround spread. The volume row that used
+                // to sit below is gone, so this row and the action row beneath it
+                // share the reclaimed vertical space instead of leaving a gap.
                 BoxWithConstraints(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     val maxW = maxWidth
                     val isTablet = LocalConfiguration.current.screenWidthDp >= 840
-                    val playButtonHeight = if (isTablet) {
-                        86.dp
-                    } else {
-                        (maxW / 6f).coerceIn(68.dp, 96.dp)
-                    }
-                    val playButtonWidth = if (isTablet) {
-                        210.dp
-                    } else {
-                        playButtonHeight * 2.2f
-                    }
-                    val sideButtonHeight = if (isTablet) {
-                        68.dp
-                    } else {
-                        playButtonHeight * 0.8f
-                    }
-                    val sideButtonWidth = sideButtonHeight * 1.3f
+                    val playSize = (maxW / 5f).coerceIn(68.dp, 74.dp)
+                    val skipSize = playSize * 0.72f
+                    val touchSize = playSize + 18.dp
+                    val skipTouchSize = skipSize + 18.dp
 
                     val playInteractionSource = remember { MutableInteractionSource() }
                     val isPlayPressed by playInteractionSource.collectIsPressedAsState()
                     val playBounceScale by animateFloatAsState(
-                        targetValue = if (isPlayPressed) 0.90f else 1f,
+                        targetValue = if (isPlayPressed) 0.88f else 1f,
                         animationSpec = spring(
                             dampingRatio = Spring.DampingRatioMediumBouncy,
                             stiffness = Spring.StiffnessMedium
                         ),
                         label = "playBounceScale"
                     )
+                    val prevInteractionSource = remember { MutableInteractionSource() }
+                    val isPrevPressed by prevInteractionSource.collectIsPressedAsState()
+                    val prevBounceScale by animateFloatAsState(
+                        targetValue = if (isPrevPressed) 0.88f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "prevBounceScale"
+                    )
+                    val nextInteractionSource = remember { MutableInteractionSource() }
+                    val isNextPressed by nextInteractionSource.collectIsPressedAsState()
+                    val nextBounceScale by animateFloatAsState(
+                        targetValue = if (isNextPressed) 0.88f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "nextBounceScale"
+                    )
 
                     Row(
-                        horizontalArrangement = Arrangement.Center,
+                        horizontalArrangement = Arrangement.SpaceAround,
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-
-                        FilledTonalIconButton(
-                            onClick = playerConnection::seekToPrevious,
-                            enabled = canSkipPrevious,
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = textButtonColor,
-                                contentColor = iconButtonColor
-                            ),
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(width = sideButtonWidth, height = sideButtonHeight)
-                                .clip(RoundedCornerShape(32.dp))
+                                .size(skipTouchSize)
+                                .clip(CircleShape)
+                                .tvFocusableHighlight(CircleShape)
+                                .clickable(
+                                    interactionSource = prevInteractionSource,
+                                    indication = null,
+                                    enabled = canSkipPrevious,
+                                    onClick = playerConnection::seekToPrevious
+                                )
+                                .graphicsLayer(scaleX = prevBounceScale, scaleY = prevBounceScale)
                         ) {
-                            Icon(
+                            Image(
                                 painter = painterResource(R.drawable.skip_previous),
-                                contentDescription = null,
-                                modifier = Modifier.size(32.dp)
+                                contentDescription = "Previous",
+                                colorFilter = ColorFilter.tint(TextBackgroundColor),
+                                modifier = Modifier.size(width = skipSize, height = skipSize * 0.85f)
                             )
                         }
 
-                        Spacer(modifier = Modifier.width(16.dp))
-
-                        FilledIconButton(
-                            onClick = {
-                                if (playbackState == STATE_ENDED) {
-                                    playerConnection.player.seekTo(0, 0)
-                                    playerConnection.player.playWhenReady = true
-                                } else {
-                                    playerConnection.player.togglePlayPause()
-                                }
-                            },
-                            interactionSource = playInteractionSource,
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = textButtonColor,
-                                contentColor = iconButtonColor
-                            ),
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(width = playButtonWidth, height = playButtonHeight)
-                                .clip(RoundedCornerShape(32.dp))
+                                .size(touchSize)
+                                .clip(CircleShape)
+                                .tvFocusableHighlight(CircleShape)
+                                .clickable(
+                                    interactionSource = playInteractionSource,
+                                    indication = null,
+                                ) {
+                                    if (playbackState == STATE_ENDED) {
+                                        playerConnection.player.seekTo(0, 0)
+                                        playerConnection.player.playWhenReady = true
+                                    } else {
+                                        playerConnection.player.togglePlayPause()
+                                    }
+                                }
                                 .graphicsLayer(scaleX = playBounceScale, scaleY = playBounceScale)
                         ) {
-                            Icon(
-                                painter = painterResource(
-                                    when {
-                                        playbackState == STATE_ENDED -> R.drawable.replay
-                                        isPlaying -> R.drawable.pause
-                                        else -> R.drawable.play
-                                    }
-                                ),
-                                contentDescription = null,
-                                modifier = Modifier.size(42.dp)
-                            )
+                            if (playbackState == Player.STATE_BUFFERING) {
+                                CircularProgressIndicator(
+                                    color = TextBackgroundColor,
+                                    strokeWidth = 3.dp,
+                                    modifier = Modifier.size(38.dp)
+                                )
+                            } else {
+                                Image(
+                                    painter = painterResource(
+                                        when {
+                                            playbackState == STATE_ENDED -> R.drawable.replay
+                                            isPlaying -> R.drawable.pause
+                                            else -> R.drawable.play
+                                        }
+                                    ),
+                                    contentDescription = null,
+                                    colorFilter = ColorFilter.tint(TextBackgroundColor),
+                                    modifier = Modifier.size(playSize)
+                                )
+                            }
                         }
 
-                        Spacer(modifier = Modifier.width(16.dp))
-
-                        FilledTonalIconButton(
-                            onClick = playerConnection::seekToNext,
-                            enabled = canSkipNext,
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = textButtonColor,
-                                contentColor = iconButtonColor
-                            ),
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(width = sideButtonWidth, height = sideButtonHeight)
-                                .clip(RoundedCornerShape(32.dp))
+                                .size(skipTouchSize)
+                                .clip(CircleShape)
+                                .tvFocusableHighlight(CircleShape)
+                                .clickable(
+                                    interactionSource = nextInteractionSource,
+                                    indication = null,
+                                    enabled = canSkipNext,
+                                    onClick = playerConnection::seekToNext
+                                )
+                                .graphicsLayer(scaleX = nextBounceScale, scaleY = nextBounceScale)
                         ) {
-                            Icon(
+                            Image(
                                 painter = painterResource(R.drawable.skip_next),
-                                contentDescription = null,
-                                modifier = Modifier.size(32.dp)
+                                contentDescription = "Next",
+                                colorFilter = ColorFilter.tint(TextBackgroundColor),
+                                modifier = Modifier.size(width = skipSize, height = skipSize * 0.85f)
                             )
                         }
                     }
@@ -1784,6 +1812,105 @@ fun BottomSheetPlayer(
                 }
             }
         }
+
+            // BitChord-style secondary actions. With the volume bar removed,
+            // this row balances the lower player and keeps playback modes,
+            // lyrics and queue one tap away.
+            Spacer(Modifier.height(14.dp))
+            Row(
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PlayerHorizontalPadding),
+            ) {
+                val inactiveTint = TextBackgroundColor.copy(alpha = 0.55f)
+                val activeTint = TextBackgroundColor
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .tvFocusableHighlight(CircleShape)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled
+                        },
+                ) {
+                    Icon(
+                        imageVector = BitChordIcons.Shuffle,
+                        contentDescription = if (shuffleModeEnabled) "Shuffle on" else "Shuffle off",
+                        tint = if (shuffleModeEnabled) activeTint else inactiveTint,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .tvFocusableHighlight(CircleShape)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            playerConnection.player.toggleRepeatMode()
+                        },
+                ) {
+                    Image(
+                        painter = painterResource(
+                            if (repeatMode == Player.REPEAT_MODE_ONE) R.drawable.repeat_one else R.drawable.repeat
+                        ),
+                        contentDescription = "Repeat mode",
+                        colorFilter = ColorFilter.tint(
+                            if (repeatMode != Player.REPEAT_MODE_OFF) activeTint else inactiveTint
+                        ),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .tvFocusableHighlight(CircleShape)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showInlineLyrics = !showInlineLyrics
+                        },
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.lyrics),
+                        contentDescription = "Lyrics",
+                        colorFilter = ColorFilter.tint(
+                            if (showInlineLyrics) activeTint else inactiveTint
+                        ),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .tvFocusableHighlight(CircleShape)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (queueSheetState.isExpanded) queueSheetState.collapseSoft() else queueSheetState.expandSoft()
+                        },
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.queue_music),
+                        contentDescription = "Queue",
+                        colorFilter = ColorFilter.tint(
+                            if (queueSheetState.isExpanded) activeTint else inactiveTint
+                        ),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
 
         when (LocalConfiguration.current.orientation) {
             Configuration.ORIENTATION_LANDSCAPE -> {
