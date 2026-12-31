@@ -1,14 +1,17 @@
 package iad1tya.echo.music.ui.screens
 
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -82,76 +85,44 @@ import iad1tya.echo.music.ui.utils.ShowMediaInfo
 import iad1tya.echo.music.utils.rememberEnumPreference
 import iad1tya.echo.music.utils.rememberPreference
 
-private const val TOP_LEVEL_TAB_ANIMATION_DURATION = 240
-private const val TOP_LEVEL_TAB_FADE_IN_DURATION = 180
-private const val TOP_LEVEL_TAB_FADE_OUT_DURATION = 150
+private const val PUSH_TRANSITION_DURATION = 180
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.topLevelTabEnterTransition() =
-    when (targetState.destination.route) {
-        Screens.Library.route ->
-            slideIntoContainer(
-                AnimatedContentTransitionScope.SlideDirection.Left,
-                tween(TOP_LEVEL_TAB_ANIMATION_DURATION, easing = FastOutSlowInEasing),
-            ) + fadeIn(tween(TOP_LEVEL_TAB_FADE_IN_DURATION, easing = FastOutSlowInEasing))
+private val topLevelTabRoutes = setOf(
+    Screens.Home.route,
+    Screens.Search.route,
+    Screens.Party.route,
+    Screens.Library.route,
+)
 
-        Screens.Home.route ->
-            slideIntoContainer(
-                AnimatedContentTransitionScope.SlideDirection.Right,
-                tween(TOP_LEVEL_TAB_ANIMATION_DURATION, easing = FastOutSlowInEasing),
-            ) + fadeIn(tween(TOP_LEVEL_TAB_FADE_IN_DURATION, easing = FastOutSlowInEasing))
+private fun isTabToTab(initialRoute: String?, targetRoute: String?): Boolean =
+    initialRoute in topLevelTabRoutes && targetRoute in topLevelTabRoutes
 
-        else -> fadeIn(tween(TOP_LEVEL_TAB_FADE_IN_DURATION, easing = FastOutSlowInEasing))
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.topLevelTabEnterTransition(): EnterTransition =
+    if (isTabToTab(initialState.destination.route, targetState.destination.route)) {
+        EnterTransition.None
+    } else {
+        fadeIn(tween(PUSH_TRANSITION_DURATION))
     }
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.topLevelTabExitTransition() =
-    when (targetState.destination.route) {
-        Screens.Library.route ->
-            slideOutOfContainer(
-                AnimatedContentTransitionScope.SlideDirection.Left,
-                tween(TOP_LEVEL_TAB_ANIMATION_DURATION, easing = FastOutSlowInEasing),
-            ) + fadeOut(tween(TOP_LEVEL_TAB_FADE_OUT_DURATION, easing = FastOutSlowInEasing))
-
-        Screens.Home.route ->
-            slideOutOfContainer(
-                AnimatedContentTransitionScope.SlideDirection.Right,
-                tween(TOP_LEVEL_TAB_ANIMATION_DURATION, easing = FastOutSlowInEasing),
-            ) + fadeOut(tween(TOP_LEVEL_TAB_FADE_OUT_DURATION, easing = FastOutSlowInEasing))
-
-        else -> fadeOut(tween(TOP_LEVEL_TAB_FADE_OUT_DURATION, easing = FastOutSlowInEasing))
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.topLevelTabExitTransition(): ExitTransition =
+    if (isTabToTab(initialState.destination.route, targetState.destination.route)) {
+        ExitTransition.None
+    } else {
+        fadeOut(tween(PUSH_TRANSITION_DURATION))
     }
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.topLevelTabPopEnterTransition() =
-    when (initialState.destination.route) {
-        Screens.Library.route ->
-            slideIntoContainer(
-                AnimatedContentTransitionScope.SlideDirection.Right,
-                tween(TOP_LEVEL_TAB_ANIMATION_DURATION, easing = FastOutSlowInEasing),
-            ) + fadeIn(tween(TOP_LEVEL_TAB_FADE_IN_DURATION, easing = FastOutSlowInEasing))
-
-        Screens.Home.route ->
-            slideIntoContainer(
-                AnimatedContentTransitionScope.SlideDirection.Left,
-                tween(TOP_LEVEL_TAB_ANIMATION_DURATION, easing = FastOutSlowInEasing),
-            ) + fadeIn(tween(TOP_LEVEL_TAB_FADE_IN_DURATION, easing = FastOutSlowInEasing))
-
-        else -> fadeIn(tween(TOP_LEVEL_TAB_FADE_IN_DURATION, easing = FastOutSlowInEasing))
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.topLevelTabPopEnterTransition(): EnterTransition =
+    if (isTabToTab(initialState.destination.route, targetState.destination.route)) {
+        EnterTransition.None
+    } else {
+        fadeIn(tween(PUSH_TRANSITION_DURATION))
     }
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.topLevelTabPopExitTransition() =
-    when (initialState.destination.route) {
-        Screens.Library.route ->
-            slideOutOfContainer(
-                AnimatedContentTransitionScope.SlideDirection.Right,
-                tween(TOP_LEVEL_TAB_ANIMATION_DURATION, easing = FastOutSlowInEasing),
-            ) + fadeOut(tween(TOP_LEVEL_TAB_FADE_OUT_DURATION, easing = FastOutSlowInEasing))
-
-        Screens.Home.route ->
-            slideOutOfContainer(
-                AnimatedContentTransitionScope.SlideDirection.Left,
-                tween(TOP_LEVEL_TAB_ANIMATION_DURATION, easing = FastOutSlowInEasing),
-            ) + fadeOut(tween(TOP_LEVEL_TAB_FADE_OUT_DURATION, easing = FastOutSlowInEasing))
-
-        else -> fadeOut(tween(TOP_LEVEL_TAB_FADE_OUT_DURATION, easing = FastOutSlowInEasing))
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.topLevelTabPopExitTransition(): ExitTransition =
+    if (isTabToTab(initialState.destination.route, targetState.destination.route)) {
+        ExitTransition.None
+    } else {
+        fadeOut(tween(PUSH_TRANSITION_DURATION))
     }
 
 
@@ -173,14 +144,26 @@ fun NavGraphBuilder.navigationBuilder(
     ) {
         HomeScreen(navController)
     }
-    composable(Screens.Search.route) {
+    composable(
+        Screens.Search.route,
+        enterTransition = { topLevelTabEnterTransition() },
+        exitTransition = { topLevelTabExitTransition() },
+        popEnterTransition = { topLevelTabPopEnterTransition() },
+        popExitTransition = { topLevelTabPopExitTransition() },
+    ) {
         SearchScreen(
             navController = navController,
             onSearchBarClick = onSearchBarClick,
             isSearchOverlayActive = isSearchOverlayActive,
         )
     }
-    composable(Screens.Party.route) {
+    composable(
+        Screens.Party.route,
+        enterTransition = { topLevelTabEnterTransition() },
+        exitTransition = { topLevelTabExitTransition() },
+        popEnterTransition = { topLevelTabPopEnterTransition() },
+        popExitTransition = { topLevelTabPopExitTransition() },
+    ) {
         ListenTogetherScreen(navController, isTab = true)
     }
     composable(
@@ -265,24 +248,16 @@ fun NavGraphBuilder.navigationBuilder(
             },
         ),
         enterTransition = {
-            fadeIn(tween(250))
+            fadeIn(tween(PUSH_TRANSITION_DURATION))
         },
         exitTransition = {
-            if (targetState.destination.route?.startsWith("search/") == true) {
-                fadeOut(tween(200))
-            } else {
-                fadeOut(tween(200)) + slideOutHorizontally { -it / 2 }
-            }
+            fadeOut(tween(PUSH_TRANSITION_DURATION))
         },
         popEnterTransition = {
-            if (initialState.destination.route?.startsWith("search/") == true) {
-                fadeIn(tween(250))
-            } else {
-                fadeIn(tween(250)) + slideInHorizontally { -it / 2 }
-            }
+            fadeIn(tween(PUSH_TRANSITION_DURATION))
         },
         popExitTransition = {
-            fadeOut(tween(200))
+            fadeOut(tween(PUSH_TRANSITION_DURATION))
         },
     ) {
         OnlineSearchResult(navController)
@@ -439,6 +414,16 @@ fun NavGraphBuilder.navigationBuilder(
     }
     composable("settings") {
         SettingsScreen(navController, scrollBehavior, latestVersionName)
+    }
+    composable("settings/account") {
+        AccountSettings(
+            navController = navController,
+            onClose = { navController.navigateUp() },
+            latestVersionName = latestVersionName,
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.systemBars),
+        )
     }
     composable("wrapped") {
         WrappedScreen(navController)

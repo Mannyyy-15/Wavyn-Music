@@ -24,6 +24,9 @@ import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
+import okhttp3.ConnectionPool
+import okhttp3.Dns
+import okhttp3.Interceptor
 import java.net.Proxy
 import java.util.*
 
@@ -32,7 +35,12 @@ import java.util.*
  * For making HTTP requests, not parsing response.
  */
 class InnerTube {
+    private val connectionPool = ConnectionPool()
     private var httpClient = createClient()
+
+    init {
+        registerConnectionPool(connectionPool)
+    }
 
     var locale = YouTubeLocale(
         gl = Locale.getDefault().country,
@@ -50,13 +58,41 @@ class InnerTube {
     var proxy: Proxy? = null
         set(value) {
             field = value
+            connectionPool.evictAll()
             httpClient.close()
             httpClient = createClient()
         }
+
+    fun evictConnections() {
+        connectionPool.evictAll()
+    }
     
     var proxyAuth: String? = null
 
     var useLoginForBrowse: Boolean = false
+
+    companion object {
+        @Volatile
+        var externalDns: Dns? = null
+
+        @Volatile
+        var externalInterceptor: Interceptor? = null
+
+        private val poolRegistryLock = Any()
+        private val liveConnectionPools =
+            Collections.newSetFromMap(WeakHashMap<ConnectionPool, Boolean>())
+
+        private fun registerConnectionPool(pool: ConnectionPool) {
+            synchronized(poolRegistryLock) {
+                liveConnectionPools.add(pool)
+            }
+        }
+
+        fun evictConnections() {
+            val pools = synchronized(poolRegistryLock) { liveConnectionPools.toList() }
+            pools.forEach { it.evictAll() }
+        }
+    }
 
     @OptIn(ExperimentalSerializationApi::class)
     private fun createClient() = HttpClient(OkHttp) {
@@ -64,7 +100,16 @@ class InnerTube {
 
         engine {
             config {
-                dns(CloudflareDnsResolver)
+                connectionPool(connectionPool)
+                dns(Dns { host -> (externalDns ?: CloudflareDnsResolver).lookup(host) })
+                addInterceptor { chain ->
+                    val interceptor = externalInterceptor
+                    if (interceptor != null) {
+                        interceptor.intercept(chain)
+                    } else {
+                        chain.proceed(chain.request())
+                    }
+                }
             }
 
             proxy = this@InnerTube.proxy

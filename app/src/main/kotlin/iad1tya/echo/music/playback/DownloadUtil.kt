@@ -14,7 +14,6 @@ import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadNotificationHelper
 import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.scheduler.Requirements
-import com.echo.innertube.CloudflareDnsResolver
 import com.echo.innertube.YouTube
 import iad1tya.echo.music.constants.AudioQuality
 import iad1tya.echo.music.constants.AudioQualityKey
@@ -35,6 +34,7 @@ import iad1tya.echo.music.di.DownloadCache
 import iad1tya.echo.music.di.PlayerCache
 import iad1tya.echo.music.utils.StreamClientUtils
 import iad1tya.echo.music.utils.YTPlayerUtils
+import iad1tya.echo.music.utils.YouTubeAddressFamily
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.enumPreference
 import iad1tya.echo.music.utils.get
@@ -77,7 +77,8 @@ constructor(
                 .setUpstreamDataSourceFactory(
                     OkHttpDataSource.Factory(
                         OkHttpClient.Builder()
-                            .dns(CloudflareDnsResolver)
+                            .dns(YouTubeAddressFamily.dns)
+                            .addInterceptor(YouTubeAddressFamily.connectGuard)
                             .proxy(YouTube.proxy)
                             .addInterceptor { chain ->
                                 val request = chain.request()

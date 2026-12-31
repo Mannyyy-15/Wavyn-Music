@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CurrencyBitcoin
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -39,10 +41,38 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import iad1tya.echo.music.R
 
-enum class CryptoType(val displayName: String, val address: String, val icon: Int) {
-    BITCOIN("Bitcoin", "bc1qcvyr7eekha8uytmffcvgzf4h7xy7shqzke35fy", R.drawable.currency_bitcoin),
-    ETHEREUM("Ethereum", "0x51bc91022E2dCef9974D5db2A0e22d57B360e700", R.drawable.currency_ethereum),
-    SOLANA("Solana", "9wjca3EQnEiqzqgy7N5iqS1JGXJiknMQv6zHgL96t94S", R.drawable.currency_solana)
+enum class CryptoType(val displayName: String, val address: String) {
+    BITCOIN("Bitcoin", "bc1qcvyr7eekha8uytmffcvgzf4h7xy7shqzke35fy"),
+    ETHEREUM("Ethereum", "0x51bc91022E2dCef9974D5db2A0e22d57B360e700"),
+    SOLANA("Solana", "9wjca3EQnEiqzqgy7N5iqS1JGXJiknMQv6zHgL96t94S")
+}
+
+@Composable
+private fun CryptoTypeIcon(
+    cryptoType: CryptoType,
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+) {
+    when (cryptoType) {
+        CryptoType.BITCOIN -> Icon(
+            imageVector = Icons.Rounded.CurrencyBitcoin,
+            contentDescription = cryptoType.displayName,
+            modifier = modifier,
+            tint = tint,
+        )
+        CryptoType.ETHEREUM -> Icon(
+            painter = painterResource(R.drawable.currency_ethereum),
+            contentDescription = cryptoType.displayName,
+            modifier = modifier,
+            tint = tint,
+        )
+        CryptoType.SOLANA -> Icon(
+            painter = painterResource(R.drawable.currency_solana),
+            contentDescription = cryptoType.displayName,
+            modifier = modifier,
+            tint = tint,
+        )
+    }
 }
 
 @Composable
@@ -95,23 +125,11 @@ fun CryptoSelectionDialog(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             // Icon - theme color
-                            if (crypto == CryptoType.BITCOIN) {
-                                Image(
-                                    painter = painterResource(crypto.icon),
-                                    contentDescription = crypto.displayName,
-                                    modifier = Modifier.size(24.dp),
-                                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
-                                        MaterialTheme.colorScheme.onSurface
-                                    )
-                                )
-                            } else {
-                                Icon(
-                                    painter = painterResource(crypto.icon),
-                                    contentDescription = crypto.displayName,
-                                    modifier = Modifier.size(24.dp),
-                                    tint = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
+                            CryptoTypeIcon(
+                                cryptoType = crypto,
+                                modifier = Modifier.size(24.dp),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
 
                             // Name
                             Text(
@@ -178,21 +196,15 @@ fun CryptoDetailsDialog(
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (cryptoType == CryptoType.BITCOIN) {
-                        Image(
-                            painter = painterResource(cryptoType.icon),
-                            contentDescription = cryptoType.displayName,
-                            modifier = Modifier.size(32.dp),
-                            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.White)
-                        )
-                    } else {
-                        Icon(
-                            painter = painterResource(cryptoType.icon),
-                            contentDescription = cryptoType.displayName,
-                            modifier = Modifier.size(32.dp),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
+                    CryptoTypeIcon(
+                        cryptoType = cryptoType,
+                        modifier = Modifier.size(32.dp),
+                        tint = if (cryptoType == CryptoType.BITCOIN) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                    )
 
                     Spacer(Modifier.width(12.dp))
 

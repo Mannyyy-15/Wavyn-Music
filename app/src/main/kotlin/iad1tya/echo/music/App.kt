@@ -16,6 +16,7 @@ import coil3.request.CachePolicy
 import coil3.request.allowHardware
 import coil3.request.crossfade
 import com.echo.innertube.CloudflareDnsResolver
+import com.echo.innertube.InnerTube
 import com.echo.innertube.YouTube
 import com.echo.innertube.models.YouTubeLocale
 import com.echo.kugou.KuGou
@@ -31,9 +32,12 @@ import iad1tya.echo.music.canvas.CanvasArtworkPlaybackCache
 import iad1tya.echo.music.di.ApplicationScope
 import iad1tya.echo.music.extensions.toEnum
 import iad1tya.echo.music.extensions.toInetSocketAddress
+import iad1tya.echo.music.playback.bitchord.BitChordInnerTubeXBridge
 import iad1tya.echo.music.utils.CrashHandler
 import iad1tya.echo.music.utils.DiagnosticsLogTree
 import iad1tya.echo.music.utils.UpdateCheckWorker
+import iad1tya.echo.music.utils.YTPlayerUtils
+import iad1tya.echo.music.utils.YouTubeAddressFamily
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.get
 import iad1tya.echo.music.utils.reportException
@@ -62,6 +66,9 @@ class App : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        YouTubeAddressFamily.install(this)
+        InnerTube.externalDns = YouTubeAddressFamily.dns
+        InnerTube.externalInterceptor = YouTubeAddressFamily.connectGuard
         CanvasArtworkPlaybackCache.init(filesDir)
         WavynCanvas.initialize(BuildConfig.CANVAS_BEARER_TOKEN)
         AppContextHolder.initialize(this)
@@ -229,8 +236,8 @@ class App : Application(), SingletonImageLoader.Factory {
                 .map { it[VisitorDataKey] }
                 .distinctUntilChanged()
                 .collect { visitorData ->
-                    YouTube.visitorData = visitorData?.takeIf { it != "null" }
-                        ?: YouTube.visitorData().getOrNull()?.also { newVisitorData ->
+                    YouTube.visitorData = visitorData?.takeIf { it != "null" && it.isNotBlank() }
+                        ?: YouTube.visitorData().getOrNull()?.takeIf { it.isNotBlank() }?.also { newVisitorData ->
                             dataStore.edit { settings ->
                                 settings[VisitorDataKey] = newVisitorData
                             }
@@ -252,12 +259,21 @@ class App : Application(), SingletonImageLoader.Factory {
         }
 
         applicationScope.launch(Dispatchers.IO) {
+            var lastCookie: String? = null
+            var hasSeenInitialCookie = false
             dataStore.data
                 .map { it[InnerTubeCookieKey] }
                 .distinctUntilChanged()
                 .collect { cookie ->
                     try {
-                        YouTube.cookie = cookie
+                        val normalized = cookie?.takeIf { it.isNotBlank() }
+                        YouTube.cookie = normalized
+                        if (hasSeenInitialCookie && normalized != lastCookie) {
+                            BitChordInnerTubeXBridge.clear()
+                            YTPlayerUtils.forgetUnplayable()
+                        }
+                        lastCookie = normalized
+                        hasSeenInitialCookie = true
                     } catch (e: Exception) {
                         Timber.e(e, "Could not parse cookie. Clearing existing cookie.")
                         forgetAccount(this@App)
@@ -322,6 +338,11 @@ class App : Application(), SingletonImageLoader.Factory {
                 settings.remove(AccountEmailKey)
                 settings.remove(AccountChannelHandleKey)
             }
+            YouTube.cookie = null
+            YouTube.visitorData = null
+            YouTube.dataSyncId = null
+            BitChordInnerTubeXBridge.clear()
+            YTPlayerUtils.forgetUnplayable()
         }
     }
 }

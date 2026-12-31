@@ -193,6 +193,10 @@ val PipEnabledKey = booleanPreferencesKey("pipEnabled")
 val CrossfadeEnabledKey = booleanPreferencesKey("crossfadeEnabled")
 val CrossfadeDurationKey = floatPreferencesKey("crossfadeDuration")
 val CrossfadeGaplessKey = booleanPreferencesKey("crossfadeGapless")
+val DjAutomixEnabledKey = booleanPreferencesKey("djAutomixEnabled")
+val DjAutomixDurationKey = floatPreferencesKey("djAutomixDuration")
+val DjAutomixBassSwapKey = booleanPreferencesKey("djAutomixBassSwap")
+val DjAutomixSkipOutroSilenceKey = booleanPreferencesKey("djAutomixSkipOutroSilence")
 
 val MaxImageCacheSizeKey = intPreferencesKey("maxImageCacheSize")
 val MaxSongCacheSizeKey = intPreferencesKey("maxSongCacheSize")
@@ -779,4 +783,12 @@ val SpotifyUserProductKey = stringPreferencesKey("spotify_user_product")
 
 // Privacy: opt-out switch for Firebase Analytics and Crashlytics.
 val ShareAnalyticsKey = booleanPreferencesKey("shareAnalytics")
+
+// Liquid Glass & Lock Screen Player
+val LiquidGlassEnabledKey = booleanPreferencesKey("liquidGlassEnabled") // default: true
+val LiquidGlassPerformanceKey = booleanPreferencesKey("liquidGlassPerformance") // default: false
+val LockScreenPlayerEnabledKey = booleanPreferencesKey("lockScreenPlayerEnabled") // default: false
+val LockScreenShowWhilePausedKey = booleanPreferencesKey("lockScreenShowWhilePaused") // default: false
+val LockScreenLargeClockKey = booleanPreferencesKey("lockScreenLargeClock") // default: true
+val LockScreenKeepAwakeKey = booleanPreferencesKey("lockScreenKeepAwake") // default: false
 

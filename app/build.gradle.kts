@@ -23,16 +23,27 @@ if (localPropertiesFile.exists()) {
     localProperties.load(localPropertiesFile.inputStream())
 }
 
+// Kotlin 2.4.21 emits JVM metadata 2.4/2.5, while Hilt 2.58 / Dagger 2.58 pull older
+// kotlin-metadata-jvm versions (max 2.3.0) into the annotation processor classpath.
+// Align the metadata reader with the Kotlin compiler so Hilt can process @AndroidEntryPoint.
+configurations.all {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.jetbrains.kotlin" && requested.name == "kotlin-metadata-jvm") {
+            useVersion("2.5.0")
+        }
+    }
+}
+
 android {
     namespace = "iad1tya.echo.music"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.manthan.wavyn.music"
         minSdk = 26
         targetSdk = 35
-        versionCode = 570
-        versionName = "5.7.0"
+        versionCode = 600
+        versionName = "6.0.0"
 
         val lastFmKey = localProperties.getProperty("LASTFM_API_KEY") ?: System.getenv("LASTFM_API_KEY") ?: ""
         val lastFmSecret = localProperties.getProperty("LASTFM_SECRET") ?: System.getenv("LASTFM_SECRET") ?: ""
@@ -228,6 +239,12 @@ dependencies {
     implementation(libs.compose.animation)
     implementation(libs.compose.reorderable)
     implementation("androidx.compose.material:material-icons-extended:1.7.6")
+    implementation("com.github.cosmictaserdev-creator.Jetpack_SF_Symbols:sfsymbols-android:1.1.1") {
+        isTransitive = false
+    }
+    implementation("com.github.MetrolistGroup.innertubex:innertubex-android:v0.14.0")
+    implementation("io.github.dokar3:quickjs-kt-android:1.0.14")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
 
     implementation(libs.viewmodel)
     implementation(libs.viewmodel.compose)
@@ -281,7 +298,7 @@ dependencies {
     implementation(libs.ktor.client.encoding)
     implementation(libs.ktor.serialization.json)
 
-    implementation("com.google.protobuf:protobuf-javalite:4.34.1")
+    implementation("com.google.protobuf:protobuf-javalite:4.35.0")
 
     coreLibraryDesugaring(libs.desugaring)
 

@@ -1,17 +1,21 @@
 package iad1tya.echo.music.ui.screens.settings
 
 import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -19,10 +23,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,34 +40,25 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
+import androidx.core.content.ContextCompat
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
-import androidx.compose.material.icons.rounded.Bluetooth
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material.icons.rounded.Storage
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.DisableScreenshotKey
 import iad1tya.echo.music.constants.PauseListenHistoryKey
@@ -66,10 +66,15 @@ import iad1tya.echo.music.constants.PauseSearchHistoryKey
 import iad1tya.echo.music.constants.ShareAnalyticsKey
 import iad1tya.echo.music.ui.component.DefaultDialog
 import iad1tya.echo.music.ui.component.IconButton
-import iad1tya.echo.music.ui.component.PreferenceEntry
-import iad1tya.echo.music.ui.component.SwitchPreference
 import iad1tya.echo.music.ui.utils.backToMain
 import iad1tya.echo.music.utils.rememberPreference
+
+private data class PrivacyPermissionInfo(
+    val permission: String,
+    val name: String,
+    val description: String,
+    val icon: ImageVector,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,26 +82,101 @@ fun PrivacySettings(
     navController: NavController,
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
+    val context = LocalContext.current
     val database = LocalDatabase.current
+    val colorScheme = MaterialTheme.colorScheme
+    val scrollState = rememberScrollState()
+    val showCollapsedBarTitle by remember { derivedStateOf { scrollState.value > 100 } }
+
     val (pauseListenHistory, onPauseListenHistoryChange) = rememberPreference(
         key = PauseListenHistoryKey,
-        defaultValue = false
+        defaultValue = false,
     )
     val (pauseSearchHistory, onPauseSearchHistoryChange) = rememberPreference(
         key = PauseSearchHistoryKey,
-        defaultValue = false
+        defaultValue = false,
     )
     val (disableScreenshot, onDisableScreenshotChange) = rememberPreference(
         key = DisableScreenshotKey,
-        defaultValue = false
+        defaultValue = false,
     )
     val (shareAnalytics, onShareAnalyticsChange) = rememberPreference(
         key = ShareAnalyticsKey,
-        defaultValue = true
+        defaultValue = true,
     )
 
-    var showClearListenHistoryDialog by remember {
-        mutableStateOf(false)
+    var showClearListenHistoryDialog by remember { mutableStateOf(false) }
+    var showClearSearchHistoryDialog by remember { mutableStateOf(false) }
+
+    val permissions = remember {
+        buildList {
+            add(
+                PrivacyPermissionInfo(
+                    permission = Manifest.permission.RECORD_AUDIO,
+                    name = "Microphone",
+                    description = "Used for beat-synced music haptics.",
+                    icon = Icons.Rounded.Mic,
+                ),
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(
+                    PrivacyPermissionInfo(
+                        permission = Manifest.permission.POST_NOTIFICATIONS,
+                        name = "Notifications",
+                        description = "Used to show playback controls and updates.",
+                        icon = Icons.Rounded.Notifications,
+                    ),
+                )
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                add(
+                    PrivacyPermissionInfo(
+                        permission = Manifest.permission.BLUETOOTH_CONNECT,
+                        name = "Bluetooth",
+                        description = "Required to connect to Bluetooth audio devices.",
+                        icon = Icons.Rounded.Bluetooth,
+                    ),
+                )
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(
+                    PrivacyPermissionInfo(
+                        permission = Manifest.permission.READ_MEDIA_AUDIO,
+                        name = "Storage",
+                        description = "Required to access local audio files on your device.",
+                        icon = Icons.Rounded.Storage,
+                    ),
+                )
+            } else {
+                add(
+                    PrivacyPermissionInfo(
+                        permission = Manifest.permission.READ_EXTERNAL_STORAGE,
+                        name = "Storage",
+                        description = "Required to access local audio files on your device.",
+                        icon = Icons.Rounded.Storage,
+                    ),
+                )
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(
+                    PrivacyPermissionInfo(
+                        permission = Manifest.permission.NEARBY_WIFI_DEVICES,
+                        name = "Nearby devices",
+                        description = "Used to discover Cast devices on your Wi-Fi network.",
+                        icon = Icons.Rounded.Wifi,
+                    ),
+                )
+            } else {
+                add(
+                    PrivacyPermissionInfo(
+                        permission = Manifest.permission.ACCESS_FINE_LOCATION,
+                        name = "Location",
+                        description = "Used to discover Cast devices on your network.",
+                        icon = Icons.Rounded.LocationOn,
+                    ),
+                )
+            }
+        }
     }
 
     if (showClearListenHistoryDialog) {
@@ -110,18 +190,13 @@ fun PrivacySettings(
                 )
             },
             buttons = {
-                TextButton(
-                    onClick = { showClearListenHistoryDialog = false },
-                ) {
+                TextButton(onClick = { showClearListenHistoryDialog = false }) {
                     Text(text = stringResource(android.R.string.cancel))
                 }
-
                 TextButton(
                     onClick = {
                         showClearListenHistoryDialog = false
-                        database.query {
-                            clearListenHistory()
-                        }
+                        database.query { clearListenHistory() }
                     },
                 ) {
                     Text(text = stringResource(android.R.string.ok))
@@ -129,13 +204,6 @@ fun PrivacySettings(
             },
         )
     }
-
-    var showClearSearchHistoryDialog by remember {
-        mutableStateOf(false)
-    }
-    var showHistorySection by remember { mutableStateOf(false) }
-    var showPermissionsSection by remember { mutableStateOf(false) }
-    var showMiscSection by remember { mutableStateOf(false) }
 
     if (showClearSearchHistoryDialog) {
         DefaultDialog(
@@ -148,18 +216,13 @@ fun PrivacySettings(
                 )
             },
             buttons = {
-                TextButton(
-                    onClick = { showClearSearchHistoryDialog = false },
-                ) {
+                TextButton(onClick = { showClearSearchHistoryDialog = false }) {
                     Text(text = stringResource(android.R.string.cancel))
                 }
-
                 TextButton(
                     onClick = {
                         showClearSearchHistoryDialog = false
-                        database.query {
-                            clearSearchHistory()
-                        }
+                        database.query { clearSearchHistory() }
                     },
                 ) {
                     Text(text = stringResource(android.R.string.ok))
@@ -171,323 +234,135 @@ fun PrivacySettings(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(colorScheme.background),
     ) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Spacer(
-            Modifier
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
                 .windowInsetsPadding(
                     LocalPlayerAwareWindowInsets.current.only(
-                        WindowInsetsSides.Top
+                        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
                     )
                 )
-                .height(8.dp)
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
-            ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                .verticalScroll(scrollState),
         ) {
-        Column {
-        PreferenceEntry(
-            title = { Text("History", fontWeight = FontWeight.SemiBold) },
-            description = "Pause or clear listening and search history",
-            icon = { Icon(painterResource(R.drawable.history), null) },
-            trailingContent = {
-                Icon(
-                    painter = painterResource(if (showHistorySection) R.drawable.expand_less else R.drawable.expand_more),
-                    contentDescription = null
-                )
-            },
-            onClick = { showHistorySection = !showHistorySection }
-        )
+            Spacer(
+                modifier = Modifier
+                    .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top))
+                    .height(2.dp),
+            )
 
-        AnimatedVisibility(visible = showHistorySection) {
-            Column {
-                SwitchPreference(
-                    title = { Text(stringResource(R.string.pause_listen_history)) },
-                    icon = { Icon(painterResource(R.drawable.history), null) },
+            BcPageTitle(stringResource(R.string.privacy))
+
+            // ── History ───────────────────────────────────────────────────────
+            BcSettingsGroup(
+                header = "History",
+                topSpacing = 2.dp,
+            ) {
+                BcToggleRow(
+                    title = stringResource(R.string.pause_listen_history),
+                    iconPainter = painterResource(R.drawable.history),
                     checked = pauseListenHistory,
                     onCheckedChange = onPauseListenHistoryChange,
                 )
-                PreferenceEntry(
-                    title = { Text(stringResource(R.string.clear_listen_history)) },
-                    icon = { Icon(painterResource(R.drawable.delete_history), null) },
-                    onClick = { showClearListenHistoryDialog = true },
-                )
-
-                SwitchPreference(
-                    title = { Text(stringResource(R.string.pause_search_history)) },
-                    icon = { Icon(painterResource(R.drawable.search_off), null) },
+                BcRowDivider()
+                BcToggleRow(
+                    title = stringResource(R.string.pause_search_history),
+                    iconPainter = painterResource(R.drawable.search_off),
                     checked = pauseSearchHistory,
                     onCheckedChange = onPauseSearchHistoryChange,
                 )
-                PreferenceEntry(
-                    title = { Text(stringResource(R.string.clear_search_history)) },
-                    icon = { Icon(painterResource(R.drawable.clear_all), null) },
+                BcRowDivider(startInset = 16.dp)
+                BcDestructiveRow(
+                    label = stringResource(R.string.clear_listen_history),
+                    onClick = { showClearListenHistoryDialog = true },
+                )
+                BcRowDivider(startInset = 16.dp)
+                BcDestructiveRow(
+                    label = stringResource(R.string.clear_search_history),
                     onClick = { showClearSearchHistoryDialog = true },
                 )
             }
-        }
-        }
-        }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
-            ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        ) {
-        Column {
-        PreferenceEntry(
-            title = { Text("Permissions", fontWeight = FontWeight.SemiBold) },
-            description = "Manage microphone, storage, notifications & more",
-            icon = { Icon(painterResource(R.drawable.settings_outlined), null) },
-            trailingContent = {
-                Icon(
-                    painter = painterResource(if (showPermissionsSection) R.drawable.expand_less else R.drawable.expand_more),
-                    contentDescription = null
-                )
-            },
-            onClick = { showPermissionsSection = !showPermissionsSection }
-        )
-
-        AnimatedVisibility(visible = showPermissionsSection) {
-            Column {
-
-        val context = androidx.compose.ui.platform.LocalContext.current
-        
-        data class PermissionInfo(
-            val permission: String,
-            val name: String,
-            val description: String,
-            val icon: androidx.compose.ui.graphics.vector.ImageVector
-        )
-
-        val permissions = remember {
-            val list = mutableListOf(
-                 PermissionInfo(
-                    android.Manifest.permission.RECORD_AUDIO,
-                    "Microphone",
-                    "Used for beat-synced music haptics.",
-                    androidx.compose.material.icons.Icons.Rounded.Mic
-                )
-            )
-            
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                list.add(PermissionInfo(
-                    android.Manifest.permission.POST_NOTIFICATIONS,
-                    "Notifications",
-                    "Used to show playback controls and updates.",
-                    androidx.compose.material.icons.Icons.Rounded.Notifications
-                ))
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                list.add(PermissionInfo(
-                    android.Manifest.permission.BLUETOOTH_CONNECT,
-                    "Bluetooth",
-                    "Required to connect to Bluetooth audio devices.",
-                    androidx.compose.material.icons.Icons.Rounded.Bluetooth
-                ))
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                list.add(PermissionInfo(
-                    android.Manifest.permission.READ_MEDIA_AUDIO,
-                    "Storage",
-                    "Required to access local audio files on your device.",
-                    androidx.compose.material.icons.Icons.Rounded.Storage
-                ))
-            } else {
-                list.add(PermissionInfo(
-                    android.Manifest.permission.READ_EXTERNAL_STORAGE,
-                    "Storage",
-                    "Required to access local audio files on your device.",
-                    androidx.compose.material.icons.Icons.Rounded.Storage
-                ))
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                list.add(PermissionInfo(
-                    Manifest.permission.NEARBY_WIFI_DEVICES,
-                    "Nearby devices",
-                    "Used to discover Cast devices on your Wi-Fi network.",
-                    androidx.compose.material.icons.Icons.Rounded.Wifi
-                ))
-            } else {
-                list.add(PermissionInfo(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    "Location",
-                    "Used to discover Cast devices on your network.",
-                    androidx.compose.material.icons.Icons.Rounded.LocationOn
-                ))
-            }
-            
-            list
-        }
-
-        permissions.forEach { perm ->
-            val isGranted = androidx.core.content.ContextCompat.checkSelfPermission(
-                context,
-                perm.permission
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f)
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                shape = RoundedCornerShape(16.dp),
-                onClick = {
-                    val intent = android.content.Intent(
-                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
-                    ).apply {
-                        data = android.net.Uri.fromParts("package", context.packageName, null)
-                    }
-                    context.startActivity(intent)
-                }
+            // ── Permissions ───────────────────────────────────────────────────
+            BcSettingsGroup(
+                header = "Permissions",
+                footer = "Tap any permission to manage it in system settings.",
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .background(
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                                    shape = RoundedCornerShape(12.dp)
+                permissions.forEachIndexed { index, perm ->
+                    val isGranted = ContextCompat.checkSelfPermission(
+                        context,
+                        perm.permission,
+                    ) == PackageManager.PERMISSION_GRANTED
+                    BcSettingsRow(
+                        title = perm.name,
+                        subtitle = perm.description,
+                        icon = perm.icon,
+                        onClick = {
+                            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.fromParts("package", context.packageName, null)
+                            }
+                            context.startActivity(intent)
+                        },
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                BcBadge(
+                                    text = if (isGranted) "Granted" else "Denied",
+                                    tint = if (isGranted) Color(0xFF34C759) else Color(0xFFFF453A),
                                 )
-                                .padding(10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = perm.icon,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column {
-                            Text(
-                                text = perm.name,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = perm.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .padding(start = 8.dp)
-                            .background(
-                                color = if (isGranted)
-                                    Color(0xFF4CAF50).copy(alpha = 0.15f)
-                                else
-                                    MaterialTheme.colorScheme.error.copy(alpha = 0.15f),
-                                shape = RoundedCornerShape(20.dp)
-                            )
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            text = if (isGranted) "Granted" else "Denied",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isGranted) Color(0xFF4CAF50) else MaterialTheme.colorScheme.error,
-                            fontWeight = FontWeight.Bold
-                        )
+                                Spacer(Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        },
+                    )
+                    if (index < permissions.lastIndex) {
+                        BcRowDivider()
                     }
                 }
             }
-        }
-            }
-        }
-        }
-        }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
-            ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        ) {
-        Column {
-        PreferenceEntry(
-            title = { Text(stringResource(R.string.misc), fontWeight = FontWeight.SemiBold) },
-            description = "Anonymous usage data & screenshot protection",
-            icon = { Icon(painterResource(R.drawable.tune), null) },
-            trailingContent = {
-                Icon(
-                    painter = painterResource(if (showMiscSection) R.drawable.expand_less else R.drawable.expand_more),
-                    contentDescription = null
-                )
-            },
-            onClick = { showMiscSection = !showMiscSection }
-        )
-
-        AnimatedVisibility(visible = showMiscSection) {
-            Column {
-                SwitchPreference(
-                    title = { Text("Share anonymous usage data") },
-                    description = "Send crash reports and basic usage statistics to help fix bugs. Turn off to stop all analytics.",
-                    icon = { Icon(painterResource(R.drawable.security), null) },
+            // ── Data & Security ───────────────────────────────────────────────
+            BcSettingsGroup(header = "Data & Security") {
+                BcToggleRow(
+                    title = "Share anonymous usage data",
+                    subtitle = "Send crash reports and basic usage statistics to help fix bugs.",
+                    iconPainter = painterResource(R.drawable.security),
                     checked = shareAnalytics,
                     onCheckedChange = onShareAnalyticsChange,
                 )
-                SwitchPreference(
-                    title = { Text(stringResource(R.string.disable_screenshot)) },
-                    description = stringResource(R.string.disable_screenshot_desc),
-                    icon = { Icon(painterResource(R.drawable.screenshot), null) },
+                BcRowDivider()
+                BcToggleRow(
+                    title = stringResource(R.string.disable_screenshot),
+                    subtitle = stringResource(R.string.disable_screenshot_desc),
+                    iconPainter = painterResource(R.drawable.screenshot),
                     checked = disableScreenshot,
                     onCheckedChange = onDisableScreenshotChange,
                 )
             }
-        }
-        }
-        }
 
-        Spacer(Modifier.height(24.dp))
-    }
+            Spacer(Modifier.height(28.dp))
+        }
 
         TopAppBar(
             title = {
-                Text(
-                    text = stringResource(R.string.privacy),
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = FontFamily(Font(R.font.zalando_sans_expanded)),
-                        fontWeight = FontWeight.Bold
+                AnimatedVisibility(
+                    visible = showCollapsedBarTitle,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.privacy),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                )
+                }
             },
             navigationIcon = {
                 IconButton(
@@ -496,14 +371,18 @@ fun PrivacySettings(
                 ) {
                     Icon(
                         painterResource(R.drawable.arrow_back),
-                        contentDescription = null,
+                        contentDescription = "Back",
                     )
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.96f),
-                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                titleContentColor = MaterialTheme.colorScheme.onBackground,
+                containerColor = if (showCollapsedBarTitle) {
+                    colorScheme.surface.copy(alpha = 0.96f)
+                } else {
+                    colorScheme.background
+                },
+                scrolledContainerColor = colorScheme.surface.copy(alpha = 0.96f),
+                titleContentColor = colorScheme.onBackground,
             ),
             scrollBehavior = scrollBehavior,
             modifier = Modifier.align(Alignment.TopCenter),

@@ -5,25 +5,26 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,23 +32,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.CloudflareDnsEnabledKey
 import iad1tya.echo.music.ui.component.IconButton
-import iad1tya.echo.music.ui.component.PreferenceEntry
-import iad1tya.echo.music.ui.component.SwitchPreference
 import iad1tya.echo.music.ui.utils.backToMain
 import iad1tya.echo.music.utils.rememberPreference
 
@@ -62,21 +62,23 @@ fun NetworkTroubleshootSettings(
     val context = LocalContext.current
     val (cloudflareDnsEnabled, onCloudflareDnsEnabledChange) = rememberPreference(
         key = CloudflareDnsEnabledKey,
-        defaultValue = true
+        defaultValue = true,
     )
+    val colorScheme = MaterialTheme.colorScheme
+    val scrollState = rememberScrollState()
+    val showCollapsedBarTitle by remember { derivedStateOf { scrollState.value > 72 } }
 
     fun openPrivateDnsSettings() {
         val intent = Intent("android.settings.PRIVATE_DNS_SETTINGS").apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-
         try {
             context.startActivity(intent)
         } catch (_: ActivityNotFoundException) {
             context.startActivity(
                 Intent(Settings.ACTION_WIRELESS_SETTINGS).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
+                },
             )
         }
     }
@@ -84,175 +86,110 @@ fun NetworkTroubleshootSettings(
     fun copyDnsAndOpenSettings() {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(
-            ClipData.newPlainText("Cloudflare Private DNS", CLOUDFLARE_PRIVATE_DNS_HOSTNAME)
+            ClipData.newPlainText("Cloudflare Private DNS", CLOUDFLARE_PRIVATE_DNS_HOSTNAME),
         )
-
         Toast.makeText(
             context,
             "DNS hostname copied. Paste it in Private DNS provider hostname.",
-            Toast.LENGTH_LONG
+            Toast.LENGTH_LONG,
         ).show()
-
         openPrivateDnsSettings()
     }
 
-    Column(
-        Modifier
-            .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-            .verticalScroll(rememberScrollState())
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
     ) {
-        Spacer(
-            Modifier.windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)
-            )
-        )
-
-        Card(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                .windowInsetsPadding(
+                    LocalPlayerAwareWindowInsets.current.only(
+                        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
+                    ),
+                )
+                .verticalScroll(scrollState),
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "If songs are not loading",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                Text(
-                    text = "Some operators and public Wi-Fi firewalls can block requests. Wavyn Music is safe to use.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Text(
-                    text = "Use VPN or Cloudflare Private DNS.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "Cloudflare DNS setup",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                Text(
-                    text = "1. Tap the button below",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Text(
-                    text = "2. Private DNS settings will open",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Text(
-                    text = "3. Select 'Private DNS provider hostname'",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Text(
-                    text = "4. Paste: $CLOUDFLARE_PRIVATE_DNS_HOSTNAME",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        PreferenceEntry(
-            title = { Text("Apply Cloudflare DNS") },
-            description = "Copy hostname and open Private DNS settings",
-            icon = { Icon(painterResource(R.drawable.cloudflare), null) },
-            onClick = { copyDnsAndOpenSettings() }
-        )
-
-        SwitchPreference(
-            title = { Text("Use Cloudflare DNS in app (Beta)") },
-            description = "Force in-app domain lookups through Cloudflare DNS (1.1.1.1 / 1.0.0.1)",
-            icon = { Icon(painterResource(R.drawable.cloudflare), null) },
-            checked = cloudflareDnsEnabled,
-            onCheckedChange = onCloudflareDnsEnabledChange,
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-    }
-
-    Box {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(100.dp)
-                .zIndex(10f)
-                .then(
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        Modifier.graphicsLayer {
-                            renderEffect = android.graphics.RenderEffect.createBlurEffect(
-                                25f,
-                                25f,
-                                android.graphics.Shader.TileMode.CLAMP
-                            ).asComposeRenderEffect()
-                        }
-                    } else Modifier
-                )
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f),
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f),
-                            Color.Transparent
-                        )
+            Spacer(
+                modifier = Modifier
+                    .windowInsetsPadding(
+                        LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top),
                     )
+                    .height(2.dp),
+            )
+
+            BcPageTitle("Network")
+
+            BcSettingsGroup(
+                header = "DNS & Connectivity",
+                footer = "Some mobile operators or public Wi-Fi firewalls block music streams. Cloudflare DNS (1.1.1.1) resolves YouTube Music cleanly.",
+                topSpacing = 8.dp,
+            ) {
+                BcToggleRow(
+                    title = "Cloudflare DNS in app",
+                    subtitle = "Use 1.1.1.1 / 1.0.0.1 for faster domain lookups",
+                    icon = Icons.Rounded.Dns,
+                    checked = cloudflareDnsEnabled,
+                    onCheckedChange = onCloudflareDnsEnabledChange,
                 )
-        )
+                BcRowDivider()
+                BcSettingsRow(
+                    title = "Apply Private DNS",
+                    subtitle = CLOUDFLARE_PRIVATE_DNS_HOSTNAME,
+                    icon = Icons.Rounded.Wifi,
+                    onClick = ::copyDnsAndOpenSettings,
+                    showChevron = true,
+                )
+                BcRowDivider()
+                BcSettingsRow(
+                    title = "Open network settings",
+                    subtitle = "Open Android wireless & DNS settings",
+                    icon = Icons.Rounded.OpenInNew,
+                    onClick = ::openPrivateDnsSettings,
+                    showChevron = true,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(32.dp))
+        }
 
         TopAppBar(
-            title = { Text("Network Help") },
+            title = {
+                AnimatedVisibility(
+                    visible = showCollapsedBarTitle,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                ) {
+                    Text(
+                        text = "Network",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
             navigationIcon = {
                 IconButton(
                     onClick = navController::navigateUp,
-                    onLongClick = navController::backToMain
+                    onLongClick = navController::backToMain,
                 ) {
-                    Icon(painterResource(R.drawable.arrow_back), contentDescription = null)
+                    Icon(painterResource(R.drawable.arrow_back), contentDescription = "Back")
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = Color.Transparent,
-                scrolledContainerColor = Color.Transparent
+                containerColor = if (showCollapsedBarTitle) {
+                    colorScheme.surface.copy(alpha = 0.96f)
+                } else {
+                    colorScheme.background
+                },
+                scrolledContainerColor = colorScheme.surface.copy(alpha = 0.96f),
+                titleContentColor = colorScheme.onBackground,
             ),
             scrollBehavior = scrollBehavior,
-            modifier = Modifier.zIndex(11f)
+            modifier = Modifier.align(Alignment.TopCenter),
         )
     }
 }

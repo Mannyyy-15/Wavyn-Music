@@ -273,7 +273,7 @@ fun AmbientModeScreen(
                     .padding(32.dp)
             ) {
                 Lyrics(
-                    sliderPositionProvider = { playerConnection.player.currentPosition },
+                    sliderPositionProvider = { null },
                     isVisible = true,
                     modifier = Modifier.fillMaxSize()
                 )

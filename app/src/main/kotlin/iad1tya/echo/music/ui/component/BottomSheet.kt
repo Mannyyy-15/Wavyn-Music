@@ -272,7 +272,7 @@ class BottomSheetState(
 
             when (value) {
                 in l0..l1 -> {
-                    if (onDismiss != null) {
+                    if (dismissedBound < collapsedBound && onDismiss != null) {
                         dismiss()
                         onDismiss.invoke()
                     } else {

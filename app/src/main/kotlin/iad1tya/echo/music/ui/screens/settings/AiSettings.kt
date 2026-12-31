@@ -1,8 +1,10 @@
 package iad1tya.echo.music.ui.screens.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,26 +12,45 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
@@ -42,13 +63,11 @@ import iad1tya.echo.music.constants.OpenRouterBaseUrlKey
 import iad1tya.echo.music.constants.OpenRouterModelKey
 import iad1tya.echo.music.constants.TranslateLanguageKey
 import iad1tya.echo.music.constants.TranslateModeKey
-import iad1tya.echo.music.ui.component.EditTextPreference
-import iad1tya.echo.music.ui.component.ListPreference
-import iad1tya.echo.music.ui.component.SwitchPreference
-import iad1tya.echo.music.ui.component.InfoLabel
+import iad1tya.echo.music.ui.component.IconButton
+import iad1tya.echo.music.ui.component.ListDialog
+import iad1tya.echo.music.ui.component.TextFieldDialog
+import iad1tya.echo.music.ui.utils.backToMain
 import iad1tya.echo.music.utils.rememberPreference
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.buildAnnotatedString
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,6 +84,9 @@ fun AiSettings(
     var translateLanguage by rememberPreference(TranslateLanguageKey, "en")
     var translateMode by rememberPreference(TranslateModeKey, "Literal")
 
+    val colorScheme = MaterialTheme.colorScheme
+    val uriHandler = LocalUriHandler.current
+
     val aiProviders = mapOf(
         "Google Translate" to "",   // on-device ML Kit — no API key needed
         "OpenRouter" to "https://openrouter.ai/api/v1/chat/completions",
@@ -73,207 +95,379 @@ fun AiSettings(
         "Claude" to "https://api.anthropic.com/v1/messages",
         "Gemini" to "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
         "Grok" to "https://api.x.ai/v1/chat/completions",
-        "Custom" to ""
+        "Custom" to "",
     )
 
-    val models = listOf(
-        "google/gemini-flash-1.5",
-        "openai/gpt-3.5-turbo",
-        "anthropic/claude-3-haiku",
-        "meta-llama/llama-3-8b-instruct"
-    )
+    var showProviderDialog by remember { mutableStateOf(false) }
+    var showBaseUrlDialog by remember { mutableStateOf(false) }
+    var showApiKeyDialog by remember { mutableStateOf(false) }
+    var showModelDialog by remember { mutableStateOf(false) }
+    var showTranslateModeDialog by remember { mutableStateOf(false) }
+    var showTargetLanguageDialog by remember { mutableStateOf(false) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("AI Settings") },
-                navigationIcon = {
-                    androidx.compose.material3.IconButton(onClick = { navController.navigateUp() }) {
-                        androidx.compose.material3.Icon(
-                            painterResource(R.drawable.arrow_back),
-                            contentDescription = null
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent
-                ),
-                scrollBehavior = scrollBehavior
-            )
-        },
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
-    ) { padding ->
+    if (showProviderDialog) {
+        BcOptionPickerDialog(
+            values = aiProviders.keys.toList(),
+            selectedValue = aiProvider,
+            labelFor = { it },
+            onSelect = { selected ->
+                aiProvider = selected
+                if (selected != "Custom" && selected != "Google Translate") {
+                    openRouterBaseUrl = aiProviders[selected] ?: ""
+                } else if (selected == "Custom") {
+                    openRouterBaseUrl = ""
+                }
+                if (selected == "OpenRouter") {
+                    openRouterModel = "mistralai/mistral-small-3.1-24b-instruct:free"
+                } else if (selected != "Google Translate") {
+                    openRouterModel = ""
+                }
+                showProviderDialog = false
+            },
+            onDismiss = { showProviderDialog = false },
+        )
+    }
+
+    if (showBaseUrlDialog) {
+        TextFieldDialog(
+            title = { Text("Base URL") },
+            initialTextFieldValue = TextFieldValue(
+                text = openRouterBaseUrl,
+                selection = TextRange(openRouterBaseUrl.length),
+            ),
+            isInputValid = { true },
+            onDone = { openRouterBaseUrl = it },
+            onDismiss = { showBaseUrlDialog = false },
+        )
+    }
+
+    if (showApiKeyDialog) {
+        TextFieldDialog(
+            title = { Text("API Key") },
+            initialTextFieldValue = TextFieldValue(
+                text = openRouterApiKey,
+                selection = TextRange(openRouterApiKey.length),
+            ),
+            isInputValid = { true },
+            onDone = { openRouterApiKey = it },
+            onDismiss = { showApiKeyDialog = false },
+        )
+    }
+
+    if (showModelDialog) {
+        TextFieldDialog(
+            title = { Text("Model") },
+            initialTextFieldValue = TextFieldValue(
+                text = openRouterModel,
+                selection = TextRange(openRouterModel.length),
+            ),
+            isInputValid = { true },
+            onDone = { openRouterModel = it },
+            onDismiss = { showModelDialog = false },
+        )
+    }
+
+    if (showTranslateModeDialog) {
+        BcOptionPickerDialog(
+            values = listOf("Literal", "Transcribed"),
+            selectedValue = translateMode,
+            labelFor = {
+                when (it) {
+                    "Literal" -> "Original + Translation"
+                    "Transcribed" -> "Original + Transcribed"
+                    else -> it
+                }
+            },
+            onSelect = {
+                translateMode = it
+                showTranslateModeDialog = false
+            },
+            onDismiss = { showTranslateModeDialog = false },
+        )
+    }
+
+    if (showTargetLanguageDialog) {
+        val sortedCodes = remember { LanguageCodeToName.keys.sortedBy { LanguageCodeToName[it] } }
+        BcOptionPickerDialog(
+            values = sortedCodes,
+            selectedValue = translateLanguage,
+            labelFor = { LanguageCodeToName[it] ?: it },
+            onSelect = {
+                translateLanguage = it
+                showTargetLanguageDialog = false
+            },
+            onDismiss = { showTargetLanguageDialog = false },
+        )
+    }
+
+    val scrollState = rememberScrollState()
+    val showCollapsedBarTitle by remember {
+        derivedStateOf { scrollState.value > 72 }
+    }
+
+    val translateModeLabel = when (translateMode) {
+        "Literal" -> "Original + Translation"
+        "Transcribed" -> "Original + Transcribed"
+        else -> translateMode
+    }
+
+    val apiKeyPreview = if (openRouterApiKey.isBlank()) {
+        "Not set"
+    } else {
+        "Configured"
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colorScheme.background),
+    ) {
         Column(
             modifier = Modifier
-                .padding(padding)
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom))
+                .windowInsetsPadding(
+                    LocalPlayerAwareWindowInsets.current.only(
+                        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                    )
+                )
+                .verticalScroll(scrollState),
         ) {
+            Spacer(
+                modifier = Modifier
+                    .windowInsetsPadding(
+                        LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)
+                    )
+                    .height(2.dp),
+            )
+
+            BcPageTitle("AI Settings")
+
+            // Setup guide / on-device info group
             if (aiProvider == "Google Translate") {
-                // Native Google Translate info card
-                androidx.compose.material3.Card(
-                    colors = androidx.compose.material3.CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer
-                    ),
-                    modifier = Modifier.fillMaxWidth()
+                BcSettingsGroup(
+                    header = "On-device translation",
+                    topSpacing = 6.dp,
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "On-Device Translation",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = BitChordSettingsTokens.RowInset, vertical = 14.dp),
+                    ) {
                         Text(
                             text = "This feature uses Android's built-in ML Kit for translation. No API key or internet connection is required after the first use. However, translations may not always be completely accurate. In some cases, the meaning, context, or slang in a message may not be translated correctly.",
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                            color = colorScheme.onSurface,
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(Modifier.height(8.dp))
                         Text(
-                            text = "\u2022 Auto-detects source language.\n" +
-                                   "\u2022 Translation models (~30 MB each) are downloaded once and cached on-device.\n" +
-                                   "\u2022 Supports ~59 languages.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "• Auto-detects source language.\n" +
+                                "• Translation models (~30 MB each) are downloaded once and cached on-device.\n" +
+                                "• Supports ~59 languages.",
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                            color = colorScheme.onSurfaceVariant,
                         )
                     }
                 }
             } else {
-                // AI provider setup guide card
-                androidx.compose.material3.Card(
-                    colors = androidx.compose.material3.CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer
-                    ),
-                    modifier = Modifier.fillMaxWidth()
+                BcSettingsGroup(
+                    header = "Setup guide",
+                    topSpacing = 6.dp,
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = BitChordSettingsTokens.RowInset, vertical = 14.dp),
                     ) {
-                        Text(
-                            text = "Setup Guide",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        val annotatedString = androidx.compose.ui.text.buildAnnotatedString {
+                        val annotatedString = buildAnnotatedString {
                             append("1. Select your Provider (e.g., OpenRouter, ChatGPT) or 'Custom'.\n")
                             append("2. Enter your API Key.\n")
                             append("3. If 'Custom', enter the Base URL provided by your service.\n\n")
-
                             append("Need an API Key? Try ")
                             pushStringAnnotation(tag = "URL", annotation = "https://openrouter.ai")
-                            withStyle(style = androidx.compose.ui.text.SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)) {
+                            withStyle(
+                                style = SpanStyle(
+                                    color = colorScheme.primary,
+                                    fontWeight = FontWeight.Medium,
+                                    textDecoration = TextDecoration.Underline,
+                                )
+                            ) {
                                 append("OpenRouter.ai")
                             }
                             pop()
                             append(" for access to many models.")
                         }
 
-                        val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-
-                        androidx.compose.foundation.text.ClickableText(
+                        @Suppress("DEPRECATION")
+                        ClickableText(
                             text = annotatedString,
-                            style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 14.sp,
+                                color = colorScheme.onSurface,
+                            ),
                             onClick = { offset ->
                                 annotatedString.getStringAnnotations(tag = "URL", start = offset, end = offset)
                                     .firstOrNull()?.let { annotation ->
                                         uriHandler.openUri(annotation.item)
                                     }
-                            }
+                            },
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            ListPreference(
-                title = { Text("Provider") },
-                selectedValue = aiProvider,
-                values = aiProviders.keys.toList(),
-                valueText = { it },
-                onValueSelected = {
-                    aiProvider = it
-                    if (it != "Custom" && it != "Google Translate") {
-                        openRouterBaseUrl = aiProviders[it] ?: ""
-                    } else if (it == "Custom") {
-                        openRouterBaseUrl = ""
-                    }
-                    if (it == "OpenRouter") {
-                        openRouterModel = "mistralai/mistral-small-3.1-24b-instruct:free"
-                    } else if (it != "Google Translate") {
-                        openRouterModel = ""
-                    }
-                },
-                icon = { androidx.compose.material3.Icon(painterResource(R.drawable.explore_outlined), null) }
-            )
-
-            // API Key, URL and Model only shown for AI providers, not for native Google Translate
-            if (aiProvider != "Google Translate") {
-                if (aiProvider == "Custom") {
-                    EditTextPreference(
-                        title = { Text("Base URL") },
-                        value = openRouterBaseUrl,
-                        onValueChange = { openRouterBaseUrl = it },
-                        icon = { androidx.compose.material3.Icon(painterResource(R.drawable.link), null) }
-                    )
-                }
-
-                EditTextPreference(
-                    title = { Text("API Key") },
-                    value = openRouterApiKey,
-                    onValueChange = { openRouterApiKey = it },
-                    icon = { androidx.compose.material3.Icon(painterResource(R.drawable.key), null) }
+            // Provider & credentials group
+            BcSettingsGroup(header = "Provider") {
+                BcSettingsRow(
+                    title = "Provider",
+                    value = aiProvider,
+                    iconPainter = painterResource(R.drawable.explore_outlined),
+                    showChevron = true,
+                    onClick = { showProviderDialog = true },
                 )
 
-                EditTextPreference(
-                    title = { Text("Model") },
-                    value = openRouterModel,
-                    onValueChange = { openRouterModel = it },
-                    icon = { androidx.compose.material3.Icon(painterResource(R.drawable.discover_tune), null) }
+                if (aiProvider != "Google Translate") {
+                    if (aiProvider == "Custom") {
+                        BcRowDivider()
+                        BcSettingsRow(
+                            title = "Base URL",
+                            subtitle = openRouterBaseUrl.ifBlank { "Not set" },
+                            iconPainter = painterResource(R.drawable.link),
+                            showChevron = true,
+                            onClick = { showBaseUrlDialog = true },
+                        )
+                    }
+
+                    BcRowDivider()
+                    BcSettingsRow(
+                        title = "API Key",
+                        value = apiKeyPreview,
+                        iconPainter = painterResource(R.drawable.key),
+                        showChevron = true,
+                        onClick = { showApiKeyDialog = true },
+                    )
+
+                    BcRowDivider()
+                    BcSettingsRow(
+                        title = "Model",
+                        subtitle = openRouterModel.ifBlank { "Not set" },
+                        iconPainter = painterResource(R.drawable.discover_tune),
+                        showChevron = true,
+                        onClick = { showModelDialog = true },
+                    )
+                }
+            }
+
+            // Translation behavior group
+            BcSettingsGroup(header = "Lyrics translation") {
+                BcToggleRow(
+                    title = "Auto translate all songs",
+                    checked = autoTranslateLyrics,
+                    onCheckedChange = { autoTranslateLyrics = it },
+                    icon = Icons.Rounded.Translate,
+                )
+                BcRowDivider()
+                BcToggleRow(
+                    title = "Translate only on language mismatch",
+                    subtitle = "Skip translation if lyrics identify as your system language",
+                    icon = Icons.Rounded.AutoAwesome,
+                    checked = autoTranslateLyricsMismatch,
+                    onCheckedChange = { autoTranslateLyricsMismatch = it },
+                )
+                BcRowDivider()
+                BcSettingsRow(
+                    title = "Translation mode",
+                    value = translateModeLabel,
+                    icon = Icons.Rounded.Subtitles,
+                    showChevron = true,
+                    onClick = { showTranslateModeDialog = true },
+                )
+                BcRowDivider()
+                BcSettingsRow(
+                    title = "Target language",
+                    value = LanguageCodeToName[translateLanguage] ?: translateLanguage,
+                    icon = Icons.Rounded.Language,
+                    showChevron = true,
+                    onClick = { showTargetLanguageDialog = true },
                 )
             }
 
-            SwitchPreference(
-                title = { Text("Auto translate all songs") },
-                checked = autoTranslateLyrics,
-                onCheckedChange = { autoTranslateLyrics = it },
-                icon = { androidx.compose.material3.Icon(painterResource(R.drawable.translate), null) }
-            )
+            Spacer(Modifier.height(28.dp))
+        }
 
-            SwitchPreference(
-                title = { Text("Translate only on language mismatch") },
-                description = "Skip translation if lyrics identify as your system language",
-                checked = autoTranslateLyricsMismatch,
-                onCheckedChange = { autoTranslateLyricsMismatch = it }
-            )
-
-            ListPreference(
-                title = { Text("Translation Mode") },
-                selectedValue = translateMode,
-                values = listOf("Literal", "Transcribed"),
-                valueText = {
-                    when(it) {
-                        "Literal" -> "Original + Translation"
-                        "Transcribed" -> "Original + Transcribed"
-                        else -> it
-                    }
+        TopAppBar(
+            title = {
+                if (showCollapsedBarTitle) {
+                    Text(
+                        text = "AI Settings",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = colorScheme.onBackground,
+                    )
+                }
+            },
+            navigationIcon = {
+                IconButton(
+                    onClick = navController::navigateUp,
+                    onLongClick = navController::backToMain,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.arrow_back),
+                        contentDescription = "Back",
+                    )
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = if (showCollapsedBarTitle) {
+                    colorScheme.surface.copy(alpha = 0.96f)
+                } else {
+                    colorScheme.background
                 },
-                onValueSelected = { translateMode = it }
-            )
+                scrolledContainerColor = colorScheme.surface.copy(alpha = 0.96f),
+                titleContentColor = colorScheme.onBackground,
+            ),
+            scrollBehavior = scrollBehavior,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+    }
+}
 
-            ListPreference(
-                title = { Text("Target Language") },
-                selectedValue = translateLanguage,
-                values = LanguageCodeToName.keys.sortedBy { LanguageCodeToName[it] },
-                valueText = { LanguageCodeToName[it] ?: it },
-                onValueSelected = { translateLanguage = it }
-            )
-
-
+@Composable
+private fun <T> BcOptionPickerDialog(
+    values: List<T>,
+    selectedValue: T,
+    labelFor: (T) -> String,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ListDialog(onDismiss = onDismiss) {
+        items(values) { value ->
+            val isSelected = value == selectedValue
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSelect(value) }
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
+            ) {
+                Text(
+                    text = labelFor(value),
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                if (isSelected) {
+                    Spacer(Modifier.width(12.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
         }
     }
 }

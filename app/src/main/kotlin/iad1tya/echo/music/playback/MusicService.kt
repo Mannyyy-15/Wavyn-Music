@@ -32,6 +32,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -43,11 +44,13 @@ import androidx.media3.common.Player.REPEAT_MODE_ONE
 import androidx.media3.common.Player.STATE_IDLE
 import androidx.media3.common.Timeline
 import androidx.media3.common.audio.SonicAudioProcessor
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR
+import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -59,8 +62,11 @@ import androidx.media3.exoplayer.analytics.PlaybackStats
 import androidx.media3.exoplayer.analytics.PlaybackStatsListener
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.mkv.MatroskaExtractor
@@ -74,12 +80,11 @@ import androidx.media3.session.SessionToken
 
 import com.google.android.gms.cast.framework.CastContext
 import com.google.common.util.concurrent.MoreExecutors
-import java.util.concurrent.TimeUnit
+import com.echo.innertube.InnerTube
 import com.echo.innertube.YouTube
 import iad1tya.echo.music.dlna.DLNAManager
 import com.echo.innertube.models.SongItem
 import com.echo.innertube.models.WatchEndpoint
-import com.echo.innertube.CloudflareDnsResolver
 import iad1tya.echo.music.MainActivity
 import iad1tya.echo.music.R
 import iad1tya.echo.music.constants.AudioNormalizationKey
@@ -111,7 +116,14 @@ import iad1tya.echo.music.utils.DiscordRPC
 import iad1tya.echo.music.utils.ScrobbleManager
 import android.os.Handler
 import android.os.Looper
+import iad1tya.echo.music.constants.CrossfadeDurationKey
+import iad1tya.echo.music.constants.CrossfadeEnabledKey
+import iad1tya.echo.music.constants.CrossfadeGaplessKey
 import iad1tya.echo.music.constants.DisableLoadMoreWhenRepeatAllKey
+import iad1tya.echo.music.constants.DjAutomixBassSwapKey
+import iad1tya.echo.music.constants.DjAutomixDurationKey
+import iad1tya.echo.music.constants.DjAutomixEnabledKey
+import iad1tya.echo.music.constants.DjAutomixSkipOutroSilenceKey
 import iad1tya.echo.music.constants.HideExplicitKey
 import iad1tya.echo.music.constants.HistoryDuration
 import iad1tya.echo.music.constants.KeepScreenOn
@@ -198,6 +210,7 @@ import iad1tya.echo.music.utils.SyncUtils
 import iad1tya.echo.music.utils.TTSManager
 import iad1tya.echo.music.utils.MusicHapticsManager
 import iad1tya.echo.music.utils.YTPlayerUtils
+import iad1tya.echo.music.utils.YouTubeAddressFamily
 import iad1tya.echo.music.utils.dataStore
 import iad1tya.echo.music.utils.SpatialAudioManager
 import iad1tya.echo.music.utils.enumPreference
@@ -227,9 +240,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import okhttp3.ConnectionPool
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.OkHttpClient
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
 import java.time.LocalDateTime
@@ -298,8 +309,47 @@ class MusicService :
 
     val currentAudioStats = MutableStateFlow<AudioPlaybackStats?>(null)
     private var crossfadeJob: Job? = null
+    private var nextTrackPrefetchJob: Job? = null
     @Volatile
     private var isCrossfading = false
+    @Volatile
+    private var eqUserDirtyDuringCrossfade = false
+    @Volatile
+    private var proAudioSetupDeferred = false
+    @Volatile
+    private var duckFactor = 1f
+    @Volatile
+    private var fadeFactor = 1f
+    @Volatile
+    private var djAutomixEnabled = false
+    @Volatile
+    private var crossfadeEnabled = false
+    @Volatile
+    private var djAutomixDurationSec = 8f
+    @Volatile
+    private var djAutomixSkipOutroSilence = true
+    @Volatile
+    private var crossfadeDurationSec = 4f
+    @Volatile
+    private var crossfadeGaplessSameAlbum = true
+    @Volatile
+    private var djAutomixBassSwapEnabled = true
+
+    private fun applyEffectiveVolume() {
+        if (!::player.isInitialized) return
+        player.volume = (playerVolume.value.coerceIn(0f, 1f) * duckFactor * fadeFactor).coerceIn(0f, 1f)
+    }
+
+    private fun isSameAlbumAsNext(): Boolean {
+        val currentAlbum = player.currentMediaItem?.mediaMetadata?.albumTitle?.toString()
+        val nextIdx = player.nextMediaItemIndex
+        val nextAlbum = if (nextIdx != C.INDEX_UNSET) {
+            player.getMediaItemAt(nextIdx).mediaMetadata.albumTitle?.toString()
+        } else {
+            null
+        }
+        return !currentAlbum.isNullOrBlank() && currentAlbum == nextAlbum
+    }
     private val playerStreamClient by enumPreference(
         this,
         PlayerStreamClientKey,
@@ -463,6 +513,19 @@ class MusicService :
              return
         }
         connectivityObserver = NetworkConnectivityObserver(this)
+        YouTubeAddressFamily.install(this)
+        InnerTube.externalDns = YouTubeAddressFamily.dns
+        InnerTube.externalInterceptor = YouTubeAddressFamily.connectGuard
+        scope.launch(Dispatchers.IO) {
+            delay(2_000L)
+            iad1tya.echo.music.playback.bitchord.BitChordInnerTubeXBridge.prewarm(
+                this@MusicService,
+                delayMs = 0L,
+            )
+        }
+        iad1tya.echo.music.ui.lockscreen.LockScreenController.attach(this) {
+            ::player.isInitialized && player.isPlaying
+        }
 
         scope.launch {
             playerVolume.value = dataStore.get(PlayerVolumeKey, 1f).coerceIn(0f, 1f)
@@ -512,56 +575,245 @@ class MusicService :
                 .build()
         }
 
-        // Start real equal-power crossfade monitor (reads CrossfadeEnabled/Duration/Gapless keys)
+        // Cache crossfade / DJ Automix preferences off Dispatchers.Main so crossfadeJob never blocks.
+        scope.launch(Dispatchers.IO) {
+            dataStore.data
+                .map { prefs ->
+                    listOf(
+                        prefs[DjAutomixEnabledKey] ?: false,
+                        prefs[CrossfadeEnabledKey] ?: false,
+                        (prefs[DjAutomixDurationKey] ?: 8f).coerceIn(4f, 12f),
+                        prefs[DjAutomixSkipOutroSilenceKey] ?: true,
+                        (prefs[CrossfadeDurationKey] ?: 4f).coerceIn(1f, 12f),
+                        prefs[CrossfadeGaplessKey] ?: true,
+                        prefs[DjAutomixBassSwapKey] ?: true,
+                    )
+                }
+                .distinctUntilChanged()
+                .collect { values ->
+                    djAutomixEnabled = values[0] as Boolean
+                    crossfadeEnabled = values[1] as Boolean
+                    djAutomixDurationSec = values[2] as Float
+                    djAutomixSkipOutroSilence = values[3] as Boolean
+                    crossfadeDurationSec = values[4] as Float
+                    crossfadeGaplessSameAlbum = values[5] as Boolean
+                    djAutomixBassSwapEnabled = values[6] as Boolean
+                }
+        }
+
+        // Start DJ-style Automix & equal-power crossfade monitor
+        // (DjAutomixEnabledKey takes priority over plain CrossfadeEnabledKey)
         crossfadeJob?.cancel()
         crossfadeJob = scope.launch {
             while (isActive) {
                 delay(150L)
-                val enabled = dataStore.get(iad1tya.echo.music.constants.CrossfadeEnabledKey, false)
-                if (!enabled || isCrossfading || !player.isPlaying) continue
-                val fadeSec = dataStore.get(iad1tya.echo.music.constants.CrossfadeDurationKey, 4f).coerceIn(1f, 12f)
-                val fadeMs = (fadeSec * 1000f).toLong()
+                if (!::player.isInitialized || isCrossfading || !player.isPlaying) continue
+                val automixOn = djAutomixEnabled
+                val crossfadeOn = crossfadeEnabled
+                if (!automixOn && !crossfadeOn) continue
+
                 val duration = player.duration
-                if (duration <= fadeMs + 2_000L || !player.hasNextMediaItem()) continue
-                val remaining = duration - player.currentPosition
-                if (remaining in 120L..fadeMs) {
-                    val gaplessSameAlbum = dataStore.get(iad1tya.echo.music.constants.CrossfadeGaplessKey, true)
-                    if (gaplessSameAlbum) {
-                        val currentAlbum = player.currentMediaItem?.mediaMetadata?.albumTitle?.toString()
-                        val nextIdx = player.nextMediaItemIndex
-                        val nextAlbum = if (nextIdx != C.INDEX_UNSET) {
-                            player.getMediaItemAt(nextIdx).mediaMetadata.albumTitle?.toString()
-                        } else null
-                        if (!currentAlbum.isNullOrBlank() && currentAlbum == nextAlbum) {
-                            continue
+                if (duration == C.TIME_UNSET || !player.hasNextMediaItem()) continue
+
+                if (automixOn) {
+                    val automixSec = djAutomixDurationSec
+                    val automixDurationMs = (automixSec * 1000f).toLong()
+                    val skipOutroSilence = djAutomixSkipOutroSilence
+                    val outroLeadMs = if (skipOutroSilence) 1_200L else 200L
+                    val blendWindow = automixDurationMs + outroLeadMs
+                    if (duration <= blendWindow + 2_000L) continue
+                    val remaining = duration - player.currentPosition
+                    if (remaining !in 120L..blendWindow) continue
+
+                    val gaplessSameAlbum = crossfadeGaplessSameAlbum
+                    if (gaplessSameAlbum && isSameAlbumAsNext()) continue
+
+                    val bassSwapEnabled = djAutomixBassSwapEnabled
+                    val outgoingMediaId = player.currentMediaItem?.mediaId
+                    eqUserDirtyDuringCrossfade = false
+                    proAudioSetupDeferred = false
+                    isCrossfading = true
+
+                    val eq = if (bassSwapEnabled) equalizer else null
+                    val originalEqEnabled = eq?.let { runCatching { it.enabled }.getOrNull() }
+                    val bandCount = eq?.let { runCatching { it.numberOfBands.toInt() }.getOrNull() } ?: 0
+                    val range = eq?.let { runCatching { it.bandLevelRange }.getOrNull() }
+                    val minMb = range?.getOrNull(0)?.toInt() ?: -1500
+                    val maxMb = range?.getOrNull(1)?.toInt() ?: 1500
+                    val bassBandCount = when {
+                        bandCount >= 4 -> 2
+                        bandCount >= 1 -> 1
+                        else -> 0
+                    }
+                    val savedAllBandLevels = if (eq != null && originalEqEnabled == false && bassBandCount > 0) {
+                        (0 until bandCount).mapNotNull { b ->
+                            runCatching { b.toShort() to eq.getBandLevel(b.toShort()) }.getOrNull()
+                        }
+                    } else {
+                        emptyList()
+                    }
+                    val savedBassLevels = if (eq != null && originalEqEnabled == true && bassBandCount > 0) {
+                        (0 until bassBandCount).mapNotNull { b ->
+                            runCatching { b.toShort() to eq.getBandLevel(b.toShort()) }.getOrNull()
+                        }
+                    } else {
+                        emptyList()
+                    }
+                    val bassTargets = when {
+                        originalEqEnabled == true -> savedBassLevels
+                        originalEqEnabled == false && savedAllBandLevels.size == bandCount ->
+                            (0 until bassBandCount).map { it.toShort() to 0.toShort() }
+                        else -> emptyList()
+                    }
+                    var eqModified = false
+
+                    try {
+                        val steps = 24
+                        val halfFadeMs = (automixDurationMs / 2L).coerceAtLeast(1_500L)
+                        val stepDelay = (halfFadeMs / steps).coerceAtLeast(25L)
+                        val maxBassCutMb = -700f
+                        val headroomFloor = 0.88f
+                        val headroomSpan = 1f - headroomFloor
+
+                        if (eq != null && bassTargets.isNotEmpty() && !eqUserDirtyDuringCrossfade) {
+                            eqModified = true
+                            if (originalEqEnabled == false) {
+                                // Start from transparent flat baseline so stale EQ curves don't jump in
+                                for ((band, _) in savedAllBandLevels) {
+                                    runCatching { eq.setBandLevel(band, 0.toShort()) }
+                                }
+                                runCatching { eq.enabled = true }
+                            }
+                        }
+
+                        var completedFadeOut = true
+                        // Equal-power cosine fade-out with DJ Bass Swap & midpoint headroom trim
+                        for (i in 1..steps) {
+                            if (!player.isPlaying || player.currentMediaItem?.mediaId != outgoingMediaId) {
+                                completedFadeOut = false
+                                break
+                            }
+                            val t = i.toFloat() / steps
+                            val headroom = 1f - headroomSpan * t
+                            fadeFactor = (kotlin.math.cos(t * (Math.PI / 2.0)).toFloat() * headroom)
+                                .coerceIn(0f, 1f)
+                            applyEffectiveVolume()
+
+                            if (eq != null && eqModified && !eqUserDirtyDuringCrossfade && bassTargets.isNotEmpty()) {
+                                val cutMb = kotlin.math.round(maxBassCutMb * t).toInt()
+                                for ((band, baseMb) in bassTargets) {
+                                    val targetMb = (baseMb.toInt() + cutMb).coerceIn(minMb, maxMb)
+                                    runCatching { eq.setBandLevel(band, targetMb.toShort()) }
+                                }
+                            }
+                            delay(stepDelay)
+                        }
+
+                        if (completedFadeOut && player.isPlaying && player.hasNextMediaItem() &&
+                            player.currentMediaItem?.mediaId == outgoingMediaId
+                        ) {
+                            player.seekToNextMediaItem()
+                            // Equal-power sine fade-in, lifting bass baseline & headroom smoothly
+                            for (i in 1..steps) {
+                                if (!player.isPlaying) break
+                                val t = i.toFloat() / steps
+                                val headroom = headroomFloor + headroomSpan * t
+                                fadeFactor = (kotlin.math.sin(t * (Math.PI / 2.0)).toFloat() * headroom)
+                                    .coerceIn(0f, 1f)
+                                applyEffectiveVolume()
+
+                                if (eq != null && eqModified && !eqUserDirtyDuringCrossfade && bassTargets.isNotEmpty()) {
+                                    val cutMb = kotlin.math.round(maxBassCutMb * (1f - t)).toInt()
+                                    for ((band, baseMb) in bassTargets) {
+                                        val targetMb = (baseMb.toInt() + cutMb).coerceIn(minMb, maxMb)
+                                        runCatching { eq.setBandLevel(band, targetMb.toShort()) }
+                                    }
+                                }
+                                delay(stepDelay)
+                            }
+                            fadeFactor = 1f
+                            applyEffectiveVolume()
+                        }
+                    } finally {
+                        val userModifiedEq = eqUserDirtyDuringCrossfade
+                        val deferredSetup = proAudioSetupDeferred
+                        eqUserDirtyDuringCrossfade = false
+                        proAudioSetupDeferred = false
+                        if (eq != null && eqModified && !userModifiedEq) {
+                            val levelsToRestore = if (originalEqEnabled == false) {
+                                savedAllBandLevels
+                            } else {
+                                savedBassLevels
+                            }
+                            for ((band, baseMb) in levelsToRestore) {
+                                runCatching { eq.setBandLevel(band, baseMb) }
+                            }
+                            if (originalEqEnabled != null) {
+                                runCatching { eq.enabled = originalEqEnabled }
+                            }
+                        }
+                        fadeFactor = 1f
+                        applyEffectiveVolume()
+                        isCrossfading = false
+                        if (userModifiedEq || deferredSetup) {
+                            setupProAudioEffects()
                         }
                     }
+                } else {
+                    val fadeSec = crossfadeDurationSec
+                    val fadeMs = (fadeSec * 1000f).toLong()
+                    if (duration <= fadeMs + 2_000L) continue
+                    val remaining = duration - player.currentPosition
+                    if (remaining !in 120L..fadeMs) continue
+
+                    val gaplessSameAlbum = crossfadeGaplessSameAlbum
+                    if (gaplessSameAlbum && isSameAlbumAsNext()) continue
+
+                    val outgoingMediaId = player.currentMediaItem?.mediaId
+                    eqUserDirtyDuringCrossfade = false
+                    proAudioSetupDeferred = false
                     isCrossfading = true
                     try {
-                        val baseVol = playerVolume.value.coerceIn(0f, 1f)
                         val steps = 16
                         val halfFadeMs = (fadeMs / 2L).coerceAtLeast(300L)
                         val stepDelay = (halfFadeMs / steps).coerceAtLeast(25L)
+                        var completedFadeOut = true
                         // Equal-power fade-out (cosine curve)
                         for (i in 1..steps) {
-                            if (!player.isPlaying) break
+                            if (!player.isPlaying || player.currentMediaItem?.mediaId != outgoingMediaId) {
+                                completedFadeOut = false
+                                break
+                            }
                             val t = i.toFloat() / steps
-                            player.volume = baseVol * kotlin.math.cos(t * (Math.PI / 2.0)).toFloat()
+                            fadeFactor = kotlin.math.cos(t * (Math.PI / 2.0)).toFloat().coerceIn(0f, 1f)
+                            applyEffectiveVolume()
                             delay(stepDelay)
                         }
-                        if (player.hasNextMediaItem()) {
+                        if (completedFadeOut && player.isPlaying && player.hasNextMediaItem() &&
+                            player.currentMediaItem?.mediaId == outgoingMediaId
+                        ) {
                             player.seekToNextMediaItem()
+                            // Equal-power fade-in (sine curve)
+                            for (i in 1..steps) {
+                                if (!player.isPlaying) break
+                                val t = i.toFloat() / steps
+                                fadeFactor = kotlin.math.sin(t * (Math.PI / 2.0)).toFloat().coerceIn(0f, 1f)
+                                applyEffectiveVolume()
+                                delay(stepDelay)
+                            }
+                            fadeFactor = 1f
+                            applyEffectiveVolume()
                         }
-                        // Equal-power fade-in (sine curve)
-                        for (i in 1..steps) {
-                            val t = i.toFloat() / steps
-                            player.volume = baseVol * kotlin.math.sin(t * (Math.PI / 2.0)).toFloat()
-                            delay(stepDelay)
-                        }
-                        player.volume = baseVol
                     } finally {
-                        player.volume = playerVolume.value.coerceIn(0f, 1f)
+                        val deferredSetup = proAudioSetupDeferred || eqUserDirtyDuringCrossfade
+                        eqUserDirtyDuringCrossfade = false
+                        proAudioSetupDeferred = false
+                        fadeFactor = 1f
+                        applyEffectiveVolume()
                         isCrossfading = false
+                        if (deferredSetup) {
+                            setupProAudioEffects()
+                        }
                     }
                 }
             }
@@ -581,7 +833,7 @@ class MusicService :
                 .setRenderersFactory(createRenderersFactory())
                 .setLoadControl(loadControl)
                 .setHandleAudioBecomingNoisy(true)
-                .setWakeMode(C.WAKE_MODE_NETWORK)
+                .setWakeMode(C.WAKE_MODE_LOCAL)
                 .setAudioAttributes(
                     AudioAttributes
                         .Builder()
@@ -774,7 +1026,7 @@ class MusicService :
         }
 
         playerVolume.collectLatest(scope) {
-            mediaSession.player.volume = it
+            applyEffectiveVolume()
         }
 
         playerVolume.debounce(1000).collect(scope) { volume ->
@@ -909,7 +1161,12 @@ class MusicService :
             }
             .distinctUntilChanged()
             .collectLatest(scope) {
-                setupProAudioEffects()
+                if (isCrossfading) {
+                    eqUserDirtyDuringCrossfade = true
+                    proAudioSetupDeferred = true
+                } else {
+                    setupProAudioEffects()
+                }
             }
 
         if (dataStore.get(PersistentQueueKey, true)) {
@@ -950,7 +1207,8 @@ class MusicService :
                     delay(1000) // Wait for queue to be loaded
                     player.repeatMode = playerState.repeatMode
                     player.shuffleModeEnabled = playerState.shuffleModeEnabled
-                    player.volume = playerState.volume
+                    playerVolume.value = playerState.volume.coerceIn(0f, 1f)
+                    applyEffectiveVolume()
 
                     // Restore position if it's still valid
                     if (playerState.currentMediaItemIndex < player.mediaItemCount) {
@@ -1116,7 +1374,8 @@ class MusicService :
                     wasPlayingBeforeAudioFocusLoss = false
                 }
 
-                player.volume = playerVolume.value
+                duckFactor = 1f
+                applyEffectiveVolume()
 
                 lastAudioFocusState = focusChange
             }
@@ -1151,8 +1410,9 @@ class MusicService :
 
                 wasPlayingBeforeAudioFocusLoss = player.isPlaying
 
+                duckFactor = 0.2f
                 if (player.isPlaying) {
-                    player.volume = (playerVolume.value * 0.2f)
+                    applyEffectiveVolume()
                 }
 
                 lastAudioFocusState = focusChange
@@ -1167,7 +1427,8 @@ class MusicService :
                     wasPlayingBeforeAudioFocusLoss = false
                 }
 
-                player.volume = playerVolume.value
+                duckFactor = 1f
+                applyEffectiveVolume()
 
                 lastAudioFocusState = focusChange
             }
@@ -1175,7 +1436,8 @@ class MusicService :
             AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK -> {
                 hasAudioFocus = true
 
-                player.volume = playerVolume.value
+                duckFactor = 1f
+                applyEffectiveVolume()
 
                 lastAudioFocusState = focusChange
             }
@@ -1720,6 +1982,10 @@ class MusicService :
     }
 
     private fun setupProAudioEffects() {
+        if (isCrossfading) {
+            proAudioSetupDeferred = true
+            return
+        }
         val sessionId = player.audioSessionId
         if (sessionId == C.AUDIO_SESSION_ID_UNSET || sessionId <= 0) {
             if (proAudioRetryJob?.isActive != true) {
@@ -2074,6 +2340,58 @@ class MusicService :
             lyricsPreloadManager?.onSongChanged(player.currentMediaItemIndex, queue)
         }
 
+        // BitChord-style next-track pre-resolve: resolves the next song's stream URL in the
+        // background after a short settle delay so tapping Next or auto-advance starts instantly.
+        nextTrackPrefetchJob?.cancel()
+        nextTrackPrefetchJob = null
+        val nextIdx = player.nextMediaItemIndex
+        if (nextIdx != C.INDEX_UNSET) {
+            val nextItem = player.getMediaItemAt(nextIdx)
+            val nextMediaId = nextItem.mediaId
+            val nextScheme = nextItem.localConfiguration?.uri?.scheme?.lowercase(java.util.Locale.ROOT)
+            val isLocalUri = nextScheme == "file" || nextScheme == "content"
+            val alreadyCached =
+                songUrlCache[nextMediaId]?.let { it.second > System.currentTimeMillis() + 30_000L } == true ||
+                    isCompletelyCachedIn(downloadCache, nextMediaId) ||
+                    isCompletelyCachedIn(playerCache, nextMediaId)
+            if (nextMediaId.isNotBlank() && !isLocalUri && !alreadyCached) {
+                nextTrackPrefetchJob = scope.launch(Dispatchers.IO) {
+                    delay(1_800L)
+                    val stillNextId = withContext(Dispatchers.Main) {
+                        if (!::player.isInitialized) return@withContext null
+                        val currentNextIdx = player.nextMediaItemIndex
+                        if (currentNextIdx == C.INDEX_UNSET) null else player.getMediaItemAt(currentNextIdx).mediaId
+                    }
+                    if (!isActive || stillNextId != nextMediaId) return@launch
+                    if (isCompletelyCachedIn(downloadCache, nextMediaId) ||
+                        isCompletelyCachedIn(playerCache, nextMediaId)
+                    ) {
+                        return@launch
+                    }
+                    try {
+                        val isUploaded = database.song(nextMediaId).first()?.song?.isUploaded == true
+                        val data = YTPlayerUtils.playerResponseForPlayback(
+                            videoId = nextMediaId,
+                            playlistId = if (isUploaded) "MLPT" else null,
+                            audioQuality = resolveEffectiveAudioQuality(),
+                            connectivityManager = connectivityManager,
+                            preferredStreamClient = playerStreamClient,
+                            webClientPoTokenEnabled = dataStore.get(WebClientPoTokenEnabledKey, false),
+                            useVisitorData = dataStore.get(UseVisitorDataKey, false),
+                            manualGvsPoToken = dataStore.get(PoTokenGvsKey),
+                            manualPlayerPoToken = dataStore.get(PoTokenPlayerKey),
+                        ).getOrElse { throw it }
+                        songUrlCache[nextMediaId] =
+                            data.streamUrl to (System.currentTimeMillis() + data.streamExpiresInSeconds * 1000L)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        /* silent background prefetch */
+                    }
+                }
+            }
+        }
+
         // Auto load more songs & continuous intelligent similar song recommendations
         val similarContentEnabled = dataStore.get(SimilarContent, true)
         val repeatAllDisabled = dataStore.get(DisableLoadMoreWhenRepeatAllKey, false) && player.repeatMode == REPEAT_MODE_ALL
@@ -2351,7 +2669,17 @@ class MusicService :
 
     override fun onPlayerError(error: PlaybackException) {
         val currentId = player.currentMediaItem?.mediaId
+        if (isPermanentlyUnplayable(error)) {
+            Log.w("MusicService", "Track $currentId is permanently unplayable; skipping retries: ${error.message}")
+            if (currentId != null) {
+                markSongAsFailed(currentId)
+            }
+            handleFinalFailure()
+            return
+        }
+
         val httpStatusCode = getHttpResponseCode(error)
+        val isCorruptError = isCorruptCacheError(error)
         val isStreamError = currentId != null && (
             error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
             error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ||
@@ -2389,7 +2717,9 @@ class MusicService :
             )
             songUrlCache.remove(currentId)
             try {
-                playerCache.removeResource(currentId)
+                if (isCorruptError || !isCompletelyCached(currentId)) {
+                    playerCache.removeResource(currentId)
+                }
                 YTPlayerUtils.forceRefreshForVideo(currentId)
                 YTPlayerUtils.markPreferredClientFailed(currentId, playerStreamClient, httpStatusCode ?: 403)
             } catch (e: Exception) {
@@ -2435,9 +2765,17 @@ class MusicService :
                 return
             }
 
-            // Aggressive cache clearing for all playback errors
-            if (mediaId != null) {
-                performAggressiveCacheClear(mediaId)
+            val isNetworkError = !isNetworkConnected.value || isNetworkRelatedError(error)
+
+            // Do not wipe completely cached songs or cached audio on network/transient errors,
+            // unless the cached entry itself failed parsing/decoding/cache integrity.
+            if (mediaId != null && (!isNetworkError || isCorruptError)) {
+                performAggressiveCacheClear(mediaId, evictEvenIfComplete = isCorruptError)
+            }
+
+            if (isCorruptError && mediaId != null && isNetworkConnected.value) {
+                handleGenericIOError(mediaId, evictEvenIfComplete = true)
+                return
             }
 
             // Handle specific error types with targeted strategies
@@ -2458,7 +2796,7 @@ class MusicService :
                     handleExpiredUrlError(mediaId)
                     return
                 }
-                !isNetworkConnected.value || isNetworkRelatedError(error) -> {
+                isNetworkError -> {
                     waitOnNetworkError()
                     return
                 }
@@ -2530,6 +2868,56 @@ class MusicService :
         }
     }
 
+    private fun isPermanentlyUnplayable(error: Throwable?): Boolean {
+        var cause = error
+        var depth = 0
+        while (cause != null && depth++ < 8) {
+            if (cause is YTPlayerUtils.PermanentlyUnplayableException) return true
+            cause = cause.cause?.takeIf { it !== cause }
+        }
+        return false
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private fun isCompletelyCachedIn(cache: SimpleCache, mediaId: String): Boolean {
+        return runCatching {
+            val contentLength = ContentMetadata.getContentLength(cache.getContentMetadata(mediaId))
+            contentLength != C.LENGTH_UNSET.toLong() &&
+                contentLength > 0L &&
+                cache.isCached(mediaId, 0L, contentLength)
+        }.getOrDefault(false)
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private fun isCompletelyCached(mediaId: String): Boolean =
+        isCompletelyCachedIn(playerCache, mediaId)
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private fun isCorruptCacheError(error: PlaybackException): Boolean {
+        val code = error.errorCode
+        if (code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
+            code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+            code == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ||
+            code == PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED ||
+            code == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+            code == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ||
+            code == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+        ) {
+            return true
+        }
+        var cause: Throwable? = error.cause
+        var depth = 0
+        while (cause != null && depth++ < 8) {
+            if (cause is androidx.media3.common.ParserException ||
+                cause is androidx.media3.datasource.cache.Cache.CacheException
+            ) {
+                return true
+            }
+            cause = cause.cause?.takeIf { it !== cause }
+        }
+        return false
+    }
+
     private fun isNetworkRelatedError(error: PlaybackException): Boolean {
         if (isExpiredUrlError(error) || isRangeNotSatisfiableError(error) || isPageReloadError(error)) {
             return false
@@ -2538,6 +2926,7 @@ class MusicService :
             error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
             error.cause is java.net.ConnectException ||
             error.cause is java.net.UnknownHostException ||
+            error.cause is java.net.SocketTimeoutException ||
             (error.cause as? PlaybackException)?.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
     }
 
@@ -2550,13 +2939,17 @@ class MusicService :
 
     // ── Per-song retry tracking ─────────────────────────────────────────────
 
-    private fun performAggressiveCacheClear(mediaId: String) {
-        Log.d("MusicService", "Performing aggressive cache clear for $mediaId")
+    private fun performAggressiveCacheClear(mediaId: String, evictEvenIfComplete: Boolean = false) {
+        Log.d("MusicService", "Performing cache clear for $mediaId (evictEvenIfComplete=$evictEvenIfComplete)")
         songUrlCache.remove(mediaId)
-        try {
-            playerCache.removeResource(mediaId)
-        } catch (e: Exception) {
-            Log.e("MusicService", "Failed to clear player cache for $mediaId", e)
+        if (!evictEvenIfComplete && isCompletelyCached(mediaId)) {
+            Log.d("MusicService", "Preserving completely cached track $mediaId in playerCache")
+        } else {
+            try {
+                playerCache.removeResource(mediaId)
+            } catch (e: Exception) {
+                Log.e("MusicService", "Failed to clear player cache for $mediaId", e)
+            }
         }
         try {
             YTPlayerUtils.forceRefreshForVideo(mediaId)
@@ -2627,7 +3020,7 @@ class MusicService :
 
         retryJob?.cancel()
         retryJob = scope.launch {
-            performAggressiveCacheClear(mediaId)
+            performAggressiveCacheClear(mediaId, evictEvenIfComplete = true)
             delay(RETRY_DELAY_MS)
 
             // Force re-prepare from position 0 to avoid range issues
@@ -2680,13 +3073,13 @@ class MusicService :
         }
     }
 
-    private fun handleGenericIOError(mediaId: String?) {
+    private fun handleGenericIOError(mediaId: String?, evictEvenIfComplete: Boolean = false) {
         if (mediaId == null) { handleFinalFailure(); return }
         incrementRetryCount(mediaId)
 
         retryJob?.cancel()
         retryJob = scope.launch {
-            if (mediaId != null) performAggressiveCacheClear(mediaId)
+            performAggressiveCacheClear(mediaId, evictEvenIfComplete = evictEvenIfComplete)
             delay(RETRY_DELAY_MS)
 
             val currentPosition = player.currentPosition
@@ -2707,6 +3100,7 @@ class MusicService :
         }
     }
 
+    @androidx.annotation.OptIn(UnstableApi::class)
     private fun createCacheDataSource(): CacheDataSource.Factory =
         CacheDataSource
             .Factory()
@@ -2719,45 +3113,11 @@ class MusicService :
                     .setUpstreamDataSourceFactory(
                         DefaultDataSource.Factory(
                             this,
-                            OkHttpDataSource.Factory(
-                                OkHttpClient
-                                    .Builder()
-                                    .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
-                                    .retryOnConnectionFailure(true)
-                                    .dns(CloudflareDnsResolver)
-                                    .proxy(YouTube.streamProxy)
-                                    .followRedirects(true)
-                                    .followSslRedirects(true)
-                                    .addInterceptor { chain ->
-                                        val request = chain.request()
-                                        val host = request.url.host
-                                        val isYouTubeMediaHost =
-                                            host.endsWith("googlevideo.com") ||
-                                                host.endsWith("googleusercontent.com") ||
-                                                host.endsWith("youtube.com") ||
-                                                host.endsWith("youtube-nocookie.com") ||
-                                                host.endsWith("ytimg.com")
-
-                                        if (!isYouTubeMediaHost) return@addInterceptor chain.proceed(request)
-
-                                        val clientParam = request.url.queryParameter("c")?.trim().orEmpty()
-                                        val ua = StreamClientUtils.resolveUserAgent(clientParam)
-                                        val originReferer = StreamClientUtils.resolveOriginReferer(clientParam)
-                                        val builder = request.newBuilder().header("User-Agent", ua)
-                                        originReferer.origin?.let { builder.header("Origin", it) }
-                                        originReferer.referer?.let { builder.header("Referer", it) }
-                                        chain.proceed(builder.build())
-                                    }
-                                    .connectTimeout(30, TimeUnit.SECONDS)
-                                    .readTimeout(30, TimeUnit.SECONDS)
-                                    .proxyAuthenticator { _, response ->
-                                        YouTube.proxyAuth?.let { auth ->
-                                            response.request.newBuilder()
-                                                .header("Proxy-Authorization", auth)
-                                                .build()
-                                        } ?: response.request
-                                    }
-                                    .build(),
+                            ChunkedDataSource.Factory(
+                                // Do not set a factory-level User-Agent; YTPlayerUtils.currentMediaHttpClient()
+                                // applies per-client User-Agent, Origin, and Referer headers via interceptor.
+                                OkHttpDataSource.Factory(YTPlayerUtils.currentMediaHttpClient()),
+                                ChunkedDataSource.DEFAULT_CHUNK_BYTES,
                             ),
                         ),
                     ),
@@ -2783,16 +3143,18 @@ class MusicService :
                 )
             }
 
-            // Check if the content is already downloaded/cached
-            if (downloadCache.isCached(
-                    mediaId,
-                    dataSpec.position,
-                    if (dataSpec.length >= 0) dataSpec.length else 1
-                ) || playerCache.isCached(
-                    mediaId,
-                    dataSpec.position,
-                    if (dataSpec.length >= 0) dataSpec.length else 1
-                )
+            // Check if the content is already completely downloaded/cached or this bounded span
+            // is fully cached. Never short-circuit with an unresolved echo:// dataSpec for a
+            // partial cache span with unbounded length, or CacheDataSource will pass the
+            // unresolved URI into ChunkedDataSource/OkHttp when the cached prefix ends.
+            val spanCachedInDownload = dataSpec.length > 0L &&
+                downloadCache.isCached(mediaId, dataSpec.position, dataSpec.length)
+            val spanCachedInPlayer = dataSpec.length > 0L &&
+                playerCache.isCached(mediaId, dataSpec.position, dataSpec.length)
+            if (isCompletelyCachedIn(downloadCache, mediaId) ||
+                isCompletelyCachedIn(playerCache, mediaId) ||
+                spanCachedInDownload ||
+                spanCachedInPlayer
             ) {
                 scope.launch(Dispatchers.IO) { recoverSong(mediaId) }
                 return@Factory dataSpec
@@ -2896,14 +3258,69 @@ class MusicService :
         }
     }
 
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private class PermanentAwareLoadErrorPolicy : DefaultLoadErrorHandlingPolicy() {
+        override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+            if (isPermanent(loadErrorInfo.exception)) {
+                return C.TIME_UNSET
+            }
+            return super.getRetryDelayMsFor(loadErrorInfo)
+        }
+
+        private fun isPermanent(error: Throwable?): Boolean {
+            var cause = error
+            var depth = 0
+            while (cause != null && depth++ < CAUSE_DEPTH) {
+                if (cause is YTPlayerUtils.PermanentlyUnplayableException) return true
+                cause = cause.cause?.takeIf { it !== cause }
+            }
+            return false
+        }
+
+        private companion object {
+            const val CAUSE_DEPTH = 8
+        }
+    }
+
+    private fun isUnsafeFloatFlacDecoder(name: String): Boolean {
+        val normalized = name.lowercase(java.util.Locale.ROOT)
+        return normalized == "c2.sec.flac.decoder" ||
+            (normalized.startsWith("omx.sec.") && normalized.contains("flac"))
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
     private fun createMediaSourceFactory() =
         DefaultMediaSourceFactory(
             createDataSourceFactory(),
             DefaultExtractorsFactory(),
-        )
+        ).setLoadErrorHandlingPolicy(PermanentAwareLoadErrorPolicy())
 
+    @androidx.annotation.OptIn(UnstableApi::class)
     private fun createRenderersFactory() =
         object : DefaultRenderersFactory(this) {
+            init {
+                // Samsung's vendor FLAC decoders emit bad timestamps with float PCM output;
+                // prefer software FLAC decoding and filter out the unsafe vendor decoders.
+                setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+                    val selector = if (mimeType == MimeTypes.AUDIO_FLAC) {
+                        MediaCodecSelector.PREFER_SOFTWARE
+                    } else {
+                        MediaCodecSelector.DEFAULT
+                    }
+                    val candidates = selector.getDecoderInfos(
+                        mimeType,
+                        requiresSecureDecoder,
+                        requiresTunnelingDecoder,
+                    )
+                    if (mimeType == MimeTypes.AUDIO_FLAC) {
+                        val safe = candidates.filterNot { isUnsafeFloatFlacDecoder(it.name) }
+                        safe.ifEmpty { candidates }
+                    } else {
+                        candidates
+                    }
+                }
+            }
+
             override fun buildAudioSink(
                 context: Context,
                 enableFloatOutput: Boolean,
@@ -2990,7 +3407,7 @@ class MusicService :
             playWhenReady = player.playWhenReady,
             repeatMode = player.repeatMode,
             shuffleModeEnabled = player.shuffleModeEnabled,
-            volume = player.volume,
+            volume = playerVolume.value.coerceIn(0f, 1f),
             currentPosition = player.currentPosition,
             currentMediaItemIndex = player.currentMediaItemIndex,
             playbackState = player.playbackState
@@ -3137,6 +3554,9 @@ class MusicService :
         }
         wifiLock = null
 
+        iad1tya.echo.music.ui.lockscreen.LockScreenController.detach(this)
+        nextTrackPrefetchJob?.cancel()
+        nextTrackPrefetchJob = null
         crossfadeJob?.cancel()
         crossfadeJob = null
         scope.cancel()

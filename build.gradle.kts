@@ -10,6 +10,7 @@ buildscript {
         maven { setUrl("https://jitpack.io") }
     }
     dependencies {
+        classpath("com.android.tools:r8:8.13.23")
         classpath(libs.gradle)
         classpath(kotlin("gradle-plugin", libs.versions.kotlin.get()))
         classpath(libs.google.services)

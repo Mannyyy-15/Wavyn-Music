@@ -25,6 +25,7 @@
     <uses-permission android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     
     <!-- Google Cast permissions -->
     <!-- Location permissions required for Cast device discovery on Android 12 and below -->
@@ -208,6 +209,18 @@
         <activity
             android:name=".ui.screens.settings.PoTokenExtractionActivity"
             android:exported="false"
+            android:theme="@style/Theme.Wavyn" />
+
+        <activity
+            android:name=".ui.lockscreen.LockScreenActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:taskAffinity=""
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:theme="@style/Theme.Wavyn" />
 
         <provider

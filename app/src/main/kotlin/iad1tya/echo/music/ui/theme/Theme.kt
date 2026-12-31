@@ -18,88 +18,124 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.palette.graphics.Palette
 import com.materialkolor.rememberDynamicColorScheme
 import com.materialkolor.score.Score
+import iad1tya.echo.music.R
 
 val DefaultThemeColor = Color(0xFFED5564)
 
-// Pitch black dark color scheme
+// Apple Music-inspired OLED dark color scheme (aligned with BitChord tokens)
 private val DarkColorScheme = darkColorScheme(
     primary = Color(0xFFFFFFFF),
     onPrimary = Color(0xFF000000),
-    primaryContainer = Color(0xFF2A2A2A),
+    primaryContainer = Color(0xFF2C2C2E),
     onPrimaryContainer = Color(0xFFFFFFFF),
-    secondary = Color(0xFFE0E0E0),
+    secondary = Color(0xFFE5E5EA),
     onSecondary = Color(0xFF000000),
-    secondaryContainer = Color(0xFF1A1A1A),
-    onSecondaryContainer = Color(0xFFE0E0E0),
-    tertiary = Color(0xFFC0C0C0),
+    secondaryContainer = Color(0xFF1C1C1E),
+    onSecondaryContainer = Color(0xFFE5E5EA),
+    tertiary = Color(0xFFAEAEB2),
     onTertiary = Color(0xFF000000),
-    tertiaryContainer = Color(0xFF2A2A2A),
-    onTertiaryContainer = Color(0xFFC0C0C0),
-    error = Color(0xFFFF6B6B),
+    tertiaryContainer = Color(0xFF2C2C2E),
+    onTertiaryContainer = Color(0xFFE5E5EA),
+    error = Color(0xFFFF453A),
     onError = Color(0xFF000000),
     errorContainer = Color(0xFF5A0000),
     onErrorContainer = Color(0xFFFFDAD6),
     background = Color(0xFF000000),
     onBackground = Color(0xFFFFFFFF),
-    surface = Color(0xFF000000),
+    surface = Color(0xFF0D0D0F),
     onSurface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFF0D0D0D),
-    onSurfaceVariant = Color(0xFFE0E0E0),
+    surfaceVariant = Color(0xFF1C1C1E),
+    onSurfaceVariant = Color(0xFF8E8E93),
     surfaceTint = Color(0xFFFFFFFF),
     inverseSurface = Color(0xFFFFFFFF),
     inverseOnSurface = Color(0xFF000000),
-    outline = Color(0xFF6A6A6A),
-    outlineVariant = Color(0xFF2A2A2A),
+    outline = Color(0xFF2C2C2E),
+    outlineVariant = Color(0xFF1C1C1E),
     scrim = Color(0xFF000000),
-    surfaceBright = Color(0xFF2A2A2A),
-    surfaceContainer = Color(0xFF0D0D0D),
-    surfaceContainerHigh = Color(0xFF1A1A1A),
-    surfaceContainerHighest = Color(0xFF2A2A2A),
-    surfaceContainerLow = Color(0xFF050505),
+    surfaceBright = Color(0xFF2C2C2E),
+    surfaceContainer = Color(0xFF0D0D0F),
+    surfaceContainerHigh = Color(0xFF1C1C1E),
+    surfaceContainerHighest = Color(0xFF2C2C2E),
+    surfaceContainerLow = Color(0xFF08080A),
     surfaceContainerLowest = Color(0xFF000000),
     surfaceDim = Color(0xFF000000)
 )
 
-// Pure white light color scheme
+// Crisp Apple Music-inspired light color scheme (aligned with BitChord tokens)
 private val LightColorScheme = lightColorScheme(
     primary = Color(0xFF000000),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFE0E0E0),
+    primaryContainer = Color(0xFFE5E5EA),
     onPrimaryContainer = Color(0xFF000000),
-    secondary = Color(0xFF2A2A2A),
+    secondary = Color(0xFF3A3A3C),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFF0F0F0),
+    secondaryContainer = Color(0xFFF2F2F7),
     onSecondaryContainer = Color(0xFF000000),
-    tertiary = Color(0xFF4A4A4A),
+    tertiary = Color(0xFF636366),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFE8E8E8),
+    tertiaryContainer = Color(0xFFE5E5EA),
     onTertiaryContainer = Color(0xFF000000),
-    error = Color(0xFFD32F2F),
+    error = Color(0xFFFF3B30),
     onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFCDD2),
+    errorContainer = Color(0xFFFFDAD6),
     onErrorContainer = Color(0xFF5A0000),
     background = Color(0xFFFFFFFF),
     onBackground = Color(0xFF000000),
-    surface = Color(0xFFFFFFFF),
+    surface = Color(0xFFF7F7F9),
     onSurface = Color(0xFF000000),
-    surfaceVariant = Color(0xFFFAFAFA),
-    onSurfaceVariant = Color(0xFF2A2A2A),
+    surfaceVariant = Color(0xFFF2F2F7),
+    onSurfaceVariant = Color(0xFF6E6E73),
     surfaceTint = Color(0xFF000000),
-    inverseSurface = Color(0xFF1A1A1A),
+    inverseSurface = Color(0xFF1C1C1E),
     inverseOnSurface = Color(0xFFFFFFFF),
-    outline = Color(0xFF8A8A8A),
-    outlineVariant = Color(0xFFD0D0D0),
+    outline = Color(0xFFE5E5EA),
+    outlineVariant = Color(0xFFD1D1D6),
     scrim = Color(0xFF000000),
     surfaceBright = Color(0xFFFFFFFF),
-    surfaceContainer = Color(0xFFFAFAFA),
-    surfaceContainerHigh = Color(0xFFF5F5F5),
-    surfaceContainerHighest = Color(0xFFF0F0F0),
-    surfaceContainerLow = Color(0xFFFDFDFD),
+    surfaceContainer = Color(0xFFF7F7F9),
+    surfaceContainerHigh = Color(0xFFF2F2F7),
+    surfaceContainerHighest = Color(0xFFE5E5EA),
+    surfaceContainerLow = Color(0xFFFAFAFC),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceDim = Color(0xFFF5F5F5)
+    surfaceDim = Color(0xFFF2F2F7)
+)
+
+/**
+ * SF Pro Display mapped one cut lighter to match BitChord's measured Apple Music weights:
+ * Heavy(W800)->Bold, Bold(W700)->Semibold, Semibold(W600)->Medium, Medium(W500)/Regular(W400)->Regular.
+ */
+private val BitChordSfProDisplay = FontFamily(
+    Font(R.font.sf_pro_display_regular, FontWeight.W400),
+    Font(R.font.sf_pro_display_regular, FontWeight.W500),
+    Font(R.font.sf_pro_display_medium, FontWeight.W600),
+    Font(R.font.sf_pro_display_semibold, FontWeight.W700),
+    Font(R.font.sf_pro_display_bold, FontWeight.W800),
+)
+
+private val WavynBitChordTypography = Typography(
+    displayLarge = TextStyle(fontFamily = BitChordSfProDisplay, fontWeight = FontWeight.W800, fontSize = 34.sp, letterSpacing = (-0.5).sp),
+    displayMedium = TextStyle(fontFamily = BitChordSfProDisplay, fontWeight = FontWeight.W800, fontSize = 32.sp, letterSpacing = (-0.45).sp),
+    displaySmall = TextStyle(fontFamily = BitChordSfProDisplay, fontWeight = FontWeight.W700, fontSize = 26.sp, letterSpacing = (-0.3).sp),
+    headlineLarge = TextStyle(fontFamily = BitChordSfProDisplay, fontWeight = FontWeight.W800, fontSize = 30.sp, letterSpacing = (-0.4).sp),
+    headlineMedium = TextStyle(fontFamily = BitChordSfProDisplay, fontWeight = FontWeight.W700, fontSize = 22.sp, letterSpacing = (-0.25).sp),
+    headlineSmall = TextStyle(fontFamily = BitChordSfProDisplay, fontWeight = FontWeight.W700, fontSize = 20.sp, letterSpacing = (-0.2).sp),
+    titleLarge = TextStyle(fontFamily = BitChordSfProDisplay, fontWeight = FontWeight.W700, fontSize = 20.sp, letterSpacing = (-0.2).sp),
+    titleMedium = TextStyle(fontFamily = BitChordSfProDisplay, fontWeight = FontWeight.W600, fontSize = 16.sp, letterSpacing = 0.05.sp),
+    titleSmall = TextStyle(fontFamily = BitChordSfProDisplay, fontWeight = FontWeight.W600, fontSize = 14.sp, letterSpacing = 0.1.sp),
+    bodyLarge = TextStyle(fontFamily = BitChordSfProDisplay, fontWeight = FontWeight.W400, fontSize = 16.sp, letterSpacing = 0.2.sp),
+    bodyMedium = TextStyle(fontFamily = BitChordSfProDisplay, fontWeight = FontWeight.W400, fontSize = 14.sp, letterSpacing = 0.3.sp),
+    bodySmall = TextStyle(fontFamily = BitChordSfProDisplay, fontWeight = FontWeight.W400, fontSize = 12.sp, letterSpacing = 0.35.sp),
+    labelLarge = TextStyle(fontFamily = BitChordSfProDisplay, fontWeight = FontWeight.W600, fontSize = 14.sp, letterSpacing = 0.2.sp),
+    labelMedium = TextStyle(fontFamily = BitChordSfProDisplay, fontWeight = FontWeight.W600, fontSize = 12.sp, letterSpacing = 0.25.sp),
+    labelSmall = TextStyle(fontFamily = BitChordSfProDisplay, fontWeight = FontWeight.W600, fontSize = 11.sp, letterSpacing = 0.3.sp),
 )
 
 @Composable
@@ -130,7 +166,7 @@ fun WavynTheme(
 
     MaterialTheme(
         colorScheme = colorScheme.pureBlack(pureBlack),
-        typography = if (useSystemFont) Typography() else AppTypography,
+        typography = if (useSystemFont) Typography() else WavynBitChordTypography,
         content = content
     )
 }

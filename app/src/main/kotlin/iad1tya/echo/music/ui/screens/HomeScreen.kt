@@ -1,6 +1,7 @@
 package iad1tya.echo.music.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -17,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +33,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -69,12 +72,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -157,6 +165,241 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.min
+
+private val HomePageGutter = 16.dp
+private val HomeShelfCardWidth = 150.dp
+private val HomeShelfItemSpacing = 14.dp
+private val HomeSectionBottomSpacing = 26.dp
+private val HomeChipHeight = 34.dp
+private val HomeChipSpacing = 8.dp
+private const val HomeChipUnselectedAlpha = 0.10f
+
+private fun Modifier.homeThumbnailBorder(shape: Shape): Modifier = composed {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.15f) else Color.Black.copy(alpha = 0.15f)
+    this.border(BorderStroke(1.dp, borderColor), shape)
+}
+
+private fun ytItemSubtitle(item: YTItem): String = when (item) {
+    is SongItem -> item.artists.joinToString(", ") { it.name }
+    is AlbumItem -> listOfNotNull(
+        item.artists?.joinToString(", ") { it.name }?.takeIf { it.isNotBlank() },
+        item.year?.toString()
+    ).joinToString(" • ")
+    is PlaylistItem -> listOfNotNull(
+        item.author?.name?.takeIf { it.isNotBlank() },
+        item.songCountText?.takeIf { it.isNotBlank() }
+    ).joinToString(" • ")
+    is ArtistItem -> ""
+    is PodcastItem -> listOfNotNull(
+        item.author?.name?.takeIf { it.isNotBlank() },
+        item.episodeCountText?.takeIf { it.isNotBlank() }
+    ).joinToString(" • ")
+    is EpisodeItem -> listOfNotNull(
+        (item.podcast?.name ?: item.author?.name)?.takeIf { it.isNotBlank() },
+        item.publishDateText?.takeIf { it.isNotBlank() }
+    ).joinToString(" • ")
+}
+
+@Composable
+private fun HomeChipRow(
+    chips: List<HomePage.Chip>,
+    selectedChip: HomePage.Chip?,
+    onChipClick: (HomePage.Chip) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = LocalHapticFeedback.current
+    LazyRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+            .padding(bottom = 14.dp),
+        contentPadding = PaddingValues(horizontal = HomePageGutter),
+        horizontalArrangement = Arrangement.spacedBy(HomeChipSpacing),
+    ) {
+        items(
+            items = chips,
+            key = { "${it.title}_${it.endpoint?.browseId ?: ""}_${it.endpoint?.params ?: ""}" },
+        ) { chip ->
+            val selected = chip == selectedChip
+            val ink = MaterialTheme.colorScheme.onSurface
+            val fill by animateColorAsState(
+                targetValue = if (selected) ink else ink.copy(alpha = HomeChipUnselectedAlpha),
+                label = "homeChipFill",
+            )
+            val labelColor by animateColorAsState(
+                targetValue = if (selected) MaterialTheme.colorScheme.surface else ink,
+                label = "homeChipLabel",
+            )
+            Box(
+                modifier = Modifier
+                    .height(HomeChipHeight)
+                    .clip(CircleShape)
+                    .background(fill)
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onChipClick(chip)
+                    }
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = chip.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = labelColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeSectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    thumbnail: (@Composable () -> Unit)? = null,
+    action: (@Composable () -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+            .padding(horizontal = HomePageGutter, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        thumbnail?.invoke()
+
+        Column(modifier = Modifier.weight(1f)) {
+            if (!label.isNullOrBlank()) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 20.sp,
+                        lineHeight = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (onClick != null) {
+                    Icon(
+                        painter = painterResource(R.drawable.navigate_next),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .padding(start = 2.dp)
+                            .size(24.dp),
+                    )
+                }
+            }
+        }
+
+        action?.invoke()
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HomeShelfCard(
+    item: YTItem,
+    isActive: Boolean,
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isArtist = item is ArtistItem
+    val artShape: Shape = if (isArtist) CircleShape else RoundedCornerShape(12.dp)
+    val subtitle = remember(item) { ytItemSubtitle(item) }
+
+    Column(
+        modifier = modifier
+            .width(HomeShelfCardWidth)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
+        horizontalAlignment = if (isArtist) Alignment.CenterHorizontally else Alignment.Start,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(artShape)
+                .homeThumbnailBorder(artShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(item.thumbnail)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (isActive) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.35f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = if (isArtist) TextAlign.Center else TextAlign.Start,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (subtitle.isNotBlank()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = if (isArtist) TextAlign.Center else TextAlign.Start,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
 
 data class QuickLovedSong(
     val id: String,
@@ -588,153 +831,75 @@ fun HomeScreen(
     }
 
     val ytGridItem: @Composable (YTItem) -> Unit = { item ->
-        YouTubeGridItem(
+        HomeShelfCard(
             item = item,
             isActive = item.id in listOf(mediaMetadata?.album?.id, mediaMetadata?.id),
             isPlaying = isPlaying,
-            coroutineScope = scope,
-            thumbnailRatio = 1f,
-            modifier = Modifier
-                .combinedClickable(
-                    onClick = {
-                        when (item) {
-                            is SongItem -> playerConnection.playQueue(
-                                YouTubeQueue(
-                                    item.endpoint ?: WatchEndpoint(
-                                        videoId = item.id
-                                    ), item.toMediaMetadata()
-                                )
-                            )
+            onClick = {
+                when (item) {
+                    is SongItem -> playerConnection.playQueue(
+                        YouTubeQueue(
+                            item.endpoint ?: WatchEndpoint(
+                                videoId = item.id
+                            ), item.toMediaMetadata()
+                        )
+                    )
 
-                            is AlbumItem -> navController.navigate("album/${item.id}")
-                            is ArtistItem -> navController.navigate("artist/${item.id}")
-                            is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
-                            is EpisodeItem -> playerConnection.playQueue(
-                                YouTubeQueue(
-                                    item.endpoint ?: WatchEndpoint(videoId = item.id),
-                                    item.asSongItem().toMediaMetadata()
-                                )
-                            )
-                            is PodcastItem -> navController.navigate("podcast/${item.id}")
-                        }
-                    },
-                    onLongClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        menuState.show {
-                            when (item) {
-                                is SongItem -> YouTubeSongMenu(
-                                    song = item,
-                                    navController = navController,
-                                    onDismiss = menuState::dismiss
-                                )
+                    is AlbumItem -> navController.navigate("album/${item.id}")
+                    is ArtistItem -> navController.navigate("artist/${item.id}")
+                    is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
+                    is EpisodeItem -> playerConnection.playQueue(
+                        YouTubeQueue(
+                            item.endpoint ?: WatchEndpoint(videoId = item.id),
+                            item.asSongItem().toMediaMetadata()
+                        )
+                    )
+                    is PodcastItem -> navController.navigate("podcast/${item.id}")
+                }
+            },
+            onLongClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                menuState.show {
+                    when (item) {
+                        is SongItem -> YouTubeSongMenu(
+                            song = item,
+                            navController = navController,
+                            onDismiss = menuState::dismiss
+                        )
 
-                                is AlbumItem -> YouTubeAlbumMenu(
-                                    albumItem = item,
-                                    navController = navController,
-                                    onDismiss = menuState::dismiss
-                                )
+                        is AlbumItem -> YouTubeAlbumMenu(
+                            albumItem = item,
+                            navController = navController,
+                            onDismiss = menuState::dismiss
+                        )
 
-                                is ArtistItem -> YouTubeArtistMenu(
-                                    artist = item,
-                                    onDismiss = menuState::dismiss
-                                )
+                        is ArtistItem -> YouTubeArtistMenu(
+                            artist = item,
+                            onDismiss = menuState::dismiss
+                        )
 
-                                is PlaylistItem -> YouTubePlaylistMenu(
-                                    playlist = item,
-                                    coroutineScope = scope,
-                                    onDismiss = menuState::dismiss
-                                )
-                                is EpisodeItem -> YouTubeSongMenu(
-                                    song = item.asSongItem(),
-                                    navController = navController,
-                                    onDismiss = menuState::dismiss
-                                )
-                                is PodcastItem -> YouTubePlaylistMenu(
-                                    playlist = item.asPlaylistItem(),
-                                    coroutineScope = scope,
-                                    onDismiss = menuState::dismiss
-                                )
-                            }
-                        }
+                        is PlaylistItem -> YouTubePlaylistMenu(
+                            playlist = item,
+                            coroutineScope = scope,
+                            onDismiss = menuState::dismiss
+                        )
+                        is EpisodeItem -> YouTubeSongMenu(
+                            song = item.asSongItem(),
+                            navController = navController,
+                            onDismiss = menuState::dismiss
+                        )
+                        is PodcastItem -> YouTubePlaylistMenu(
+                            playlist = item.asPlaylistItem(),
+                            coroutineScope = scope,
+                            onDismiss = menuState::dismiss
+                        )
                     }
-                )
+                }
+            },
         )
     }
 
-    val ytCleanGridItem: @Composable (YTItem) -> Unit = { item ->
-        YouTubeGridItem(
-            item = item,
-            isActive = item.id in listOf(mediaMetadata?.album?.id, mediaMetadata?.id),
-            isPlaying = isPlaying,
-            coroutineScope = scope,
-            thumbnailRatio = 1f,
-            showSubtitle = false,
-            modifier = Modifier
-                .combinedClickable(
-                    onClick = {
-                        when (item) {
-                            is SongItem -> playerConnection.playQueue(
-                                YouTubeQueue(
-                                    item.endpoint ?: WatchEndpoint(
-                                        videoId = item.id
-                                    ), item.toMediaMetadata()
-                                )
-                            )
-
-                            is AlbumItem -> navController.navigate("album/${item.id}")
-                            is ArtistItem -> navController.navigate("artist/${item.id}")
-                            is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
-                            is EpisodeItem -> playerConnection.playQueue(
-                                YouTubeQueue(
-                                    item.endpoint ?: WatchEndpoint(videoId = item.id),
-                                    item.asSongItem().toMediaMetadata()
-                                )
-                            )
-                            is PodcastItem -> navController.navigate("podcast/${item.id}")
-                        }
-                    },
-                    onLongClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        menuState.show {
-                            when (item) {
-                                is SongItem -> YouTubeSongMenu(
-                                    song = item,
-                                    navController = navController,
-                                    onDismiss = menuState::dismiss
-                                )
-
-                                is AlbumItem -> YouTubeAlbumMenu(
-                                    albumItem = item,
-                                    navController = navController,
-                                    onDismiss = menuState::dismiss
-                                )
-
-                                is ArtistItem -> YouTubeArtistMenu(
-                                    artist = item,
-                                    onDismiss = menuState::dismiss
-                                )
-
-                                is PlaylistItem -> YouTubePlaylistMenu(
-                                    playlist = item,
-                                    coroutineScope = scope,
-                                    onDismiss = menuState::dismiss
-                                )
-                                is EpisodeItem -> YouTubeSongMenu(
-                                    song = item.asSongItem(),
-                                    navController = navController,
-                                    onDismiss = menuState::dismiss
-                                )
-                                is PodcastItem -> YouTubePlaylistMenu(
-                                    playlist = item.asPlaylistItem(),
-                                    coroutineScope = scope,
-                                    onDismiss = menuState::dismiss
-                                )
-                            }
-                        }
-                    }
-                )
-        )
-    }
+    val ytCleanGridItem: @Composable (YTItem) -> Unit = ytGridItem
 
     LaunchedEffect(quickPicks) {
         quickPicksLazyGridState.scrollToItem(0)
@@ -986,6 +1151,16 @@ fun HomeScreen(
 
 
 
+            homePage?.chips?.takeIf { it.isNotEmpty() }?.let { chips ->
+                item(key = "home_chips") {
+                    HomeChipRow(
+                        chips = chips,
+                        selectedChip = selectedChip,
+                        onChipClick = { viewModel.toggleChip(it) },
+                    )
+                }
+            }
+
             if (selectedChip == null) {
                 // SECTION 1: 6 most played songs in 2-column x 3-row grid directly under greeting
                 if (lovedSongs.isNotEmpty()) {
@@ -993,7 +1168,7 @@ fun HomeScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                                .padding(start = HomePageGutter, end = HomePageGutter, top = 4.dp, bottom = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             val rowCount = (lovedSongs.size + 1) / 2
@@ -1037,64 +1212,72 @@ fun HomeScreen(
                 // SECTION 2: "Your Sonic Vault" (User playlists, clean title without right badge)
                 if (isSpotifyLoggedIn && (spotifyPlaylists.isNotEmpty() || spotifyLikedCount > 0)) {
                     item(key = "sonic_vault_title") {
-                        NavigationTitle(
+                        HomeSectionHeader(
                             title = "Your Sonic Vault",
                             modifier = Modifier.animateItem()
                         )
                     }
 
                     item(key = "sonic_vault_playlists_row") {
+                        val sonicVaultRowState = rememberLazyListState()
                         LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            modifier = Modifier.padding(bottom = 12.dp)
+                            state = sonicVaultRowState,
+                            flingBehavior = rememberSnapFlingBehavior(
+                                lazyListState = sonicVaultRowState,
+                                snapPosition = SnapPosition.Start,
+                            ),
+                            contentPadding = PaddingValues(horizontal = HomePageGutter),
+                            horizontalArrangement = Arrangement.spacedBy(HomeShelfItemSpacing),
+                            modifier = Modifier
+                                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+                                .padding(bottom = HomeSectionBottomSpacing)
+                                .animateItem()
                         ) {
                             // Liked Songs Card
                             item(key = "spotify_liked_card") {
-                                androidx.compose.material3.Card(
+                                Column(
                                     modifier = Modifier
-                                        .width(135.dp)
-                                        .clickable { navController.navigate("spotify_playlist/liked_songs") },
-                                    shape = RoundedCornerShape(16.dp),
-                                    colors = androidx.compose.material3.CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.70f)
-                                    )
+                                        .width(HomeShelfCardWidth)
+                                        .clickable { navController.navigate("spotify_playlist/liked_songs") }
                                 ) {
-                                    Column(modifier = Modifier.padding(10.dp)) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(115.dp)
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(
-                                                    androidx.compose.ui.graphics.Brush.linearGradient(
-                                                        listOf(Color(0xFF450AF5), Color(0xFF8E8EE5))
-                                                    )
-                                                ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.favorite),
-                                                contentDescription = null,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(36.dp)
-                                            )
-                                        }
-                                        Spacer(Modifier.height(8.dp))
-                                        Text(
-                                            text = "Liked Songs",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = if (spotifyLikedCount > 0) "$spotifyLikedCount songs" else "Spotify Library",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .homeThumbnailBorder(RoundedCornerShape(12.dp))
+                                            .background(
+                                                Brush.linearGradient(
+                                                    listOf(Color(0xFF450AF5), Color(0xFF8E8EE5))
+                                                )
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.favorite),
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(44.dp)
                                         )
                                     }
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(
+                                        text = "Liked Songs",
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (spotifyLikedCount > 0) "$spotifyLikedCount songs" else "Spotify Library",
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
 
@@ -1102,13 +1285,15 @@ fun HomeScreen(
                             items(spotifyPlaylists, key = { "spotify_${it.id}" }) { sp ->
                                 Column(
                                     modifier = Modifier
-                                        .width(135.dp)
+                                        .width(HomeShelfCardWidth)
                                         .clickable { navController.navigate("spotify_playlist/${sp.id}") }
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(135.dp)
-                                            .clip(RoundedCornerShape(14.dp))
+                                            .fillMaxWidth()
+                                            .aspectRatio(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .homeThumbnailBorder(RoundedCornerShape(12.dp))
                                             .background(MaterialTheme.colorScheme.surfaceVariant),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -1133,7 +1318,7 @@ fun HomeScreen(
                                             color = Color.Black.copy(alpha = 0.7f),
                                             modifier = Modifier
                                                 .align(Alignment.BottomEnd)
-                                                .padding(6.dp)
+                                                .padding(8.dp)
                                                 .size(20.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
@@ -1146,13 +1331,16 @@ fun HomeScreen(
                                             }
                                         }
                                     }
-                                    Spacer(Modifier.height(6.dp))
+                                    Spacer(Modifier.height(10.dp))
                                     Text(
                                         text = sp.name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                        color = MaterialTheme.colorScheme.onBackground,
                                         maxLines = 1,
-                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -1168,10 +1356,10 @@ fun HomeScreen(
                                         }
                                         Text(
                                             text = if (sp.trackCount > 0) "${sp.trackCount} songs" else if (!sp.ownerName.isNullOrBlank() && !sp.ownerName.equals("Micael Widell", ignoreCase = true) && sp.ownerName != "me") "By ${sp.ownerName}" else "Spotify",
-                                            style = MaterialTheme.typography.bodySmall,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
-                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -1183,7 +1371,7 @@ fun HomeScreen(
                 // SECTION 3: "Keep Listening"
                 keepListening?.takeIf { it.isNotEmpty() }?.let { keepListening ->
                     item(key = "keep_listening_title") {
-                        NavigationTitle(
+                        HomeSectionHeader(
                             title = stringResource(R.string.keep_listening),
                             modifier = Modifier.animateItem()
                         )
@@ -1199,6 +1387,7 @@ fun HomeScreen(
                                 .asPaddingValues(),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(bottom = HomeSectionBottomSpacing)
                                 .height(ListItemHeight * rows)
                                 .animateItem()
                         ) {
@@ -1215,7 +1404,7 @@ fun HomeScreen(
                 // SECTION 4: "Tailored For You" (Recommended niche songs with Shuffle button)
                 quickPicks?.takeIf { it.isNotEmpty() }?.let { quickPicks ->
                     item(key = "tailored_vibe_title") {
-                        NavigationTitle(
+                        HomeSectionHeader(
                             title = "Tailored For You",
                             action = {
                                 androidx.compose.material3.Button(
@@ -1228,13 +1417,13 @@ fun HomeScreen(
                                             )
                                         )
                                     },
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.primary,
                                         contentColor = MaterialTheme.colorScheme.onPrimary
                                     ),
                                     shape = RoundedCornerShape(20.dp),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
                                     modifier = Modifier.height(32.dp)
                                 ) {
                                     Icon(
@@ -1264,6 +1453,7 @@ fun HomeScreen(
                                 .asPaddingValues(),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(bottom = HomeSectionBottomSpacing)
                                 .height(ListItemHeight * rows)
                                 .animateItem()
                         ) {
@@ -1344,7 +1534,7 @@ fun HomeScreen(
 
                 accountPlaylists?.takeIf { it.isNotEmpty() }?.let { accountPlaylists ->
                     item(key = "account_playlists_title") {
-                        NavigationTitle(
+                        HomeSectionHeader(
                             label = stringResource(R.string.your_youtube_playlists),
                             title = accountName,
                             thumbnail = {
@@ -1361,14 +1551,15 @@ fun HomeScreen(
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
-                                            .size(ListThumbnailSize)
-                                            .clip(RoundedCornerShape(ThumbnailCornerRadius))
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .homeThumbnailBorder(CircleShape)
                                     )
                                 } else {
                                     Icon(
                                         painter = painterResource(id = R.drawable.person),
                                         contentDescription = null,
-                                        modifier = Modifier.size(ListThumbnailSize)
+                                        modifier = Modifier.size(36.dp)
                                     )
                                 }
                             },
@@ -1380,11 +1571,19 @@ fun HomeScreen(
                     }
 
                     item(key = "account_playlists_list") {
+                        val accountRowState = rememberLazyListState()
                         LazyRow(
-                            contentPadding = WindowInsets.systemBars
-                                .only(WindowInsetsSides.Horizontal)
-                                .asPaddingValues(),
-                            modifier = Modifier.animateItem()
+                            state = accountRowState,
+                            flingBehavior = rememberSnapFlingBehavior(
+                                lazyListState = accountRowState,
+                                snapPosition = SnapPosition.Start,
+                            ),
+                            contentPadding = PaddingValues(horizontal = HomePageGutter),
+                            horizontalArrangement = Arrangement.spacedBy(HomeShelfItemSpacing),
+                            modifier = Modifier
+                                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+                                .padding(bottom = HomeSectionBottomSpacing)
+                                .animateItem()
                         ) {
                             items(
                                 items = accountPlaylists.distinctBy { it.id },
@@ -1398,7 +1597,7 @@ fun HomeScreen(
 
                 forgottenFavorites?.takeIf { it.isNotEmpty() }?.let { forgottenFavorites ->
                     item(key = "forgotten_favorites_title") {
-                        NavigationTitle(
+                        HomeSectionHeader(
                             title = stringResource(R.string.forgotten_favorites),
                             modifier = Modifier.animateItem()
                         )
@@ -1417,6 +1616,7 @@ fun HomeScreen(
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(bottom = HomeSectionBottomSpacing)
                                 .height(ListItemHeight * rows)
                                 .animateItem()
                         ) {
@@ -1485,20 +1685,20 @@ fun HomeScreen(
 
                 similarRecommendations?.forEachIndexed { index, recommendation ->
                     item(key = "similar_to_title_$index") {
-                        NavigationTitle(
+                        HomeSectionHeader(
                             label = stringResource(R.string.similar_to),
                             title = recommendation.title.title,
                             thumbnail = recommendation.title.thumbnailUrl?.let { thumbnailUrl ->
                                 {
-                                    val shape = RoundedCornerShape(
-                                        ThumbnailCornerRadius
-                                    )
+                                    val shape = if (recommendation.title is Artist) CircleShape else RoundedCornerShape(8.dp)
                                     AsyncImage(
                                         model = thumbnailUrl,
                                         contentDescription = null,
+                                        contentScale = ContentScale.Crop,
                                         modifier = Modifier
-                                            .size(ListThumbnailSize)
+                                            .size(36.dp)
                                             .clip(shape)
+                                            .homeThumbnailBorder(shape)
                                     )
                                 }
                             },
@@ -1515,11 +1715,19 @@ fun HomeScreen(
                     }
 
                     item(key = "similar_to_list_$index") {
+                        val similarRowState = rememberLazyListState()
                         LazyRow(
-                            contentPadding = WindowInsets.systemBars
-                                .only(WindowInsetsSides.Horizontal)
-                                .asPaddingValues(),
-                            modifier = Modifier.animateItem()
+                            state = similarRowState,
+                            flingBehavior = rememberSnapFlingBehavior(
+                                lazyListState = similarRowState,
+                                snapPosition = SnapPosition.Start,
+                            ),
+                            contentPadding = PaddingValues(horizontal = HomePageGutter),
+                            horizontalArrangement = Arrangement.spacedBy(HomeShelfItemSpacing),
+                            modifier = Modifier
+                                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+                                .padding(bottom = HomeSectionBottomSpacing)
+                                .animateItem()
                         ) {
                             items(recommendation.items) { item ->
                                 ytCleanGridItem(item)
@@ -1531,20 +1739,20 @@ fun HomeScreen(
 
             homePage?.sections?.forEachIndexed { index, section ->
                 item(key = "home_section_title_$index") {
-                    NavigationTitle(
+                    HomeSectionHeader(
                         title = section.title,
                         label = section.label,
                         thumbnail = section.thumbnail?.let { thumbnailUrl ->
                             {
-                                val shape = RoundedCornerShape(
-                                    ThumbnailCornerRadius
-                                )
+                                val shape = RoundedCornerShape(8.dp)
                                 AsyncImage(
                                     model = thumbnailUrl,
                                     contentDescription = null,
+                                    contentScale = ContentScale.Crop,
                                     modifier = Modifier
-                                        .size(ListThumbnailSize)
+                                        .size(36.dp)
                                         .clip(shape)
+                                        .homeThumbnailBorder(shape)
                                 )
                             }
                         },
@@ -1561,11 +1769,19 @@ fun HomeScreen(
                 }
 
                 item(key = "home_section_list_$index") {
+                    val sectionRowState = rememberLazyListState()
                     LazyRow(
-                        contentPadding = WindowInsets.systemBars
-                            .only(WindowInsetsSides.Horizontal)
-                            .asPaddingValues(),
-                        modifier = Modifier.animateItem()
+                        state = sectionRowState,
+                        flingBehavior = rememberSnapFlingBehavior(
+                            lazyListState = sectionRowState,
+                            snapPosition = SnapPosition.Start,
+                        ),
+                        contentPadding = PaddingValues(horizontal = HomePageGutter),
+                        horizontalArrangement = Arrangement.spacedBy(HomeShelfItemSpacing),
+                        modifier = Modifier
+                            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+                            .padding(bottom = HomeSectionBottomSpacing)
+                            .animateItem()
                     ) {
                         items(section.items) { item ->
                             ytCleanGridItem(item)
@@ -1582,11 +1798,12 @@ fun HomeScreen(
                         TextPlaceholder(
                             height = 36.dp,
                             modifier = Modifier
-                                .padding(12.dp)
+                                .padding(horizontal = HomePageGutter, vertical = 12.dp)
                                 .width(250.dp),
                         )
                         LazyRow(
-                            contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues(),
+                            contentPadding = PaddingValues(horizontal = HomePageGutter),
+                            horizontalArrangement = Arrangement.spacedBy(HomeShelfItemSpacing),
                         ) {
                             items(4) {
                                 GridItemPlaceHolder()
@@ -1599,7 +1816,7 @@ fun HomeScreen(
             if (selectedChip == null) {
                 explorePage?.moodAndGenres?.let { moodAndGenres ->
                     item(key = "mood_and_genres_title") {
-                        NavigationTitle(
+                        HomeSectionHeader(
                             title = stringResource(R.string.mood_and_genres),
                             onClick = {
                                 navController.navigate("mood_and_genres")
@@ -1610,8 +1827,10 @@ fun HomeScreen(
                     item(key = "mood_and_genres_list") {
                         LazyHorizontalGrid(
                             rows = GridCells.Fixed(4),
-                            contentPadding = PaddingValues(6.dp),
+                            contentPadding = PaddingValues(horizontal = HomePageGutter - 6.dp, vertical = 6.dp),
                             modifier = Modifier
+                                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+                                .padding(bottom = HomeSectionBottomSpacing)
                                 .height((MoodAndGenresButtonHeight + 12.dp) * 4 + 12.dp)
                                 .animateItem()
                         ) {

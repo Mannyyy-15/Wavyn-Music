@@ -1,10 +1,12 @@
 package iad1tya.echo.music.ui.screens.settings
 
-import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,15 +20,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +41,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,21 +50,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import androidx.navigation.NavController
+import androidx.media3.datasource.cache.SimpleCache
 import coil3.annotation.ExperimentalCoilApi
+import coil3.disk.DiskCache
 import coil3.imageLoader
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.LocalPlayerConnection
@@ -85,11 +87,85 @@ fun StorageSettings(
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
     val context = LocalContext.current
-    val imageDiskCache = context.imageLoader.diskCache ?: return
-    val playerCache = LocalPlayerConnection.current?.service?.playerCache ?: return
-    val downloadCache = LocalPlayerConnection.current?.service?.downloadCache ?: return
+    val imageDiskCache = context.imageLoader.diskCache
+    val playerCache = LocalPlayerConnection.current?.service?.playerCache
+    val downloadCache = LocalPlayerConnection.current?.service?.downloadCache
+    val colorScheme = MaterialTheme.colorScheme
 
+    if (imageDiskCache == null || playerCache == null || downloadCache == null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colorScheme.background),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                CircularProgressIndicator(color = colorScheme.onSurface)
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "Connecting to storage service…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colorScheme.onSurfaceVariant,
+                )
+            }
+            TopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(R.string.storage),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                navigationIcon = {
+                    IconButton(
+                        onClick = navController::navigateUp,
+                        onLongClick = navController::backToMain,
+                    ) {
+                        Icon(painterResource(R.drawable.arrow_back), contentDescription = "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = colorScheme.background,
+                    scrolledContainerColor = colorScheme.surface.copy(alpha = 0.96f),
+                    titleContentColor = colorScheme.onBackground,
+                ),
+                scrollBehavior = scrollBehavior,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
+        return
+    }
+
+    StorageSettingsContent(
+        navController = navController,
+        scrollBehavior = scrollBehavior,
+        imageDiskCache = imageDiskCache,
+        playerCache = playerCache,
+        downloadCache = downloadCache,
+    )
+}
+
+@OptIn(ExperimentalCoilApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun StorageSettingsContent(
+    navController: NavController,
+    scrollBehavior: TopAppBarScrollBehavior,
+    imageDiskCache: DiskCache,
+    playerCache: SimpleCache,
+    downloadCache: SimpleCache,
+) {
+    val colorScheme = MaterialTheme.colorScheme
     val coroutineScope = rememberCoroutineScope()
+    val scrollState = rememberScrollState()
+    val showCollapsedBarTitle by remember { derivedStateOf { scrollState.value > 100 } }
+
     val (maxImageCacheSize, onMaxImageCacheSizeChange) = rememberPreference(MaxImageCacheSizeKey, 512)
     val (maxSongCacheSize, onMaxSongCacheSizeChange) = rememberPreference(MaxSongCacheSizeKey, 1024)
 
@@ -104,12 +180,21 @@ fun StorageSettings(
     var downloadCacheSize by remember { mutableStateOf(tryOrNull { downloadCache.cacheSpace } ?: 0L) }
 
     val imageCacheProgress by animateFloatAsState(
-        targetValue = (imageCacheSize.toFloat() / imageDiskCache.maxSize).coerceIn(0f, 1f),
-        label = "imageCacheProgress"
+        targetValue = if (imageDiskCache.maxSize > 0L) {
+            (imageCacheSize.toFloat() / imageDiskCache.maxSize.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        },
+        label = "imageCacheProgress",
     )
+    val maxSongCacheBytes = if (maxSongCacheSize > 0) maxSongCacheSize * 1024L * 1024L else 0L
     val playerCacheProgress by animateFloatAsState(
-        targetValue = (playerCacheSize.toFloat() / (maxSongCacheSize * 1024 * 1024L)).coerceIn(0f, 1f),
-        label = "playerCacheProgress"
+        targetValue = if (maxSongCacheBytes > 0L) {
+            (playerCacheSize.toFloat() / maxSongCacheBytes.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        },
+        label = "playerCacheProgress",
     )
 
     LaunchedEffect(maxImageCacheSize) {
@@ -121,7 +206,7 @@ fun StorageSettings(
         }
     }
     LaunchedEffect(imageDiskCache) { while (isActive) { delay(500); imageCacheSize = imageDiskCache.size } }
-    LaunchedEffect(playerCache)   { while (isActive) { delay(500); playerCacheSize = tryOrNull { playerCache.cacheSpace } ?: 0L } }
+    LaunchedEffect(playerCache) { while (isActive) { delay(500); playerCacheSize = tryOrNull { playerCache.cacheSpace } ?: 0L } }
     LaunchedEffect(downloadCache) { while (isActive) { delay(500); downloadCacheSize = tryOrNull { downloadCache.cacheSpace } ?: 0L } }
 
     // ── Dialogs ──────────────────────────────────────────────────────────────
@@ -135,7 +220,7 @@ fun StorageSettings(
                 clearDownloads = false
             },
             onCancel = { clearDownloads = false },
-            content = { Text(stringResource(R.string.clear_downloads_dialog)) }
+            content = { Text(stringResource(R.string.clear_downloads_dialog)) },
         )
     }
     if (clearCacheDialog) {
@@ -147,7 +232,7 @@ fun StorageSettings(
                 clearCacheDialog = false
             },
             onCancel = { clearCacheDialog = false },
-            content = { Text(stringResource(R.string.clear_song_cache_dialog)) }
+            content = { Text(stringResource(R.string.clear_song_cache_dialog)) },
         )
     }
     if (clearImageCacheDialog) {
@@ -159,7 +244,7 @@ fun StorageSettings(
                 clearImageCacheDialog = false
             },
             onCancel = { clearImageCacheDialog = false },
-            content = { Text(stringResource(R.string.clear_image_cache_dialog)) }
+            content = { Text(stringResource(R.string.clear_image_cache_dialog)) },
         )
     }
 
@@ -167,108 +252,28 @@ fun StorageSettings(
     val imageCacheSizes = listOf(0, 128, 256, 512, 1024, 2048, 4096, 8192)
 
     if (songCacheSizeDialog) {
-        DefaultDialog(
-            onDismiss = { songCacheSizeDialog = false },
-            content = {
-                Column {
-                    Text(
-                        text = stringResource(R.string.max_cache_size),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)
-                    )
-                    songCacheSizes.forEach { size ->
-                        val selected = size == maxSongCacheSize
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { onMaxSongCacheSizeChange(size); songCacheSizeDialog = false }
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.09f)
-                                    else Color.Transparent,
-                                    RoundedCornerShape(10.dp)
-                                )
-                                .padding(horizontal = 20.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier.size(20.dp).background(
-                                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                    CircleShape
-                                ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (selected) Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.onPrimary, CircleShape))
-                            }
-                            Spacer(Modifier.width(14.dp))
-                            Text(
-                                text = when (size) {
-                                    0  -> stringResource(R.string.disable)
-                                    -1 -> stringResource(R.string.unlimited)
-                                    else -> formatFileSize(size * 1024 * 1024L)
-                                },
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                }
+        CacheSizePickerDialog(
+            title = stringResource(R.string.max_cache_size),
+            sizes = songCacheSizes,
+            selectedSize = maxSongCacheSize,
+            onSelect = { size ->
+                onMaxSongCacheSizeChange(size)
+                songCacheSizeDialog = false
             },
-            buttons = { TextButton(onClick = { songCacheSizeDialog = false }) { Text(stringResource(android.R.string.cancel)) } }
+            onDismiss = { songCacheSizeDialog = false },
         )
     }
 
     if (imageCacheSizeDialog) {
-        DefaultDialog(
-            onDismiss = { imageCacheSizeDialog = false },
-            content = {
-                Column {
-                    Text(
-                        text = stringResource(R.string.max_cache_size),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)
-                    )
-                    imageCacheSizes.forEach { size ->
-                        val selected = size == maxImageCacheSize
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { onMaxImageCacheSizeChange(size); imageCacheSizeDialog = false }
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.09f)
-                                    else Color.Transparent,
-                                    RoundedCornerShape(10.dp)
-                                )
-                                .padding(horizontal = 20.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier.size(20.dp).background(
-                                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                    CircleShape
-                                ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (selected) Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.onPrimary, CircleShape))
-                            }
-                            Spacer(Modifier.width(14.dp))
-                            Text(
-                                text = if (size == 0) stringResource(R.string.disable) else formatFileSize(size * 1024 * 1024L),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                }
+        CacheSizePickerDialog(
+            title = stringResource(R.string.max_cache_size),
+            sizes = imageCacheSizes,
+            selectedSize = maxImageCacheSize,
+            onSelect = { size ->
+                onMaxImageCacheSizeChange(size)
+                imageCacheSizeDialog = false
             },
-            buttons = { TextButton(onClick = { imageCacheSizeDialog = false }) { Text(stringResource(android.R.string.cancel)) } }
+            onDismiss = { imageCacheSizeDialog = false },
         )
     }
 
@@ -277,153 +282,199 @@ fun StorageSettings(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(colorScheme.background),
     ) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-            .verticalScroll(rememberScrollState())
-    ) {
-        Spacer(
-            Modifier
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top))
-                .height(8.dp)
-        )
-
-        // Overview stats card
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-            shape = RoundedCornerShape(20.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(
+                    LocalPlayerAwareWindowInsets.current.only(
+                        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                    )
+                )
+                .verticalScroll(scrollState),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp, horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                StorageStatCell(R.drawable.download, stringResource(R.string.downloaded_songs), formatFileSize(downloadCacheSize), Modifier.weight(1f))
-                Box(Modifier.width(1.dp).height(52.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)))
-                StorageStatCell(R.drawable.library_music, stringResource(R.string.song_cache), formatFileSize(playerCacheSize), Modifier.weight(1f))
-                Box(Modifier.width(1.dp).height(52.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)))
-                StorageStatCell(R.drawable.insert_photo, stringResource(R.string.image_cache), formatFileSize(imageCacheSize), Modifier.weight(1f))
-            }
-        }
+            Spacer(
+                modifier = Modifier
+                    .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top))
+                    .height(2.dp),
+            )
 
-        Spacer(Modifier.height(16.dp))
+            BcPageTitle(stringResource(R.string.storage))
 
-        // ── Downloads ─────────────────────────────────────────────────────────
-        StorageSectionLabel(stringResource(R.string.downloaded_songs))
-        StorageCard {
-            StorageInfoRow(R.drawable.download, stringResource(R.string.downloaded_songs), stringResource(R.string.size_used, formatFileSize(downloadCacheSize)))
-        }
-        Spacer(Modifier.height(8.dp))
-        StorageCard {
-            StorageActionRow(R.drawable.delete, stringResource(R.string.clear_all_downloads)) { clearDownloads = true }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // ── Song Cache ────────────────────────────────────────────────────────
-        StorageSectionLabel(stringResource(R.string.song_cache))
-        StorageCard {
-            StorageInfoRow(
-                iconRes = R.drawable.library_music,
-                title = stringResource(R.string.song_cache),
-                subtitle = when {
-                    maxSongCacheSize == 0  -> stringResource(R.string.disable)
-                    maxSongCacheSize == -1 -> stringResource(R.string.size_used, formatFileSize(playerCacheSize))
-                    else -> "${formatFileSize(playerCacheSize)} / ${formatFileSize(maxSongCacheSize * 1024 * 1024L)}"
+            // 1-card summary header (no boxy icons)
+            BcSettingsGroup(topSpacing = 2.dp) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 18.dp, horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    StorageSummaryCell(
+                        value = formatFileSize(downloadCacheSize),
+                        label = "Downloaded",
+                        modifier = Modifier.weight(1f),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(0.5.dp)
+                            .height(34.dp)
+                            .background(colorScheme.outline.copy(alpha = 0.45f)),
+                    )
+                    StorageSummaryCell(
+                        value = formatFileSize(playerCacheSize),
+                        label = stringResource(R.string.song_cache),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(0.5.dp)
+                            .height(34.dp)
+                            .background(colorScheme.outline.copy(alpha = 0.45f)),
+                    )
+                    StorageSummaryCell(
+                        value = formatFileSize(imageCacheSize),
+                        label = stringResource(R.string.image_cache),
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-            )
-            if (maxSongCacheSize != 0 && maxSongCacheSize != -1) {
-                LinearProgressIndicator(
-                    progress = { playerCacheProgress },
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    strokeCap = StrokeCap.Round
+            }
+
+            // ── Downloads ─────────────────────────────────────────────────────
+            BcSettingsGroup(header = "Downloads") {
+                BcSettingsRow(
+                    title = stringResource(R.string.downloaded_songs),
+                    icon = Icons.Rounded.Download,
+                    value = formatFileSize(downloadCacheSize),
+                )
+                BcRowDivider(startInset = 16.dp)
+                BcDestructiveRow(
+                    label = stringResource(R.string.clear_all_downloads),
+                    onClick = { clearDownloads = true },
                 )
             }
-        }
-        Spacer(Modifier.height(8.dp))
-        StorageCard {
-            StorageSettingRow(
-                iconRes = R.drawable.storage,
-                title = stringResource(R.string.max_cache_size),
-                value = when (maxSongCacheSize) {
-                    0  -> stringResource(R.string.disable)
-                    -1 -> stringResource(R.string.unlimited)
-                    else -> formatFileSize(maxSongCacheSize * 1024 * 1024L)
-                },
-                onClick = { songCacheSizeDialog = true }
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        StorageCard {
-            StorageActionRow(R.drawable.delete, stringResource(R.string.clear_song_cache)) { clearCacheDialog = true }
-        }
 
-        Spacer(Modifier.height(12.dp))
-
-        // ── Image Cache ───────────────────────────────────────────────────────
-        StorageSectionLabel(stringResource(R.string.image_cache))
-        StorageCard {
-            StorageInfoRow(
-                iconRes = R.drawable.insert_photo,
-                title = stringResource(R.string.image_cache),
-                subtitle = if (maxImageCacheSize == 0) stringResource(R.string.disable)
-                           else "${formatFileSize(imageCacheSize)} / ${formatFileSize(imageDiskCache.maxSize)}"
-            )
-            if (maxImageCacheSize > 0) {
-                LinearProgressIndicator(
-                    progress = { imageCacheProgress },
-                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    strokeCap = StrokeCap.Round
+            // ── Song Cache ────────────────────────────────────────────────────
+            BcSettingsGroup(header = "Song Cache") {
+                BcSettingsRow(
+                    title = stringResource(R.string.song_cache),
+                    icon = Icons.Rounded.LibraryMusic,
+                    value = when {
+                        maxSongCacheSize == 0 -> stringResource(R.string.disable)
+                        maxSongCacheSize == -1 -> formatFileSize(playerCacheSize)
+                        else -> "${formatFileSize(playerCacheSize)} / ${formatFileSize(maxSongCacheSize * 1024 * 1024L)}"
+                    },
+                )
+                if (maxSongCacheSize > 0) {
+                    LinearProgressIndicator(
+                        progress = { playerCacheProgress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .padding(start = BitChordSettingsTokens.TextInset, end = 16.dp),
+                        color = colorScheme.onSurface,
+                        trackColor = colorScheme.onSurface.copy(alpha = 0.14f),
+                        strokeCap = StrokeCap.Round,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                }
+                BcRowDivider()
+                BcSettingsRow(
+                    title = stringResource(R.string.max_cache_size),
+                    icon = Icons.Rounded.Storage,
+                    value = when (maxSongCacheSize) {
+                        0 -> stringResource(R.string.disable)
+                        -1 -> stringResource(R.string.unlimited)
+                        else -> formatFileSize(maxSongCacheSize * 1024 * 1024L)
+                    },
+                    showChevron = true,
+                    onClick = { songCacheSizeDialog = true },
+                )
+                BcRowDivider(startInset = 16.dp)
+                BcDestructiveRow(
+                    label = stringResource(R.string.clear_song_cache),
+                    onClick = { clearCacheDialog = true },
                 )
             }
-        }
-        Spacer(Modifier.height(8.dp))
-        StorageCard {
-            StorageSettingRow(
-                iconRes = R.drawable.storage,
-                title = stringResource(R.string.max_cache_size),
-                value = if (maxImageCacheSize == 0) stringResource(R.string.disable) else formatFileSize(maxImageCacheSize * 1024 * 1024L),
-                onClick = { imageCacheSizeDialog = true }
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        StorageCard {
-            StorageActionRow(R.drawable.delete, stringResource(R.string.clear_image_cache)) { clearImageCacheDialog = true }
-        }
 
-        Spacer(Modifier.height(24.dp))
-    }
+            // ── Image Cache ───────────────────────────────────────────────────
+            BcSettingsGroup(header = "Image Cache") {
+                BcSettingsRow(
+                    title = stringResource(R.string.image_cache),
+                    iconPainter = painterResource(R.drawable.insert_photo),
+                    value = if (maxImageCacheSize == 0) {
+                        stringResource(R.string.disable)
+                    } else {
+                        "${formatFileSize(imageCacheSize)} / ${formatFileSize(imageDiskCache.maxSize)}"
+                    },
+                )
+                if (maxImageCacheSize > 0) {
+                    LinearProgressIndicator(
+                        progress = { imageCacheProgress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .padding(start = BitChordSettingsTokens.TextInset, end = 16.dp),
+                        color = colorScheme.onSurface,
+                        trackColor = colorScheme.onSurface.copy(alpha = 0.14f),
+                        strokeCap = StrokeCap.Round,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                }
+                BcRowDivider()
+                BcSettingsRow(
+                    title = stringResource(R.string.max_cache_size),
+                    icon = Icons.Rounded.Storage,
+                    value = if (maxImageCacheSize == 0) {
+                        stringResource(R.string.disable)
+                    } else {
+                        formatFileSize(maxImageCacheSize * 1024 * 1024L)
+                    },
+                    showChevron = true,
+                    onClick = { imageCacheSizeDialog = true },
+                )
+                BcRowDivider(startInset = 16.dp)
+                BcDestructiveRow(
+                    label = stringResource(R.string.clear_image_cache),
+                    onClick = { clearImageCacheDialog = true },
+                )
+            }
+
+            Spacer(Modifier.height(28.dp))
+        }
 
         TopAppBar(
             title = {
-                Text(
-                    text = stringResource(R.string.storage),
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = FontFamily(Font(R.font.zalando_sans_expanded)),
-                        fontWeight = FontWeight.Bold
+                AnimatedVisibility(
+                    visible = showCollapsedBarTitle,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.storage),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                )
+                }
             },
             navigationIcon = {
                 IconButton(
                     onClick = navController::navigateUp,
                     onLongClick = navController::backToMain,
                 ) {
-                    Icon(painterResource(R.drawable.arrow_back), contentDescription = null)
+                    Icon(painterResource(R.drawable.arrow_back), contentDescription = "Back")
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.96f),
-                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                titleContentColor = MaterialTheme.colorScheme.onBackground,
+                containerColor = if (showCollapsedBarTitle) {
+                    colorScheme.surface.copy(alpha = 0.96f)
+                } else {
+                    colorScheme.background
+                },
+                scrolledContainerColor = colorScheme.surface.copy(alpha = 0.96f),
+                titleContentColor = colorScheme.onBackground,
             ),
             scrollBehavior = scrollBehavior,
             modifier = Modifier.align(Alignment.TopCenter),
@@ -431,115 +482,106 @@ fun StorageSettings(
     }
 }
 
-// ── Private composable helpers ────────────────────────────────────────────────
+@Composable
+private fun StorageSummaryCell(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
 
 @Composable
-private fun StorageSectionLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(start = 28.dp, bottom = 6.dp)
+private fun CacheSizePickerDialog(
+    title: String,
+    sizes: List<Int>,
+    selectedSize: Int,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    DefaultDialog(
+        onDismiss = onDismiss,
+        content = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                )
+                sizes.forEachIndexed { index, size ->
+                    val selected = size == selectedSize
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelect(size) }
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                                else Color.Transparent,
+                                RoundedCornerShape(10.dp),
+                            )
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = when (size) {
+                                0 -> stringResource(R.string.disable)
+                                -1 -> stringResource(R.string.unlimited)
+                                else -> formatFileSize(size * 1024 * 1024L)
+                            },
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (selected) {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.onSurface),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.surface,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
+                    }
+                    if (index < sizes.lastIndex) {
+                        Spacer(Modifier.height(2.dp))
+                    }
+                }
+            }
+        },
+        buttons = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(android.R.string.cancel))
+            }
+        },
     )
-}
-
-@Composable
-private fun StorageCard(content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-        shape = RoundedCornerShape(20.dp)
-    ) {
-        Column(modifier = Modifier.padding(vertical = 4.dp)) { content() }
-    }
-}
-
-@Composable
-private fun StorageDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-    )
-}
-
-@Composable
-private fun StorageStatCell(iconRes: Int, label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            modifier = Modifier.size(42.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(painterResource(iconRes), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.height(7.dp))
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-    }
-}
-
-@Composable
-private fun StorageInfoRow(iconRes: Int, title: String, subtitle: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier.size(42.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(painterResource(iconRes), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.width(14.dp))
-        Column {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun StorageSettingRow(iconRes: Int, title: String, value: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier.size(42.dp).background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f), RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(painterResource(iconRes), null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.width(14.dp))
-        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.width(4.dp))
-        Icon(painterResource(R.drawable.navigate_next), null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-    }
-}
-
-@Composable
-private fun StorageActionRow(iconRes: Int, title: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier.size(42.dp).background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f), RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(painterResource(iconRes), null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.width(14.dp))
-        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
-    }
 }

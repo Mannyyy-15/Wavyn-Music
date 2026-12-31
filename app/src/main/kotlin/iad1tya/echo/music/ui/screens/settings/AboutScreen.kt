@@ -1,21 +1,11 @@
 package iad1tya.echo.music.ui.screens.settings
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.os.Build
-import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,36 +14,31 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Divider
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Mail
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
-import androidx.compose.material.icons.automirrored.rounded.*
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,39 +47,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withLink
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.zIndex
 import androidx.navigation.NavController
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.qrcode.QRCodeWriter
 import iad1tya.echo.music.BuildConfig
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.component.IconButton
-import iad1tya.echo.music.ui.component.Material3SettingsGroup
-import iad1tya.echo.music.ui.component.Material3SettingsItem
 import iad1tya.echo.music.ui.utils.backToMain
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -104,373 +69,224 @@ fun AboutScreen(
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
     val uriHandler = LocalUriHandler.current
-    val context = LocalContext.current
-    val isDarkTheme = MaterialTheme.colorScheme.surface == MaterialTheme.colorScheme.onSurface.copy(alpha = 0.87f) || 
-                      MaterialTheme.colorScheme.surface.red < 0.5f
+    val colorScheme = MaterialTheme.colorScheme
 
     var logoAnimated by remember { mutableStateOf(false) }
     val logoScale by animateFloatAsState(
-        targetValue = if (logoAnimated) 1f else 0.8f,
+        targetValue = if (logoAnimated) 1f else 0.85f,
         animationSpec = tween(durationMillis = 350),
-        label = "logoScale"
+        label = "logoScale",
     )
-    
-    var showCryptoDialog by remember { mutableStateOf(false) }
-    var selectedCrypto by remember { mutableStateOf<CryptoType?>(null) }
 
     LaunchedEffect(Unit) {
         logoAnimated = true
     }
-    
-    // Show crypto selection or details dialog
-    if (showCryptoDialog) {
-        if (selectedCrypto == null) {
-            CryptoSelectionDialog(
-                onDismiss = { showCryptoDialog = false },
-                onCryptoSelected = { crypto ->
-                    selectedCrypto = crypto
-                }
-            )
-        } else {
-            CryptoDetailsDialog(
-                cryptoType = selectedCrypto!!,
-                onDismiss = {
-                    showCryptoDialog = false
-                    selectedCrypto = null
-                },
-                context = context
-            )
-        }
+
+    val scrollState = rememberScrollState()
+    val showCollapsedBarTitle by remember {
+        derivedStateOf { scrollState.value > 72 }
     }
 
-    Column(
+    Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(
-                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
-                )
-            )
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .fillMaxSize()
+            .background(colorScheme.background),
     ) {
-        Spacer(
-            Modifier.windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(
-                    WindowInsetsSides.Top
-                )
-            )
-        )
-
-        Spacer(Modifier.height(32.dp))
-
-        // Hero Section with Logo
         Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                .windowInsetsPadding(
+                    LocalPlayerAwareWindowInsets.current.only(
+                        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                    )
+                )
+                .verticalScroll(scrollState),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Image(
-                painter = painterResource(R.drawable.wavyn_logo),
-                contentDescription = null,
-                colorFilter = if (!isDarkTheme) ColorFilter.tint(Color.Black) else null,
+            Spacer(
                 modifier = Modifier
-                    .size(120.dp)
-                    .scale(logoScale)
-            )
-
-            Spacer(Modifier.height(20.dp))
-
-            Text(
-                text = "Wavyn Music",
-                style = MaterialTheme.typography.headlineLarge.copy(
-                    fontWeight = FontWeight.Bold
-                ),
-            )
-
-            Spacer(Modifier.height(4.dp))
-
-            Text(
-                text = "v${BuildConfig.VERSION_NAME}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            Text(
-                text = "Developed by Aditya",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            Text(
-                text = "Open-source â€¢ Ad-free â€¢ Privacy-focused",
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        Spacer(Modifier.height(32.dp))
-
-        // Community Section
-        Text(
-            text = "Connect With Us",
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp)
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            SocialLinkItem(
-                icon = painterResource(R.drawable.instagram),
-                title = "Instagram",
-                subtitle = "@iad1tya",
-                onClick = { uriHandler.openUri("https://instagram.com/iad1tya") }
-            )
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            SocialLinkItem(
-                icon = rememberVectorPainter(Icons.Rounded.Share),
-                title = "Twitter / X",
-                subtitle = "@xad1tya",
-                onClick = { uriHandler.openUri("https://x.com/xad1tya") }
-            )
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            SocialLinkItem(
-                icon = rememberVectorPainter(Icons.Rounded.Code), // use Code for github for now if github is corrupted
-                title = "GitHub",
-                subtitle = "Mannyyy-15/Wavyn-Music",
-                onClick = { uriHandler.openUri("https://github.com/Mannyyy-15/Wavyn-Music") }
-            )
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            SocialLinkItem(
-                icon = rememberVectorPainter(Icons.Rounded.Group),
-                title = "Discord",
-                subtitle = "Join our community",
-                onClick = { uriHandler.openUri("https://discord.gg/EcfV3AxH5c") }
-            )
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            SocialLinkItem(
-                icon = rememberVectorPainter(Icons.AutoMirrored.Rounded.Send),
-                title = "Telegram",
-                subtitle = "Follow for updates",
-                onClick = { uriHandler.openUri("https://t.me/WavynMusicApp") }
-            )
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        // Support Section
-        Text(
-            text = "Support Development",
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp)
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            BuyMeCoffeeItem(
-                onClick = { uriHandler.openUri("https://www.buymeacoffee.com/iad1tya") }
-            )
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            SocialLinkItem(
-                icon = painterResource(R.drawable.patreon),
-                title = "Patreon",
-                subtitle = "Monthly support",
-                iconSize = 24.dp,
-                onClick = { uriHandler.openUri("https://patreon.com/iad1tya") }
-            )
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            SocialLinkItem(
-                icon = painterResource(R.drawable.upi),
-                title = "UPI Payment",
-                subtitle = "Support via UPI (India)",
-                iconSize = 30.dp,
-                onClick = { uriHandler.openUri("https://intradeus.github.io/http-protocol-redirector/?r=upi://pay?pa=iad1tya@upi&pn=Aditya%20Yadav&am=&tn=Thank%20You%20so%20much%20for%20this%20support") }
-            )
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            SocialLinkItem(
-                icon = rememberVectorPainter(Icons.Rounded.CurrencyBitcoin),
-                title = "Cryptocurrency",
-                subtitle = "Bitcoin, Ethereum, Solana",
-                iconSize = 24.dp,
-                onClick = { showCryptoDialog = true }
-            )
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        // Contact & Legal Section
-        Text(
-            text = "Information",
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp)
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            SocialLinkItem(
-                icon = rememberVectorPainter(Icons.Rounded.Mail),
-                title = "Contact",
-                subtitle = "hello@Wavynmusic.fun",
-                onClick = { uriHandler.openUri("mailto:hello@Wavynmusic.fun") }
-            )
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            SocialLinkItem(
-                icon = rememberVectorPainter(Icons.Rounded.Lock),
-                title = "Privacy Policy",
-                subtitle = "How we handle your data",
-                onClick = { uriHandler.openUri("https://Wavynmusic.fun/p/privacy-policy") }
-            )
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            SocialLinkItem(
-                icon = rememberVectorPainter(Icons.Rounded.Info),
-                title = "Terms & Conditions",
-                subtitle = "Terms of service",
-                onClick = { uriHandler.openUri("https://Wavynmusic.fun/p/toc") }
-            )
-        }
-
-        Spacer(Modifier.height(28.dp))
-
-        Image(
-            painter = painterResource(
-                if (isDarkTheme) R.drawable.pixelsphere_night
-                else R.drawable.pixelsphere_day
-            ),
-            contentDescription = null,
-            modifier = Modifier
-                .size(120.dp)
-                .clip(RoundedCornerShape(24.dp))
-        )
-
-        Spacer(Modifier.height(20.dp))
-    }
-
-    Box {
-        // Blurred gradient background
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(100.dp)
-                .zIndex(10f)
-                .then(
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        Modifier.graphicsLayer {
-                            renderEffect = android.graphics.RenderEffect.createBlurEffect(
-                                25f,
-                                25f,
-                                android.graphics.Shader.TileMode.CLAMP
-                            ).asComposeRenderEffect()
-                        }
-                    } else {
-                        Modifier
-                    }
-                )
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f),
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f),
-                            Color.Transparent
-                        )
+                    .windowInsetsPadding(
+                        LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)
                     )
+                    .height(2.dp),
+            )
+
+            BcPageTitle(stringResource(R.string.about))
+
+            // Hero branding block
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.wavyn_logo),
+                    contentDescription = "Wavyn Music logo",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(96.dp)
+                        .scale(logoScale)
+                        .clip(RoundedCornerShape(24.dp)),
                 )
-        )
-        
-        TopAppBar(
-            title = { 
+
+                Spacer(Modifier.height(16.dp))
+
                 Text(
-                    text = stringResource(R.string.about),
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = FontFamily(Font(R.font.zalando_sans_expanded)),
-                        fontWeight = FontWeight.Bold
-                    )
+                    text = "Wavyn Music",
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = colorScheme.onBackground,
                 )
+
+                Spacer(Modifier.height(4.dp))
+
+                Text(
+                    text = "v${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colorScheme.onSurfaceVariant,
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+                Text(
+                    text = "Developed by Manthan Sawant",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colorScheme.onSurfaceVariant,
+                )
+
+                Spacer(Modifier.height(4.dp))
+
+                Text(
+                    text = "Open-source • Ad-free • Privacy-focused",
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center,
+                    color = colorScheme.onSurfaceVariant,
+                )
+            }
+
+            // Connect With Us
+            BcSettingsGroup(
+                header = "Connect with us",
+                topSpacing = 12.dp,
+            ) {
+                BcSettingsRow(
+                    title = "GitHub",
+                    subtitle = "Mannyyy-15/Wavyn-Music",
+                    icon = Icons.Rounded.Code,
+                    showChevron = true,
+                    onClick = { uriHandler.openUri("https://github.com/Mannyyy-15/Wavyn-Music") },
+                )
+                BcRowDivider()
+                BcSettingsRow(
+                    title = "Discord",
+                    subtitle = "Join our community",
+                    icon = Icons.Rounded.Group,
+                    showChevron = true,
+                    onClick = { uriHandler.openUri("https://discord.gg/EcfV3AxH5c") },
+                )
+                BcRowDivider()
+                BcSettingsRow(
+                    title = "Telegram",
+                    subtitle = "Follow for updates",
+                    icon = Icons.AutoMirrored.Rounded.Send,
+                    showChevron = true,
+                    onClick = { uriHandler.openUri("https://t.me/WavynMusicApp") },
+                )
+            }
+
+            // Support Development
+            BcSettingsGroup(header = "Support development") {
+                BcSettingsRow(
+                    title = "Star on GitHub",
+                    subtitle = "Support the open-source repository",
+                    icon = Icons.Rounded.Star,
+                    showChevron = true,
+                    onClick = { uriHandler.openUri("https://github.com/Mannyyy-15/Wavyn-Music") },
+                )
+                BcRowDivider()
+                BcSettingsRow(
+                    title = "Report an Issue",
+                    subtitle = "Share bugs or feature ideas on GitHub",
+                    icon = Icons.Rounded.BugReport,
+                    showChevron = true,
+                    onClick = { uriHandler.openUri("https://github.com/Mannyyy-15/Wavyn-Music/issues") },
+                )
+            }
+
+            // Information & Legal
+            BcSettingsGroup(header = "Information") {
+                BcSettingsRow(
+                    title = "Contact",
+                    subtitle = "hello@Wavynmusic.fun",
+                    icon = Icons.Rounded.Mail,
+                    showChevron = true,
+                    onClick = { uriHandler.openUri("mailto:hello@Wavynmusic.fun") },
+                )
+                BcRowDivider()
+                BcSettingsRow(
+                    title = "Privacy Policy",
+                    subtitle = "How we handle your data",
+                    icon = Icons.Rounded.Lock,
+                    showChevron = true,
+                    onClick = { uriHandler.openUri("https://Wavynmusic.fun/p/privacy-policy") },
+                )
+                BcRowDivider()
+                BcSettingsRow(
+                    title = "Terms & Conditions",
+                    subtitle = "Terms of service",
+                    icon = Icons.Rounded.Info,
+                    showChevron = true,
+                    onClick = { uriHandler.openUri("https://Wavynmusic.fun/p/toc") },
+                )
+            }
+
+            Spacer(Modifier.height(28.dp))
+
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(colorScheme.surfaceVariant)
+                    .padding(horizontal = 24.dp, vertical = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.GraphicEq,
+                    contentDescription = null,
+                    tint = colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(36.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Wavyn Music",
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = colorScheme.onSurface,
+                )
+                Text(
+                    text = "Built by Manthan Sawant",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Spacer(Modifier.height(28.dp))
+        }
+
+        TopAppBar(
+            title = {
+                if (showCollapsedBarTitle) {
+                    Text(
+                        text = stringResource(R.string.about),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = colorScheme.onBackground,
+                    )
+                }
             },
             navigationIcon = {
                 IconButton(
@@ -478,143 +294,22 @@ fun AboutScreen(
                     onLongClick = navController::backToMain,
                 ) {
                     Icon(
-                        painter = rememberVectorPainter(Icons.AutoMirrored.Rounded.ArrowBack),
-                        contentDescription = null,
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
                     )
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = Color.Transparent,
-                scrolledContainerColor = Color.Transparent
+                containerColor = if (showCollapsedBarTitle) {
+                    colorScheme.surface.copy(alpha = 0.96f)
+                } else {
+                    colorScheme.background
+                },
+                scrolledContainerColor = colorScheme.surface.copy(alpha = 0.96f),
+                titleContentColor = colorScheme.onBackground,
             ),
-            modifier = Modifier.zIndex(11f)
-        )
-    }
-}
-
-@Composable
-private fun BuyMeCoffeeItem(
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Card(
-            modifier = Modifier.size(40.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-            ),
-            shape = RoundedCornerShape(50)
-        ) {
-            Box(
-                modifier = Modifier.size(40.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.buymeacoffee),
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp),
-                    colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant)
-                )
-            }
-        }
-        
-        Spacer(Modifier.width(16.dp))
-        
-        Column(
-            modifier = Modifier.weight(1f)
-        ) {
-            Text(
-                text = "Buy Me a Coffee",
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontWeight = FontWeight.Medium
-                ),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "Support via donation",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        
-        Icon(
-            painter = rememberVectorPainter(Icons.AutoMirrored.Rounded.NavigateNext),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-            modifier = Modifier.size(20.dp)
-        )
-    }
-}
-
-@Composable
-private fun SocialLinkItem(
-    icon: androidx.compose.ui.graphics.painter.Painter,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-    iconTint: Color? = null,
-    iconSize: androidx.compose.ui.unit.Dp = 20.dp,
-    isLast: Boolean = false
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(
-                horizontal = 16.dp,
-                vertical = 14.dp
-            ),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Card(
-            modifier = Modifier.size(40.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-            ),
-            shape = RoundedCornerShape(50)
-        ) {
-            Box(
-                modifier = Modifier.size(40.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(iconSize),
-                    tint = iconTint ?: MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        
-        Spacer(Modifier.width(16.dp))
-        
-        Column(
-            modifier = Modifier.weight(1f)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontWeight = FontWeight.Medium
-                ),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        
-        Icon(
-            painter = rememberVectorPainter(Icons.AutoMirrored.Rounded.NavigateNext),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-            modifier = Modifier.size(20.dp)
+            scrollBehavior = scrollBehavior,
+            modifier = Modifier.align(Alignment.TopCenter),
         )
     }
 }

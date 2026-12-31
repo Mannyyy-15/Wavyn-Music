@@ -1,11 +1,6 @@
 package iad1tya.echo.music.ui.screens.settings
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.os.Build
-import android.widget.Toast
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
@@ -26,9 +22,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.NavigateNext
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -38,39 +38,26 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
-import androidx.compose.material.icons.automirrored.rounded.*
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.zIndex
 import androidx.navigation.NavController
 import iad1tya.echo.music.LocalPlayerAwareWindowInsets
 import iad1tya.echo.music.R
 import iad1tya.echo.music.ui.component.IconButton
-import iad1tya.echo.music.ui.component.Material3SettingsGroup
-import iad1tya.echo.music.ui.component.Material3SettingsItem
 import iad1tya.echo.music.ui.utils.backToMain
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,326 +67,164 @@ fun SupporterScreen(
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
     val uriHandler = LocalUriHandler.current
-    val context = LocalContext.current
-    var showCryptoDialog by remember { mutableStateOf(false) }
-    var showCryptoDetailsDialog by remember { mutableStateOf(false) }
-    var selectedCrypto by remember { mutableStateOf<CryptoType?>(null) }
+    val colorScheme = MaterialTheme.colorScheme
 
-    Column(
+    Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(
-                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
-                )
-            )
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
+            .fillMaxSize()
+            .background(colorScheme.background),
     ) {
-        Spacer(
-            Modifier.windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(
-                    WindowInsetsSides.Top
-                )
-            )
-        )
-
-        Spacer(Modifier.height(16.dp))
-
-        // Hall of Fame Header
         Column(
-            modifier = Modifier.padding(horizontal = 4.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(
+                    LocalPlayerAwareWindowInsets.current.only(
+                        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                    )
+                )
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
         ) {
-            Text(
-                text = "Hall of Fame",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontFamily = FontFamily(Font(R.font.zalando_sans_expanded)),
-                    fontWeight = FontWeight.Bold
+            Spacer(
+                Modifier.windowInsetsPadding(
+                    LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)
                 )
             )
 
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(16.dp))
 
-            Text(
-                text = "Special thanks to our amazing supporters",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // Hall of Fame - Featured Supporters
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Emagik Card
-            Card(
-                modifier = Modifier.weight(1f),
-                colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFF0d0d0d)
-                ),
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(CircleShape)
-                            .background(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
-                                        Color.Transparent
-                                    )
-                                )
-                            )
-                            .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(R.drawable.em),
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(60.dp)
-                                .clip(CircleShape)
-                        )
-                    }
-                    
-                    Spacer(Modifier.height(12.dp))
-                    
-                    Text(
-                        text = "Emagik",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                    
-                    Spacer(Modifier.height(4.dp))
-                    
-                    Text(
-                        text = "Early Supporter",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        textAlign = TextAlign.Center
-                    )
-                    
-                    Spacer(Modifier.height(8.dp))
-                    
-                    Text(
-                        text = "First believer",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-
-            // AdamPoy Card
-            Card(
-                modifier = Modifier.weight(1f),
-                colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFF0d0d0d)
-                ),
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(CircleShape)
-                            .background(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
-                                        Color.Transparent
-                                    )
-                                )
-                            )
-                            .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(R.drawable.adampoy),
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(60.dp)
-                                .clip(CircleShape)
-                        )
-                    }
-                    
-                    Spacer(Modifier.height(12.dp))
-                    
-                    Text(
-                        text = "AdamPoy",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                    
-                    Spacer(Modifier.height(4.dp))
-                    
-                    Text(
-                        text = "Generous Supporter",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        textAlign = TextAlign.Center
-                    )
-                    
-                    Spacer(Modifier.height(8.dp))
-                    
-                    Text(
-                        text = "Supporting the vision",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        // Ways to Support Header
-        Column(
-            modifier = Modifier.padding(horizontal = 4.dp)
-        ) {
-            Text(
-                text = "Ways to Support",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontFamily = FontFamily(Font(R.font.zalando_sans_expanded)),
-                    fontWeight = FontWeight.Bold
-                )
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // Support Options Card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = Color(0xFF0d0d0d)
-            ),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            Column(modifier = Modifier.padding(4.dp)) {
-                BuyMeCoffeeItem(
-                    onClick = { uriHandler.openUri("https://www.buymeacoffee.com/iad1tya") }
-                )
-                
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                )
-                
-                SupportOptionItem(
-                    icon = rememberVectorPainter(Icons.Rounded.Favorite),
-                    title = "Patreon",
-                    subtitle = "Monthly support",
-                    onClick = { uriHandler.openUri("https://patreon.com/iad1tya") },
-                    isLast = false
-                )
-                
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                )
-                
-                SupportOptionItem(
-                    icon = painterResource(R.drawable.upi),
-                    title = "UPI Payment",
-                    subtitle = "Direct payment (India only)",
-                    onClick = { uriHandler.openUri("https://intradeus.github.io/http-protocol-redirector/?r=upi://pay?pa=iad1tya@upi&pn=Aditya%20Yadav&am=&tn=Thank%20You%20so%20much%20for%20this%20support") },
-                    isLast = false
-                )
-                
-                HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                )
-                
-                SupportOptionItem(
-                    icon = rememberVectorPainter(Icons.Rounded.CurrencyBitcoin),
-                    title = "Cryptocurrency",
-                    subtitle = "Bitcoin, Ethereum, Solana",
-                    onClick = { showCryptoDialog = true },
-                    isLast = true
-                )
-            }
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        // Thank You Message Card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = Color(0xFF0d0d0d)
-            ),
-            shape = RoundedCornerShape(20.dp)
-        ) {
+            // Hall of Fame Header
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp)
+                modifier = Modifier.padding(horizontal = 4.dp)
             ) {
                 Text(
-                    text = "Thank You!",
-                    style = MaterialTheme.typography.headlineSmall.copy(
+                    text = "Hall of Fame",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = FontFamily(Font(R.font.zalando_sans_expanded)),
                         fontWeight = FontWeight.Bold
                     ),
+                    color = colorScheme.onBackground,
                 )
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(4.dp))
 
                 Text(
-                    text = "Your support helps keep Wavyn Music free, ad-free, and constantly improving. Every contribution, no matter the size, makes a real difference in bringing high-quality music streaming to everyone.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 24.sp
+                    text = "Special thanks to our amazing supporters",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colorScheme.onSurfaceVariant
                 )
             }
+
+            Spacer(Modifier.height(12.dp))
+
+            // Hall of Fame - Featured Supporters
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SupporterBadgeCard(
+                    initials = "E",
+                    name = "Emagik",
+                    role = "Early Supporter",
+                    note = "First believer",
+                    modifier = Modifier.weight(1f),
+                )
+                SupporterBadgeCard(
+                    initials = "A",
+                    name = "AdamPoy",
+                    role = "Generous Supporter",
+                    note = "Supporting the vision",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Spacer(Modifier.height(24.dp))
+
+            // Ways to Support Header
+            Column(
+                modifier = Modifier.padding(horizontal = 4.dp)
+            ) {
+                Text(
+                    text = "Ways to Support",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = FontFamily(Font(R.font.zalando_sans_expanded)),
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = colorScheme.onBackground,
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // Support Options Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = colorScheme.surfaceContainer
+                ),
+                shape = RoundedCornerShape(20.dp)
+            ) {
+                Column(modifier = Modifier.padding(4.dp)) {
+                    SupportOptionItem(
+                        icon = Icons.Rounded.Star,
+                        title = "Star on GitHub",
+                        subtitle = "Support Wavyn Music on GitHub",
+                        onClick = { uriHandler.openUri("https://github.com/Mannyyy-15/Wavyn-Music") },
+                        isLast = false
+                    )
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = colorScheme.outline.copy(alpha = 0.25f)
+                    )
+
+                    SupportOptionItem(
+                        icon = Icons.Rounded.BugReport,
+                        title = "Report Issues & Ideas",
+                        subtitle = "Help improve the app on GitHub",
+                        onClick = { uriHandler.openUri("https://github.com/Mannyyy-15/Wavyn-Music/issues") },
+                        isLast = true
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
+
+            // Thank You Message Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = colorScheme.surfaceContainer
+                ),
+                shape = RoundedCornerShape(20.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp)
+                ) {
+                    Text(
+                        text = "Thank You!",
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = colorScheme.onSurface,
+                    )
+
+                    Spacer(Modifier.height(16.dp))
+
+                    Text(
+                        text = "Your support helps keep Wavyn Music free, ad-free, and constantly improving. Every star, issue report, and contribution makes a real difference in bringing high-quality music streaming to everyone.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colorScheme.onSurfaceVariant,
+                        lineHeight = 24.sp
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
         }
 
-        Spacer(Modifier.height(16.dp))
-    }
-
-    // Crypto dialogs
-    if (showCryptoDialog) {
-        CryptoSelectionDialog(
-            onDismiss = { showCryptoDialog = false },
-            onCryptoSelected = { crypto ->
-                selectedCrypto = crypto
-                showCryptoDialog = false
-                showCryptoDetailsDialog = true
-            }
-        )
-    }
-
-    if (showCryptoDetailsDialog && selectedCrypto != null) {
-        CryptoDetailsDialog(
-            cryptoType = selectedCrypto!!,
-            context = context,
-            onDismiss = {
-                showCryptoDetailsDialog = false
-                selectedCrypto = null
-            }
-        )
-    }
-
-    Box {
         // Blurred gradient background
         Box(
             modifier = Modifier
@@ -422,16 +247,16 @@ fun SupporterScreen(
                 .background(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f),
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f),
+                            colorScheme.background.copy(alpha = 0.95f),
+                            colorScheme.background.copy(alpha = 0.85f),
                             Color.Transparent
                         )
                     )
                 )
         )
-        
+
         TopAppBar(
-            title = { 
+            title = {
                 Text(
                     text = "Supporter",
                     style = MaterialTheme.typography.titleLarge.copy(
@@ -446,87 +271,102 @@ fun SupporterScreen(
                     onLongClick = navController::backToMain,
                 ) {
                     Icon(
-                        painter = rememberVectorPainter(Icons.AutoMirrored.Rounded.ArrowBack),
-                        contentDescription = null,
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
                     )
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = Color.Transparent,
-                scrolledContainerColor = Color.Transparent
+                scrolledContainerColor = Color.Transparent,
+                titleContentColor = colorScheme.onBackground,
             ),
+            scrollBehavior = scrollBehavior,
             modifier = Modifier.zIndex(11f)
         )
     }
 }
 
 @Composable
-private fun BuyMeCoffeeItem(
-    onClick: () -> Unit
+private fun SupporterBadgeCard(
+    initials: String,
+    name: String,
+    role: String,
+    note: String,
+    modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
+    val colorScheme = MaterialTheme.colorScheme
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(
+            containerColor = colorScheme.surfaceContainer
+        ),
+        shape = RoundedCornerShape(20.dp)
     ) {
-        Card(
-            modifier = Modifier.size(40.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-            ),
-            shape = RoundedCornerShape(50)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(colorScheme.primary.copy(alpha = 0.14f))
+                    .border(2.dp, colorScheme.primary.copy(alpha = 0.45f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Image(
-                    painter = painterResource(R.drawable.bmac),
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp)
+                Text(
+                    text = initials,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = colorScheme.primary,
                 )
             }
-        }
-        
-        Spacer(Modifier.width(16.dp))
-        
-        Column(
-            modifier = Modifier.weight(1f)
-        ) {
+
+            Spacer(Modifier.height(12.dp))
+
             Text(
-                text = "Buy Me a Coffee",
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontWeight = FontWeight.Medium
+                text = name,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold
                 ),
-                color = MaterialTheme.colorScheme.onSurface
+                color = colorScheme.onSurface,
             )
+
+            Spacer(Modifier.height(4.dp))
+
             Text(
-                text = "One-time contribution",
+                text = role,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = colorScheme.primary,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            Text(
+                text = note,
+                style = MaterialTheme.typography.bodySmall,
+                color = colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
         }
-        
-        Icon(
-            painter = rememberVectorPainter(Icons.AutoMirrored.Rounded.NavigateNext),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-            modifier = Modifier.size(20.dp)
-        )
     }
 }
 
 @Composable
 private fun SupportOptionItem(
-    icon: androidx.compose.ui.graphics.painter.Painter,
+    icon: ImageVector,
     title: String,
     subtitle: String,
     onClick: () -> Unit,
     iconTint: Color? = null,
     isLast: Boolean = false
 ) {
+    val colorScheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -537,28 +377,23 @@ private fun SupportOptionItem(
             ),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Card(
-            modifier = Modifier.size(40.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-            ),
-            shape = RoundedCornerShape(50)
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier.size(40.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(27.dp),
-                    tint = iconTint ?: MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+                tint = iconTint ?: colorScheme.onSurface
+            )
         }
-        
+
         Spacer(Modifier.width(16.dp))
-        
+
         Column(
             modifier = Modifier.weight(1f)
         ) {
@@ -567,19 +402,19 @@ private fun SupportOptionItem(
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontWeight = FontWeight.Medium
                 ),
-                color = MaterialTheme.colorScheme.onSurface
+                color = colorScheme.onSurface
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = colorScheme.onSurfaceVariant
             )
         }
-        
+
         Icon(
-            painter = rememberVectorPainter(Icons.AutoMirrored.Rounded.NavigateNext),
+            imageVector = Icons.AutoMirrored.Rounded.NavigateNext,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+            tint = colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
             modifier = Modifier.size(20.dp)
         )
     }

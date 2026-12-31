@@ -127,7 +127,11 @@ constructor(
     private fun isExpectedLyricsMiss(err: Throwable): Boolean {
         val msg = err.message.orEmpty()
         return msg.contains("No lyrics found", ignoreCase = true) ||
+            msg.contains("No lyrics candidate", ignoreCase = true) ||
             msg.contains("Lyrics unavailable", ignoreCase = true) ||
+            msg.contains("FAILED_PRECONDITION", ignoreCase = true) ||
+            msg.contains("failedPrecondition", ignoreCase = true) ||
+            msg.contains("get_transcript", ignoreCase = true) ||
             msg.contains("404") ||
             msg.contains("Not found", ignoreCase = true)
     }

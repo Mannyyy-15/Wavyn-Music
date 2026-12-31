@@ -69,7 +69,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.zIndex
+import androidx.media3.common.Player
+import iad1tya.echo.music.ui.player.LyricClock
+import iad1tya.echo.music.ui.player.LyricClockReading
+import kotlin.math.abs
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.CircularProgressIndicator
 import iad1tya.echo.music.lyrics.LyricsTranslationHelper
@@ -190,6 +195,7 @@ import java.util.Locale
 @SuppressLint("UnusedBoxWithConstraintsScope", "StringFormatInvalid")
 @Composable
 fun Lyrics(
+    // Returns the active scrub preview position in ms, or null during normal playback.
     sliderPositionProvider: () -> Long?,
     modifier: Modifier = Modifier,
     isVisible: Boolean = true,
@@ -688,6 +694,9 @@ fun Lyrics(
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    var isForeground by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -698,13 +707,45 @@ fun Lyrics(
                     initialScrollDone = false
                 }
                 isAppMinimized = true
-            } else if(event == Lifecycle.Event.ON_START) {
+                isForeground = false
+            } else if (event == Lifecycle.Event.ON_START) {
                 isAppMinimized = false
+                isForeground = true
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val isPlaying by playerConnection.isPlaying.collectAsState()
+    var seekDiscontinuity by remember(mediaMetadata?.id, lyrics) { mutableLongStateOf(0L) }
+    val lyricClock = remember(mediaMetadata?.id, lyrics) {
+        LyricClock(playerConnection.player.currentPosition)
+    }
+
+    DisposableEffect(playerConnection.player, mediaMetadata?.id, lyrics) {
+        val listener = object : Player.Listener {
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int,
+            ) {
+                if (
+                    reason == Player.DISCONTINUITY_REASON_SEEK ||
+                    reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT ||
+                    reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION ||
+                    reason == Player.DISCONTINUITY_REASON_REMOVE ||
+                    reason == Player.DISCONTINUITY_REASON_SKIP
+                ) {
+                    seekDiscontinuity++
+                }
+            }
+        }
+        playerConnection.player.addListener(listener)
+        onDispose {
+            playerConnection.player.removeListener(listener)
         }
     }
 
@@ -714,46 +755,125 @@ fun Lyrics(
         selectedIndices.clear()
     }
 
-    LaunchedEffect(lyrics) {
+    // Sync immediately when paused, seeking externally, or lyrics become visible again.
+    LaunchedEffect(lyrics, seekDiscontinuity, isVisible, isForeground, isPlaying) {
         if (lyrics.isNullOrEmpty() || !lyrics.startsWith("[")) {
             currentLineIndex = -1
             return@LaunchedEffect
         }
-        while (isActive) {
-            delay(50)
-            val rawSliderPosition = sliderPositionProvider()
-            val now = System.currentTimeMillis()
-
-            if (rawSliderPosition != null && rawSliderPosition != lastSliderPreviewValue) {
-                lastSliderPreviewValue = rawSliderPosition
-                lastSliderPreviewUpdatedAt = now
+        val player = playerConnection.player
+        val position = player.currentPosition
+        val nowMs = System.nanoTime() / 1_000_000.0
+        val reading = LyricClockReading(
+            positionMs = position,
+            sampledAtMs = nowMs,
+            discontinuity = seekDiscontinuity,
+            isPlaying = isPlaying && player.isPlaying,
+        )
+        if (!isVisible || !isForeground) {
+            lyricClock.observe(reading, nowMs, active = false)?.let { held ->
+                currentPlaybackPosition = held
+                previousObservedPosition = held
+                currentLineIndex = findCurrentLineIndex(lines, held)
+                deferredCurrentLineIndex = currentLineIndex
             }
-            if (rawSliderPosition == null) {
-                lastSliderPreviewValue = Long.MIN_VALUE
-                lastSliderPreviewUpdatedAt = 0L
-            }
-
-            val sliderPosition = rawSliderPosition?.takeIf {
-                lastSliderPreviewUpdatedAt != 0L && (now - lastSliderPreviewUpdatedAt) <= 400L
-            }
-
-            isSeeking = sliderPosition != null
-            val position = sliderPosition ?: playerConnection.player.currentPosition
-            val effectivePosition = position
-
-            // Detect seek jumps (from lyric click, seek slider, or skip controls) and re-enable auto-sync.
-            if (previousObservedPosition != 0L && kotlin.math.abs(effectivePosition - previousObservedPosition) > 1500L) {
+            return@LaunchedEffect
+        }
+        if (!isPlaying) {
+            lyricClock.hold(position, nowMs, seekDiscontinuity, preserveDisplay = false)
+            if (previousObservedPosition != 0L && abs(position - previousObservedPosition) > 1500L) {
                 lastPreviewTime = 0L
                 initialScrollDone = false
             }
-
-            currentPlaybackPosition = effectivePosition
-            previousObservedPosition = effectivePosition
-            currentLineIndex = findCurrentLineIndex(
-                lines,
-                effectivePosition
-            )
+            currentPlaybackPosition = position
+            previousObservedPosition = position
+            currentLineIndex = findCurrentLineIndex(lines, position)
             deferredCurrentLineIndex = currentLineIndex
+        }
+    }
+
+    // Frame-driven lyric clock using BitChord's monotonic steering engine.
+    // Completely paused when lyrics are hidden, app is backgrounded, or playback is paused.
+    LaunchedEffect(lyricClock, lyrics, isVisible, isForeground, isPlaying) {
+        if (lyrics.isNullOrEmpty() || !lyrics.startsWith("[")) {
+            currentLineIndex = -1
+            return@LaunchedEffect
+        }
+        if (!isVisible || !isForeground || !isPlaying) return@LaunchedEffect
+
+        lyricClock.restart()
+        var lastSampleNanos = 0L
+        var lastSampledPos = playerConnection.player.currentPosition
+        var lastSampledAtMs = System.nanoTime() / 1_000_000.0
+        var lastDiscontinuitySeen = seekDiscontinuity
+        val sampleIntervalNanos = 450_000_000L
+        val sameClockNanos = 250_000_000L
+
+        while (isActive) {
+            withFrameNanos { frameNanos ->
+                val systemNanos = System.nanoTime()
+                val alignedNanos = if (abs(systemNanos - frameNanos) < sameClockNanos) frameNanos else systemNanos
+                val nowMs = alignedNanos / 1_000_000.0
+                val nowWallMs = System.currentTimeMillis()
+
+                val rawSliderPosition = sliderPositionProvider()
+                if (rawSliderPosition != null && rawSliderPosition != lastSliderPreviewValue) {
+                    lastSliderPreviewValue = rawSliderPosition
+                    lastSliderPreviewUpdatedAt = nowWallMs
+                }
+                if (rawSliderPosition == null) {
+                    lastSliderPreviewValue = Long.MIN_VALUE
+                    lastSliderPreviewUpdatedAt = 0L
+                }
+                val sliderPosition = rawSliderPosition?.takeIf {
+                    lastSliderPreviewUpdatedAt != 0L && (nowWallMs - lastSliderPreviewUpdatedAt) <= 400L
+                }
+
+                val currentDiscontinuity = seekDiscontinuity
+                val shouldSample =
+                    lastSampleNanos == 0L ||
+                        currentDiscontinuity != lastDiscontinuitySeen ||
+                        (systemNanos - lastSampleNanos) >= sampleIntervalNanos
+
+                if (shouldSample) {
+                    lastSampledPos = playerConnection.player.currentPosition
+                    lastSampledAtMs = System.nanoTime() / 1_000_000.0
+                    lastSampleNanos = systemNanos
+                    lastDiscontinuitySeen = currentDiscontinuity
+                }
+
+                val activelyScrubbing = sliderPosition != null
+                isSeeking = activelyScrubbing
+
+                val effectivePosition = if (sliderPosition != null) {
+                    lyricClock.hold(sliderPosition, nowMs, currentDiscontinuity, preserveDisplay = false)
+                    sliderPosition
+                } else {
+                    val reading = LyricClockReading(
+                        positionMs = lastSampledPos,
+                        sampledAtMs = lastSampledAtMs,
+                        discontinuity = currentDiscontinuity,
+                        isPlaying = playerConnection.player.isPlaying,
+                    )
+                    lyricClock.frame(nowMs, reading)
+                }
+
+                // Detect seek jumps (from lyric click, seek slider, or skip controls) and re-enable auto-sync.
+                if (previousObservedPosition != 0L && abs(effectivePosition - previousObservedPosition) > 1500L) {
+                    lastPreviewTime = 0L
+                    initialScrollDone = false
+                }
+
+                currentPlaybackPosition = effectivePosition
+                previousObservedPosition = effectivePosition
+                val nextIndex = findCurrentLineIndex(lines, effectivePosition)
+                if (nextIndex != currentLineIndex) {
+                    currentLineIndex = nextIndex
+                }
+                if (nextIndex != deferredCurrentLineIndex) {
+                    deferredCurrentLineIndex = nextIndex
+                }
+            }
         }
     }
 

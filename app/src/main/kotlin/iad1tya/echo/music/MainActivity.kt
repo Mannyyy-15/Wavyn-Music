@@ -28,6 +28,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
@@ -94,7 +96,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -117,6 +121,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -182,6 +187,21 @@ import iad1tya.echo.music.constants.UpdateNotificationsEnabledKey
 import iad1tya.echo.music.constants.NavigationBarAnimationSpec
 import iad1tya.echo.music.constants.NavigationBarHeight
 import iad1tya.echo.music.constants.OldNavbarStyleKey
+import iad1tya.echo.music.constants.LiquidGlassEnabledKey
+import iad1tya.echo.music.constants.LiquidGlassPerformanceKey
+import iad1tya.echo.music.ui.component.bitchord.BottomFadeScrim
+import iad1tya.echo.music.ui.component.bitchord.FloatingBarsTapGuard
+import iad1tya.echo.music.ui.component.bitchord.GlassNavTab
+import iad1tya.echo.music.ui.component.bitchord.LocalAppBackdrop
+import iad1tya.echo.music.ui.component.bitchord.LocalLiquidGlassEnabled
+import iad1tya.echo.music.ui.component.bitchord.LocalLiquidGlassPerformance
+import iad1tya.echo.music.ui.component.bitchord.WavynGlassNavBar
+import iad1tya.echo.music.ui.component.bitchord.backdrop.backdrops.layerBackdrop
+import iad1tya.echo.music.ui.component.bitchord.backdrop.backdrops.rememberLayerBackdrop
+import iad1tya.echo.music.ui.component.bitchord.floatingtabbar.rememberFloatingTabBarScrollConnection
+import iad1tya.echo.music.ui.component.bitchord.isGlassSupported
+import iad1tya.echo.music.ui.icons.SfIcons
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import iad1tya.echo.music.constants.OnboardingCompletedKey
 import iad1tya.echo.music.constants.PauseSearchHistoryKey
 import iad1tya.echo.music.constants.SlimFloatingToolbarHeight
@@ -206,7 +226,6 @@ import iad1tya.echo.music.playback.PlayerConnection
 import iad1tya.echo.music.playback.queues.YouTubeQueue
 import iad1tya.echo.music.spotify.SpotifyAuthManager
 import iad1tya.echo.music.ui.component.AccountSettingsDialog
-import iad1tya.echo.music.ui.screens.settings.AccountSettings
 import iad1tya.echo.music.ui.component.AnimatedMeshBackground
 import iad1tya.echo.music.ui.component.AppNavigationBar
 import iad1tya.echo.music.ui.component.BottomSheetMenu
@@ -645,7 +664,15 @@ class MainActivity : ComponentActivity() {
                     val navigationItems = remember { Screens.MainScreens }
                     val (slimNav) = rememberPreference(SlimNavBarKey, defaultValue = false)
                     val (oldNavbarStyle) = rememberPreference(OldNavbarStyleKey, defaultValue = false)
+                    val (liquidGlassEnabled) = rememberPreference(LiquidGlassEnabledKey, defaultValue = true)
+                    val (liquidGlassPerformance) = rememberPreference(LiquidGlassPerformanceKey, defaultValue = false)
                     val useNewMiniPlayerDesign = true
+                    val tabBarScrollConnection = rememberFloatingTabBarScrollConnection()
+                    val glassBackdropBg = if (pureBlack) Color.Black else MaterialTheme.colorScheme.background
+                    val appBackdrop = rememberLayerBackdrop {
+                        drawRect(glassBackdropBg)
+                        drawContent()
+                    }
                     val defaultOpenTab = remember {
                         dataStore[DefaultOpenTabKey].toEnum(defaultValue = NavigationTab.HOME)
                     }
@@ -818,6 +845,7 @@ class MainActivity : ComponentActivity() {
                         !isAmbientMode &&
                         !isSettingsScreen &&
                         !isListenTogetherScreen
+                    val useBitChordGlassBar = liquidGlassEnabled && isGlassSupported() && !oldNavbarStyle && !showRail
                     val floatingBarsBottomPadding = 0.dp
                     val navVisibleHeight = if (slimNav) 64.dp else 74.dp
 
@@ -833,11 +861,36 @@ class MainActivity : ComponentActivity() {
                         rememberBottomSheetState(
                             dismissedBound = 0.dp,
                             collapsedBound =
-                                bottomInset +
-                                    (if (!showRail && shouldShowNavigationBar) (navVisibleHeight + MiniPlayerBottomSpacing) else 0.dp) +
-                                    (if (shouldShowMiniPlayer) MiniPlayerHeight else 0.dp),
+                                if (useBitChordGlassBar) {
+                                    // Glass navbar hosts the docked now-playing controls itself;
+                                    // collapse the sheet to 0.dp so no invisible hitbox covers the bar.
+                                    0.dp
+                                } else {
+                                    bottomInset +
+                                        (if (!showRail && shouldShowNavigationBar) (navVisibleHeight + MiniPlayerBottomSpacing) else 0.dp) +
+                                        (if (shouldShowMiniPlayer) MiniPlayerHeight else 0.dp)
+                                },
                             expandedBound = maxHeight,
                         )
+
+                    val recordGlassBackdrop by remember(
+                        useBitChordGlassBar,
+                        isAmbientMode,
+                        isWrappedScreen,
+                        isSettingsScreen,
+                        isListenTogetherScreen,
+                        playerBottomSheetState,
+                    ) {
+                        derivedStateOf {
+                            useBitChordGlassBar &&
+                                !isAmbientMode &&
+                                !isWrappedScreen &&
+                                !isSettingsScreen &&
+                                !isListenTogetherScreen &&
+                                navigationBarHeight > 0.dp &&
+                                playerBottomSheetState.progress < 0.99f
+                        }
+                    }
 
                     val getNavPadding: () -> Dp = remember(shouldShowNavigationBar, showRail, navVisibleHeight) {
                         {
@@ -868,6 +921,8 @@ class MainActivity : ComponentActivity() {
                         bottomInset,
                         shouldShowNavigationBar,
                         usesTopBarInset,
+                        useBitChordGlassBar,
+                        currentMediaMetadata != null,
                         playerBottomSheetState.isDismissed,
                         showRail,
                         shouldShowMiniPlayer,
@@ -877,7 +932,10 @@ class MainActivity : ComponentActivity() {
                         if (shouldShowNavigationBar && !showRail) {
                             bottom += navVisibleHeight
                         }
-                        if (!playerBottomSheetState.isDismissed && shouldShowMiniPlayer) {
+                        val showMiniPlayerInset =
+                            shouldShowMiniPlayer &&
+                                (if (useBitChordGlassBar) currentMediaMetadata != null else !playerBottomSheetState.isDismissed)
+                        if (showMiniPlayerInset) {
                             bottom += MiniPlayerHeight + MiniPlayerBottomSpacing
                         }
                         windowsInsets
@@ -1037,13 +1095,6 @@ class MainActivity : ComponentActivity() {
                             Screens.Library.route -> R.string.filter_library
                             else -> null
                         }
-                    }
-
-                    var showAccountSidebar by rememberSaveable { mutableStateOf(false) }
-
-                    BackHandler(enabled = showAccountSidebar) {
-                        showAccountSidebar = false
-                        homeViewModel.refresh()
                     }
 
                     val baseBg = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainer
@@ -1207,7 +1258,7 @@ class MainActivity : ComponentActivity() {
                                                                     shape = CircleShape
                                                                 )
                                                                 .clickable {
-                                                                    showAccountSidebar = true
+                                                                    navController.navigate("settings")
                                                                 },
                                                             contentAlignment = Alignment.Center
                                                         ) {
@@ -1396,7 +1447,16 @@ class MainActivity : ComponentActivity() {
                                             modifier =
                                             Modifier
                                                 .fillMaxSize()
-                                                .padding(bottom = if (!playerBottomSheetState.isDismissed && shouldShowMiniPlayer) MiniPlayerHeight else 0.dp)
+                                                .padding(
+                                                    bottom = if (
+                                                        shouldShowMiniPlayer &&
+                                                        (if (useBitChordGlassBar) currentMediaMetadata != null else !playerBottomSheetState.isDismissed)
+                                                    ) {
+                                                        MiniPlayerHeight
+                                                    } else {
+                                                        0.dp
+                                                    }
+                                                )
                                                 .navigationBarsPadding(),
                                         ) { searchSource ->
                                             when (searchSource) {
@@ -1442,9 +1502,101 @@ class MainActivity : ComponentActivity() {
                                             BottomSheetPlayer(
                                                 state = playerBottomSheetState,
                                                 navController = navController,
-                                                pureBlack = pureBlack
+                                                pureBlack = pureBlack,
+                                                showMiniPlayer = !useBitChordGlassBar,
                                             )
                                             val navSlideDistance = bottomInset + navVisibleHeight
+                                            if (useBitChordGlassBar) {
+                                                val glassMediaMetadata = playerConnection?.mediaMetadata?.collectAsState()?.value
+                                                val glassIsPlaying = playerConnection?.isPlaying?.collectAsState()?.value == true
+                                                val glassPlaybackState = playerConnection?.playbackState?.collectAsState()?.value
+                                                val glassIsLoading = glassPlaybackState == Player.STATE_BUFFERING
+                                                // BitChord order: Search last so it becomes the standalone right circle when folded inline
+                                                val glassTabs = remember {
+                                                    listOf(
+                                                        GlassNavTab("Home", SfIcons.LibraryMusic, Screens.Home.route),
+                                                        GlassNavTab("Party", SfIcons.Groups, Screens.Party.route),
+                                                        GlassNavTab("Library", SfIcons.PlaylistPlay, Screens.Library.route),
+                                                        GlassNavTab("Search", SfIcons.Search, Screens.Search.route),
+                                                    )
+                                                }
+                                                val currentRoute = navBackStackEntry?.destination?.route.orEmpty()
+                                                val selectedGlassIndex = remember(currentRoute, glassTabs) {
+                                                    when {
+                                                        currentRoute.startsWith(Screens.Search.route) -> 3
+                                                        libraryHierarchy.any {
+                                                            if (it.contains("/{")) currentRoute.startsWith(it.substringBefore("/{"))
+                                                            else currentRoute == it
+                                                        } -> 2
+                                                        currentRoute == Screens.Party.route -> 1
+                                                        else -> 0
+                                                    }
+                                                }
+                                                val floatingBarsHeight = remember { mutableIntStateOf(0) }
+                                                val playerProgress = playerBottomSheetState.progress.coerceIn(0f, 1f)
+                                                if (navigationBarHeight > 0.dp && playerProgress < 0.99f) {
+                                                    CompositionLocalProvider(
+                                                        LocalLiquidGlassEnabled provides true,
+                                                        LocalAppBackdrop provides appBackdrop,
+                                                        LocalLiquidGlassPerformance provides liquidGlassPerformance,
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .align(Alignment.BottomCenter)
+                                                                .fillMaxWidth()
+                                                                .graphicsLayer {
+                                                                    alpha = (1f - playerProgress * 1.4f).coerceIn(0f, 1f)
+                                                                    translationY = playerProgress * size.height * 0.6f
+                                                                },
+                                                        ) {
+                                                            BottomFadeScrim(
+                                                                withMiniPlayer = glassMediaMetadata != null,
+                                                                pageColor = glassBackdropBg,
+                                                                modifier = Modifier.align(Alignment.BottomCenter),
+                                                            )
+                                                            if (playerProgress < 0.05f) {
+                                                                FloatingBarsTapGuard(
+                                                                    barsHeight = { floatingBarsHeight.intValue },
+                                                                    modifier = Modifier.align(Alignment.BottomCenter),
+                                                                )
+                                                            }
+                                                            WavynGlassNavBar(
+                                                                tabs = glassTabs,
+                                                                selectedIndex = selectedGlassIndex,
+                                                                onTabSelected = { idx ->
+                                                                    val route = glassTabs[idx].route
+                                                                    if (currentRoute == Screens.Search.route && route != Screens.Search.route) {
+                                                                        onActiveChange(false)
+                                                                    }
+                                                                    navigateToTopLevel(route)
+                                                                },
+                                                                onActiveTabTap = {
+                                                                    navController.currentBackStackEntry?.savedStateHandle?.set("scrollToTop", true)
+                                                                    coroutineScope.launch {
+                                                                        searchBarScrollBehavior.state.resetHeightOffset()
+                                                                    }
+                                                                },
+                                                                scrollConnection = tabBarScrollConnection,
+                                                                mediaMetadata = glassMediaMetadata,
+                                                                isPlaying = glassIsPlaying,
+                                                                isLoading = glassIsLoading,
+                                                                onPlayPause = {
+                                                                    playerConnection?.player?.let { p ->
+                                                                        if (p.isPlaying) p.pause() else p.play()
+                                                                    }
+                                                                },
+                                                                onNext = { playerConnection?.seekToNext() },
+                                                                onPrevious = { playerConnection?.seekToPrevious() },
+                                                                onExpand = { playerBottomSheetState.expandSoft() },
+                                                                modifier = Modifier
+                                                                    .align(Alignment.BottomCenter)
+                                                                    .widthIn(max = 520.dp)
+                                                                    .onSizeChanged { floatingBarsHeight.intValue = it.height },
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            } else {
                                             Box(
                                                 modifier = Modifier
                                                     .background(insetBg)
@@ -1564,6 +1716,7 @@ class MainActivity : ComponentActivity() {
                                                     )
                                                 }
                                             }
+                                            }
                                         }
                                     } else {
                                         BottomSheetPlayer(
@@ -1655,7 +1808,15 @@ class MainActivity : ComponentActivity() {
                                         Spacer(modifier = Modifier.weight(1f))
                                     }
                                 }
-                                Box(Modifier.weight(1f)) {
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .nestedScroll(tabBarScrollConnection)
+                                        .then(
+                                            if (recordGlassBackdrop) Modifier.layerBackdrop(appBackdrop)
+                                            else Modifier
+                                        )
+                                ) {
                                     // NavHost with smooth animations
                                     NavHost(
                                         navController = navController,
@@ -1669,24 +1830,10 @@ class MainActivity : ComponentActivity() {
                                             if (targetState.destination.route == "ambient_mode") {
                                                 fadeIn(animationSpec = tween(400, easing = LinearEasing))
                                             } else {
-                                                val initialIndex = navigationItems.indexOfFirst { it.route == initialState.destination.route }
-                                                val targetIndex = navigationItems.indexOfFirst { it.route == targetState.destination.route }
-
-                                                if (initialIndex != -1 && targetIndex != -1) {
-                                                    val direction = if (targetIndex > initialIndex) {
-                                                        AnimatedContentTransitionScope.SlideDirection.Left
-                                                    } else {
-                                                        AnimatedContentTransitionScope.SlideDirection.Right
-                                                    }
-                                                    slideIntoContainer(
-                                                        towards = direction,
-                                                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
-                                                    )
-                                                } else {
-                                                    fadeIn(tween(250)) + slideInHorizontally(
-                                                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
-                                                    ) { it / 2 }
-                                                }
+                                                val isTabSwap =
+                                                    navigationItems.any { it.route == initialState.destination.route } &&
+                                                        navigationItems.any { it.route == targetState.destination.route }
+                                                if (isTabSwap) EnterTransition.None else fadeIn(tween(180))
                                             }
                                         },
                                         // Exit Transition
@@ -1694,24 +1841,10 @@ class MainActivity : ComponentActivity() {
                                             if (initialState.destination.route == "ambient_mode") {
                                                 fadeOut(animationSpec = tween(400, easing = LinearEasing))
                                             } else {
-                                                val initialIndex = navigationItems.indexOfFirst { it.route == initialState.destination.route }
-                                                val targetIndex = navigationItems.indexOfFirst { it.route == targetState.destination.route }
-
-                                                if (initialIndex != -1 && targetIndex != -1) {
-                                                    val direction = if (targetIndex > initialIndex) {
-                                                        AnimatedContentTransitionScope.SlideDirection.Left
-                                                    } else {
-                                                        AnimatedContentTransitionScope.SlideDirection.Right
-                                                    }
-                                                    slideOutOfContainer(
-                                                        towards = direction,
-                                                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
-                                                    )
-                                                } else {
-                                                    fadeOut(tween(250)) + slideOutHorizontally(
-                                                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
-                                                    ) { -it / 2 }
-                                                }
+                                                val isTabSwap =
+                                                    navigationItems.any { it.route == initialState.destination.route } &&
+                                                        navigationItems.any { it.route == targetState.destination.route }
+                                                if (isTabSwap) ExitTransition.None else fadeOut(tween(180))
                                             }
                                         },
                                         // Pop Enter Transition
@@ -1719,24 +1852,10 @@ class MainActivity : ComponentActivity() {
                                             if (targetState.destination.route == "ambient_mode") {
                                                 fadeIn(animationSpec = tween(400, easing = LinearEasing))
                                             } else {
-                                                val initialIndex = navigationItems.indexOfFirst { it.route == initialState.destination.route }
-                                                val targetIndex = navigationItems.indexOfFirst { it.route == targetState.destination.route }
-
-                                                if (initialIndex != -1 && targetIndex != -1) {
-                                                    val direction = if (targetIndex > initialIndex) {
-                                                        AnimatedContentTransitionScope.SlideDirection.Left
-                                                    } else {
-                                                        AnimatedContentTransitionScope.SlideDirection.Right
-                                                    }
-                                                    slideIntoContainer(
-                                                        towards = direction,
-                                                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
-                                                    )
-                                                } else {
-                                                    fadeIn(tween(250)) + slideInHorizontally(
-                                                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
-                                                    ) { -it / 2 }
-                                                }
+                                                val isTabSwap =
+                                                    navigationItems.any { it.route == initialState.destination.route } &&
+                                                        navigationItems.any { it.route == targetState.destination.route }
+                                                if (isTabSwap) EnterTransition.None else fadeIn(tween(180))
                                             }
                                         },
                                         // Pop Exit Transition
@@ -1744,24 +1863,10 @@ class MainActivity : ComponentActivity() {
                                             if (initialState.destination.route == "ambient_mode") {
                                                 fadeOut(animationSpec = tween(400, easing = LinearEasing))
                                             } else {
-                                                val initialIndex = navigationItems.indexOfFirst { it.route == initialState.destination.route }
-                                                val targetIndex = navigationItems.indexOfFirst { it.route == targetState.destination.route }
-
-                                                if (initialIndex != -1 && targetIndex != -1) {
-                                                    val direction = if (targetIndex > initialIndex) {
-                                                        AnimatedContentTransitionScope.SlideDirection.Left
-                                                    } else {
-                                                        AnimatedContentTransitionScope.SlideDirection.Right
-                                                    }
-                                                    slideOutOfContainer(
-                                                        towards = direction,
-                                                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
-                                                    )
-                                                } else {
-                                                    fadeOut(tween(250)) + slideOutHorizontally(
-                                                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
-                                                    ) { it / 2 }
-                                                }
+                                                val isTabSwap =
+                                                    navigationItems.any { it.route == initialState.destination.route } &&
+                                                        navigationItems.any { it.route == targetState.destination.route }
+                                                if (isTabSwap) ExitTransition.None else fadeOut(tween(180))
                                             }
                                         },
                                         modifier = Modifier.nestedScroll(
@@ -1803,69 +1908,6 @@ class MainActivity : ComponentActivity() {
                                 state = LocalBottomSheetPageState.current,
                                 modifier = Modifier.align(Alignment.BottomCenter)
                             )
-                        }
-
-                        // Account Sidebar Scrim Backdrop
-                        AnimatedVisibility(
-                            visible = showAccountSidebar,
-                            enter = fadeIn(animationSpec = tween(durationMillis = 250)),
-                            exit = fadeOut(animationSpec = tween(durationMillis = 200)),
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .zIndex(99f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.55f))
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) {
-                                        showAccountSidebar = false
-                                        homeViewModel.refresh()
-                                    }
-                            )
-                        }
-
-                        // Account Sidebar (Sliding Drawer from Right)
-                        AnimatedVisibility(
-                            visible = showAccountSidebar,
-                            enter = slideInHorizontally(
-                                initialOffsetX = { fullWidth -> fullWidth },
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = Spring.StiffnessMediumLow
-                                )
-                            ),
-                            exit = slideOutHorizontally(
-                                targetOffsetX = { fullWidth -> fullWidth },
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = Spring.StiffnessMedium
-                                )
-                            ),
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .zIndex(100f)
-                        ) {
-                            Surface(
-                                modifier = Modifier.fillMaxSize(),
-                                color = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainer,
-                                tonalElevation = 6.dp
-                            ) {
-                                AccountSettings(
-                                    navController = navController,
-                                    onClose = {
-                                        showAccountSidebar = false
-                                        homeViewModel.refresh()
-                                    },
-                                    latestVersionName = latestVersionName,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .windowInsetsPadding(WindowInsets.systemBars)
-                                )
-                            }
                         }
 
                         sharedSong?.let { song ->

@@ -229,6 +229,7 @@ fun BottomSheetPlayer(
     navController: NavController,
     modifier: Modifier = Modifier,
     pureBlack: Boolean,
+    showMiniPlayer: Boolean = true,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -799,11 +800,13 @@ fun BottomSheetPlayer(
             playerConnection.player.clearMediaItems()
         },
         collapsedContent = {
-            MiniPlayer(
-                position = position,
-                duration = duration,
-                pureBlack = pureBlack,
-            )
+            if (showMiniPlayer) {
+                MiniPlayer(
+                    position = position,
+                    duration = duration,
+                    pureBlack = pureBlack,
+                )
+            }
         },
     ) {
         val controlsContent: @Composable ColumnScope.(MediaMetadata) -> Unit = { mediaMetadata ->
@@ -1818,12 +1821,22 @@ fun BottomSheetPlayer(
                                 InlineLyricsView(
                                     mediaMetadata = mediaMetadata,
                                     showLyrics = showLyrics,
-                                    positionProvider = { sliderPosition ?: position }
+                                    sliderPositionProvider = { sliderPosition }
                                 )
                             } else {
                                 Thumbnail(
                                     sliderPositionProvider = { sliderPosition },
-                                    modifier = Modifier.nestedScroll(state.preUpPostDownNestedScrollConnection),
+                                    modifier = Modifier
+                                        .nestedScroll(state.preUpPostDownNestedScrollConnection)
+                                        .graphicsLayer {
+                                            val p = state.progress.coerceIn(0f, 1f)
+                                            val eased = p * p * (3f - 2f * p)
+                                            val s = 0.86f + 0.14f * eased
+                                            scaleX = s
+                                            scaleY = s
+                                            alpha = (eased * 1.15f).coerceIn(0f, 1f)
+                                            translationY = (1f - eased) * 56f
+                                        },
                                     isPlayerExpanded = state.isExpanded,
                                     dominantColor = gradientColors.getOrElse(0) { MaterialTheme.colorScheme.onSurface },
                                     secondaryColor = gradientColors.getOrElse(1) { MaterialTheme.colorScheme.secondary },
@@ -1870,7 +1883,7 @@ fun BottomSheetPlayer(
                                     InlineLyricsView(
                                         mediaMetadata = mediaMetadata,
                                         showLyrics = showLyrics,
-                                        positionProvider = { sliderPosition ?: position }
+                                        sliderPositionProvider = { sliderPosition }
                                     )
                                 } else {
                                     Thumbnail(
@@ -2980,7 +2993,7 @@ fun BottomSheetPlayer(
 fun InlineLyricsView(
     mediaMetadata: MediaMetadata?,
     showLyrics: Boolean,
-    positionProvider: () -> Long
+    sliderPositionProvider: () -> Long?
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val currentLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
@@ -3032,7 +3045,7 @@ fun InlineLyricsView(
             }
             else -> {
                 Lyrics(
-                    sliderPositionProvider = { positionProvider() },
+                    sliderPositionProvider = sliderPositionProvider,
                     modifier = Modifier.padding(horizontal = 24.dp),
                     isVisible = showLyrics
                 )
