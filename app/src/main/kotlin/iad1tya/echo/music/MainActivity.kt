@@ -200,6 +200,9 @@ import iad1tya.echo.music.ui.component.bitchord.backdrop.backdrops.layerBackdrop
 import iad1tya.echo.music.ui.component.bitchord.backdrop.backdrops.rememberLayerBackdrop
 import iad1tya.echo.music.ui.component.bitchord.floatingtabbar.rememberFloatingTabBarScrollConnection
 import iad1tya.echo.music.ui.component.bitchord.isGlassSupported
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Groups
+import iad1tya.echo.music.ui.icons.BitChordIcons
 import iad1tya.echo.music.ui.icons.SfIcons
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import iad1tya.echo.music.constants.OnboardingCompletedKey
@@ -1514,10 +1517,10 @@ class MainActivity : ComponentActivity() {
                                                 // BitChord order: Search last so it becomes the standalone right circle when folded inline
                                                 val glassTabs = remember {
                                                     listOf(
-                                                        GlassNavTab("Home", SfIcons.LibraryMusic, Screens.Home.route),
-                                                        GlassNavTab("Party", SfIcons.Groups, Screens.Party.route),
-                                                        GlassNavTab("Library", SfIcons.PlaylistPlay, Screens.Library.route),
-                                                        GlassNavTab("Search", SfIcons.Search, Screens.Search.route),
+                                                        GlassNavTab("Home", BitChordIcons.Home, Screens.Home.route),
+                                                        GlassNavTab("Party", Icons.Rounded.Groups, Screens.Party.route),
+                                                        GlassNavTab("Library", BitChordIcons.TabLibrary, Screens.Library.route),
+                                                        GlassNavTab("Search", BitChordIcons.TabSearch, Screens.Search.route),
                                                     )
                                                 }
                                                 val currentRoute = navBackStackEntry?.destination?.route.orEmpty()

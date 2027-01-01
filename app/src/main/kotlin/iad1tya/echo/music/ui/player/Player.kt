@@ -187,6 +187,9 @@ import iad1tya.echo.music.LocalDatabase
 import iad1tya.echo.music.db.entities.LyricsEntity
 import iad1tya.echo.music.ui.menu.LyricsMenu
 import iad1tya.echo.music.ui.menu.PlayerMenu
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MoreHoriz
+import iad1tya.echo.music.bestpart.BestPartPill
 import iad1tya.echo.music.ui.icons.BitChordIcons
 import iad1tya.echo.music.playback.ExoDownloadService
 import androidx.compose.material3.CircularProgressIndicator
@@ -244,7 +247,7 @@ fun BottomSheetPlayer(
 
     val useNewPlayerDesign by rememberPreference(
         key = UseNewPlayerDesignKey,
-        defaultValue = false
+        defaultValue = true
     )
     val playerBackground by rememberEnumPreference(
         key = PlayerBackgroundStyleKey,
@@ -290,7 +293,7 @@ fun BottomSheetPlayer(
     val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
     val canSkipNext by playerConnection.canSkipNext.collectAsState()
-    val sliderStyle by rememberEnumPreference(SliderStyleKey, SliderStyle.SQUIGGLY)
+    val sliderStyle by rememberEnumPreference(SliderStyleKey, SliderStyle.DEFAULT)
 
     var position by rememberSaveable(playbackState) {
         mutableLongStateOf(playerConnection.player.currentPosition)
@@ -821,6 +824,26 @@ fun BottomSheetPlayer(
             )
 
 
+
+            if (!showInlineLyrics) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                ) {
+                    BestPartPill(
+                        mediaMetadata = mediaMetadata,
+                        currentPositionMs = { playerConnection.player.currentPosition },
+                        onSeek = { targetMs ->
+                            playerConnection.player.seekTo(targetMs)
+                            position = targetMs
+                        },
+                        containerColor = Color.White.copy(alpha = 0.16f),
+                        contentColor = TextBackgroundColor,
+                    )
+                }
+            }
 
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1354,10 +1377,11 @@ fun BottomSheetPlayer(
                                     }
                                 },
                         ) {
-                            Image(
-                                painter = painterResource(R.drawable.more_vert),
+                            Icon(
+                                imageVector = Icons.Rounded.MoreHoriz,
                                 contentDescription = "More options",
-                                colorFilter = ColorFilter.tint(moreIconTint),
+                                tint = moreIconTint,
+                                modifier = Modifier.size(24.dp),
                             )
                         }
                     }
@@ -1604,7 +1628,7 @@ fun BottomSheetPlayer(
                                 .graphicsLayer(scaleX = prevBounceScale, scaleY = prevBounceScale)
                         ) {
                             Image(
-                                painter = painterResource(R.drawable.skip_previous),
+                                painter = painterResource(R.drawable.ic_player_previous),
                                 contentDescription = "Previous",
                                 colorFilter = ColorFilter.tint(TextBackgroundColor),
                                 modifier = Modifier.size(width = skipSize, height = skipSize * 0.85f)
@@ -1641,8 +1665,8 @@ fun BottomSheetPlayer(
                                     painter = painterResource(
                                         when {
                                             playbackState == STATE_ENDED -> R.drawable.replay
-                                            isPlaying -> R.drawable.pause
-                                            else -> R.drawable.play
+                                            isPlaying -> R.drawable.ic_player_pause
+                                            else -> R.drawable.ic_player_play
                                         }
                                     ),
                                     contentDescription = null,
@@ -1667,7 +1691,7 @@ fun BottomSheetPlayer(
                                 .graphicsLayer(scaleX = nextBounceScale, scaleY = nextBounceScale)
                         ) {
                             Image(
-                                painter = painterResource(R.drawable.skip_next),
+                                painter = painterResource(R.drawable.ic_player_next),
                                 contentDescription = "Next",
                                 colorFilter = ColorFilter.tint(TextBackgroundColor),
                                 modifier = Modifier.size(width = skipSize, height = skipSize * 0.85f)
@@ -1857,15 +1881,11 @@ fun BottomSheetPlayer(
                             playerConnection.player.toggleRepeatMode()
                         },
                 ) {
-                    Image(
-                        painter = painterResource(
-                            if (repeatMode == Player.REPEAT_MODE_ONE) R.drawable.repeat_one else R.drawable.repeat
-                        ),
+                    Icon(
+                        imageVector = if (repeatMode == Player.REPEAT_MODE_ONE) BitChordIcons.QueueRepeatOne else BitChordIcons.QueueRepeat,
                         contentDescription = "Repeat mode",
-                        colorFilter = ColorFilter.tint(
-                            if (repeatMode != Player.REPEAT_MODE_OFF) activeTint else inactiveTint
-                        ),
-                        modifier = Modifier.size(22.dp),
+                        tint = if (repeatMode != Player.REPEAT_MODE_OFF) activeTint else inactiveTint,
+                        modifier = Modifier.size(24.dp),
                     )
                 }
 
@@ -1880,13 +1900,11 @@ fun BottomSheetPlayer(
                             showInlineLyrics = !showInlineLyrics
                         },
                 ) {
-                    Image(
-                        painter = painterResource(R.drawable.lyrics),
+                    Icon(
+                        imageVector = BitChordIcons.LyricsQuote,
                         contentDescription = "Lyrics",
-                        colorFilter = ColorFilter.tint(
-                            if (showInlineLyrics) activeTint else inactiveTint
-                        ),
-                        modifier = Modifier.size(22.dp),
+                        tint = if (showInlineLyrics) activeTint else inactiveTint,
+                        modifier = Modifier.size(25.dp),
                     )
                 }
 
@@ -1901,13 +1919,11 @@ fun BottomSheetPlayer(
                             if (queueSheetState.isExpanded) queueSheetState.collapseSoft() else queueSheetState.expandSoft()
                         },
                 ) {
-                    Image(
-                        painter = painterResource(R.drawable.queue_music),
+                    Icon(
+                        imageVector = BitChordIcons.Queue,
                         contentDescription = "Queue",
-                        colorFilter = ColorFilter.tint(
-                            if (queueSheetState.isExpanded) activeTint else inactiveTint
-                        ),
-                        modifier = Modifier.size(22.dp),
+                        tint = if (queueSheetState.isExpanded) activeTint else inactiveTint,
+                        modifier = Modifier.size(25.dp),
                     )
                 }
             }
