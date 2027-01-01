@@ -46,6 +46,9 @@ import iad1tya.echo.music.utils.SyncUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -417,117 +420,146 @@ class HomeViewModel @Inject constructor(
                 keepListening.value = nextKeepListening
             }
 
-            if (YouTube.cookie != null) {
-                YouTube.library("FEmusic_liked_playlists").completed().onSuccess {
-                    accountPlaylists.value = it.items.filterIsInstance<PlaylistItem>().filterNot { it.id == "SE" }
-                }.onFailure {
-                    reportException(it)
-                }
-            }
+            // Emit local items immediately before any network round-trip starts.
+            allLocalItems.value = (quickPicks.value.orEmpty() + forgottenFavorites.value.orEmpty() + keepListening.value.orEmpty())
+                .filter { it is Song || it is Album }
 
-            // Mix very recent artists (last 48h) with 28-day top artists for "More like..."
-            val artistRecSeedsRecent = recentYouTubeArtists
-                .shuffled(Random(seed + 6))
-                .take(2)
-            val artistRecSeedIds = artistRecSeedsRecent.map { it.id }.toSet()
-            val artistRecSeedsTop = topYouTubeArtists
-                .filter { it.id !in artistRecSeedIds }
-                .shuffled(Random(seed + 8))
-                .take((3 - artistRecSeedsRecent.size).coerceAtLeast(0))
-            val artistRecommendations = (artistRecSeedsRecent + artistRecSeedsTop)
-                .mapIndexedNotNull { idx, artist ->
-                    val items = mutableListOf<YTItem>()
-                    YouTube.artist(artist.id).onSuccess { page ->
-                        items += page.sections.getOrNull(page.sections.size - 2)?.items.orEmpty()
-                        items += page.sections.lastOrNull()?.items.orEmpty()
-                    }
-                    val chosen = filterRecommendationItems(
-                        items = items,
-                        hideExplicit = hideExplicit,
-                        hideVideoSongs = hideVideoSongs,
-                        hideYoutubeShorts = hideYoutubeShorts,
-                        seed = seed + 10 + idx,
-                    ).ifEmpty { return@mapIndexedNotNull null }
-                    SimilarRecommendation(
-                        title = artist,
-                        items = chosen
-                    )
-                }
-
-            val onboardingRecommendations = if (artistRecommendations.size < 2) {
-                buildOnboardingRecommendations(
-                    existingArtistIds = artistRecommendations.map { it.title.id }.toSet(),
-                    neededCount = 2 - artistRecommendations.size,
-                    hideExplicit = hideExplicit,
-                    hideVideoSongs = hideVideoSongs,
-                    hideYoutubeShorts = hideYoutubeShorts,
-                    seed = seed,
-                )
-            } else {
-                emptyList()
-            }
-
-            // Mix very recent songs (last 48h) with 28-day top songs for "More like..."
-            val songRecSeedsRecent = recentSongs
-                .shuffled(Random(seed + 11))
-                .take(2)
-            val songRecSeedIds = songRecSeedsRecent.map { it.id }.toSet()
-            val songRecSeedsTop = database.mostPlayedSongs(fromTimeStamp, limit = 20, offset = 0).first()
-                .filter { it.album != null && it.id !in songRecSeedIds }
-                .distinctBy { it.id }
-                .shuffled(Random(seed + 12))
-                .take((3 - songRecSeedsRecent.size).coerceAtLeast(0))
-            val songRecommendations = (songRecSeedsRecent + songRecSeedsTop)
-                .mapIndexedNotNull { idx, song ->
-                    val endpoint = YouTube.next(WatchEndpoint(videoId = song.id)).getOrNull()?.relatedEndpoint ?: return@mapIndexedNotNull null
-                    val page = YouTube.related(endpoint).getOrNull() ?: return@mapIndexedNotNull null
-                    val combined = (page.songs.shuffled(Random(seed + 20 + idx)).take(8) +
-                            page.albums.shuffled(Random(seed + 21 + idx)).take(4) +
-                            page.artists.shuffled(Random(seed + 22 + idx)).take(4) +
-                            page.playlists.shuffled(Random(seed + 23 + idx)).take(4))
-                        .filterExplicit(hideExplicit)
-                        .filterVideoSongs(hideVideoSongs)
-                        .filterYoutubeShorts(hideYoutubeShorts)
-                        .distinctBy { it.id }
-                    val withThumbnails = combined.filter { !it.thumbnail.isNullOrBlank() }
-                    val chosen = (if (withThumbnails.isNotEmpty()) withThumbnails else combined)
-                        .shuffled(Random(seed + 24 + idx))
-                        .ifEmpty { return@mapIndexedNotNull null }
-                    SimilarRecommendation(
-                        title = song,
-                        items = chosen
-                    )
-                }
-
-            val nextSimilar = (artistRecommendations + onboardingRecommendations + songRecommendations)
-                .distinctBy { it.title.id }
-                .shuffled(Random(seed + 30))
-            if (nextSimilar.isNotEmpty() || similarRecommendations.value == null) {
-                similarRecommendations.value = nextSimilar
-            }
-
-            YouTube.home().onSuccess { page ->
-                homePage.value = page.copy(
-                    chips = page.chips?.sortedWith(compareBy { chip ->
-                        when {
-                            chip.title.contains("Podcast", ignoreCase = true) -> 0
-                            else -> 1
+            // Fan out all independent YouTube network calls in parallel so playlists
+            // and Home sections render immediately instead of waiting on ~15 sequential calls.
+            coroutineScope {
+                val playlistsJob = launch(Dispatchers.IO) {
+                    if (YouTube.cookie != null) {
+                        YouTube.library("FEmusic_liked_playlists").completed().onSuccess {
+                            accountPlaylists.value = it.items.filterIsInstance<PlaylistItem>().filterNot { it.id == "SE" }
+                        }.onFailure {
+                            reportException(it)
                         }
-                    }),
-                    sections = page.sections.map { section ->
-                        section.copy(items = section.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts))
                     }
-                )
-            }.onFailure {
-                reportException(it)
-            }
+                }
 
-            YouTube.explore().onSuccess { page ->
-                explorePage.value = page.copy(
-                    newReleaseAlbums = page.newReleaseAlbums.filterExplicit(hideExplicit)
-                )
-            }.onFailure {
-                reportException(it)
+                val homeJob = launch(Dispatchers.IO) {
+                    YouTube.home().onSuccess { page ->
+                        homePage.value = page.copy(
+                            chips = page.chips?.sortedWith(compareBy { chip ->
+                                when {
+                                    chip.title.contains("Podcast", ignoreCase = true) -> 0
+                                    else -> 1
+                                }
+                            }),
+                            sections = page.sections.map { section ->
+                                section.copy(
+                                    items = section.items
+                                        .filterExplicit(hideExplicit)
+                                        .filterVideoSongs(hideVideoSongs)
+                                        .filterYoutubeShorts(hideYoutubeShorts)
+                                )
+                            }
+                        )
+                    }.onFailure {
+                        reportException(it)
+                    }
+                }
+
+                val exploreJob = launch(Dispatchers.IO) {
+                    YouTube.explore().onSuccess { page ->
+                        explorePage.value = page.copy(
+                            newReleaseAlbums = page.newReleaseAlbums.filterExplicit(hideExplicit)
+                        )
+                    }.onFailure {
+                        reportException(it)
+                    }
+                }
+
+                val similarJob = launch(Dispatchers.IO) {
+                    // Mix very recent artists (last 48h) with 28-day top artists for "More like..."
+                    val artistRecSeedsRecent = recentYouTubeArtists
+                        .shuffled(Random(seed + 6))
+                        .take(2)
+                    val artistRecSeedIds = artistRecSeedsRecent.map { it.id }.toSet()
+                    val artistRecSeedsTop = topYouTubeArtists
+                        .filter { it.id !in artistRecSeedIds }
+                        .shuffled(Random(seed + 8))
+                        .take((3 - artistRecSeedsRecent.size).coerceAtLeast(0))
+
+                    val artistRecDeferreds = (artistRecSeedsRecent + artistRecSeedsTop)
+                        .mapIndexed { idx, artist ->
+                            async(Dispatchers.IO) {
+                                val items = mutableListOf<YTItem>()
+                                YouTube.artist(artist.id).onSuccess { page ->
+                                    items += page.sections.getOrNull(page.sections.size - 2)?.items.orEmpty()
+                                    items += page.sections.lastOrNull()?.items.orEmpty()
+                                }
+                                val chosen = filterRecommendationItems(
+                                    items = items,
+                                    hideExplicit = hideExplicit,
+                                    hideVideoSongs = hideVideoSongs,
+                                    hideYoutubeShorts = hideYoutubeShorts,
+                                    seed = seed + 10 + idx,
+                                ).ifEmpty { return@async null }
+                                SimilarRecommendation(title = artist, items = chosen)
+                            }
+                        }
+
+                    // Mix very recent songs (last 48h) with 28-day top songs for "More like..."
+                    val songRecSeedsRecent = recentSongs
+                        .shuffled(Random(seed + 11))
+                        .take(2)
+                    val songRecSeedIds = songRecSeedsRecent.map { it.id }.toSet()
+                    val songRecSeedsTop = database.mostPlayedSongs(fromTimeStamp, limit = 20, offset = 0).first()
+                        .filter { it.album != null && it.id !in songRecSeedIds }
+                        .distinctBy { it.id }
+                        .shuffled(Random(seed + 12))
+                        .take((3 - songRecSeedsRecent.size).coerceAtLeast(0))
+
+                    val songRecDeferreds = (songRecSeedsRecent + songRecSeedsTop)
+                        .mapIndexed { idx, song ->
+                            async(Dispatchers.IO) {
+                                val endpoint = YouTube.next(WatchEndpoint(videoId = song.id)).getOrNull()?.relatedEndpoint
+                                    ?: return@async null
+                                val page = YouTube.related(endpoint).getOrNull() ?: return@async null
+                                val combined = (page.songs.shuffled(Random(seed + 20 + idx)).take(8) +
+                                    page.albums.shuffled(Random(seed + 21 + idx)).take(4) +
+                                    page.artists.shuffled(Random(seed + 22 + idx)).take(4) +
+                                    page.playlists.shuffled(Random(seed + 23 + idx)).take(4))
+                                    .filterExplicit(hideExplicit)
+                                    .filterVideoSongs(hideVideoSongs)
+                                    .filterYoutubeShorts(hideYoutubeShorts)
+                                    .distinctBy { it.id }
+                                val withThumbnails = combined.filter { !it.thumbnail.isNullOrBlank() }
+                                val chosen = (if (withThumbnails.isNotEmpty()) withThumbnails else combined)
+                                    .shuffled(Random(seed + 24 + idx))
+                                    .ifEmpty { return@async null }
+                                SimilarRecommendation(title = song, items = chosen)
+                            }
+                        }
+
+                    val artistRecommendations = artistRecDeferreds.awaitAll().filterNotNull()
+                    val onboardingRecommendations = if (artistRecommendations.size < 2) {
+                        buildOnboardingRecommendations(
+                            existingArtistIds = artistRecommendations.map { it.title.id }.toSet(),
+                            neededCount = 2 - artistRecommendations.size,
+                            hideExplicit = hideExplicit,
+                            hideVideoSongs = hideVideoSongs,
+                            hideYoutubeShorts = hideYoutubeShorts,
+                            seed = seed,
+                        )
+                    } else {
+                        emptyList()
+                    }
+                    val songRecommendations = songRecDeferreds.awaitAll().filterNotNull()
+
+                    val nextSimilar = (artistRecommendations + onboardingRecommendations + songRecommendations)
+                        .distinctBy { it.title.id }
+                        .shuffled(Random(seed + 30))
+                    if (nextSimilar.isNotEmpty() || similarRecommendations.value == null) {
+                        similarRecommendations.value = nextSimilar
+                    }
+                }
+
+                playlistsJob.join()
+                homeJob.join()
+                exploreJob.join()
+                similarJob.join()
             }
 
             allLocalItems.value = (quickPicks.value.orEmpty() + forgottenFavorites.value.orEmpty() + keepListening.value.orEmpty())

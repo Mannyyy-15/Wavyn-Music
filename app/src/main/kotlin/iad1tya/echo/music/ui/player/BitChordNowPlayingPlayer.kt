@@ -217,11 +217,17 @@ fun BitChordNowPlayingPlayer(
                 )
             }
         } else {
-            // Subtle dark blurred backdrop when viewing synced lyrics
+            // Subtle artwork-tinted dark backdrop behind BitChord synced lyrics
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.68f)),
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to fadeColor.copy(alpha = 0.88f),
+                            0.5f to fadeColor.copy(alpha = 0.72f),
+                            1.0f to Color.Black.copy(alpha = 0.82f),
+                        ),
+                    ),
             )
         }
 
@@ -313,11 +319,25 @@ fun BitChordNowPlayingPlayer(
                     }
                 }
 
-                // Expanded synced lyrics area
+                // Expanded synced lyrics area with smooth BitChord top/bottom edge fade
+                // (reuses Wavyn's existing Lyrics.kt: word/syllable sync, translate, romanize, offset)
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0.0f to Color.Transparent,
+                                    0.06f to Color.Black,
+                                    0.92f to Color.Black,
+                                    1.0f to Color.Transparent,
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        },
                 ) {
                     lyricsContent()
                 }
