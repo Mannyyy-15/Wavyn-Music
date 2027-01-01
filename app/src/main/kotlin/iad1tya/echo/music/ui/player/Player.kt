@@ -580,12 +580,17 @@ fun BottomSheetPlayer(
         }
     }
 
-    val dismissedBound = QueuePeekHeight + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
+    val isPortraitPlayer = LocalConfiguration.current.orientation != Configuration.ORIENTATION_LANDSCAPE
+    val dismissedBound = if (isPortraitPlayer) {
+        0.dp
+    } else {
+        QueuePeekHeight + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
+    }
 
     val queueSheetState = rememberBottomSheetState(
         dismissedBound = dismissedBound,
         expandedBound = state.expandedBound,
-        collapsedBound = dismissedBound + 1.dp,
+        collapsedBound = if (isPortraitPlayer) 0.dp else dismissedBound + 1.dp,
         initialAnchor = 1
     )
 
@@ -2000,64 +2005,90 @@ fun BottomSheetPlayer(
             }
 
             else -> {
-                Box(
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    // Foreground Content (Thumbnail + Controls)
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
-                            .padding(bottom = queueSheetState.collapsedBound),
-                    ) {
-                        Spacer(Modifier.height(16.dp))
-                        // Main Thumbnail
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            AnimatedContent(
-                                targetState = showInlineLyrics,
-                                label = "Lyrics",
-                                transitionSpec = { fadeIn() togetherWith fadeOut() }
-                            ) { showLyrics ->
-                                if (showLyrics) {
-                                    InlineLyricsView(
-                                        mediaMetadata = mediaMetadata,
-                                        showLyrics = showLyrics,
-                                        sliderPositionProvider = { sliderPosition }
-                                    )
-                                } else {
-                                    Thumbnail(
-                                        sliderPositionProvider = { sliderPosition },
-                                        modifier = Modifier.nestedScroll(state.preUpPostDownNestedScrollConnection),
-                                        isPlayerExpanded = state.isExpanded,
-                                        dominantColor = gradientColors.getOrElse(0) { MaterialTheme.colorScheme.onSurface },
-                                        secondaryColor = gradientColors.getOrElse(1) { MaterialTheme.colorScheme.secondary },
-                                        tertiaryColor = gradientColors.getOrElse(2) { MaterialTheme.colorScheme.tertiary },
-                                        onToggleLyrics = { showInlineLyrics = true }
-                                    )
-                                }
+                mediaMetadata?.let { meta ->
+                    val currentIsLiked = currentSong?.song?.liked == true
+                    val currentOrigin = meta.album?.title?.takeIf { it.isNotBlank() }?.let { "Playing from $it" }
+                        ?: "Playing from Wavyn"
+                    BitChordNowPlayingPlayer(
+                        mediaMetadata = meta,
+                        isPlaying = isPlaying,
+                        playbackState = playbackState,
+                        positionMs = position,
+                        durationMs = duration,
+                        sliderPositionMs = sliderPosition,
+                        shuffleModeEnabled = shuffleModeEnabled,
+                        repeatMode = repeatMode,
+                        canSkipPrevious = canSkipPrevious,
+                        canSkipNext = canSkipNext,
+                        showInlineLyrics = showInlineLyrics,
+                        rawLyrics = currentLyrics?.lyrics,
+                        accentBackdropColor = gradientColors.getOrElse(0) { Color(0xFF1A1A1D) },
+                        isLiked = currentIsLiked,
+                        queueExpanded = queueSheetState.isExpanded,
+                        outputDeviceLabel = "This phone",
+                        originLabel = currentOrigin,
+                        onSliderChange = { sliderPosition = it },
+                        onSliderChangeFinished = {
+                            sliderPosition?.let {
+                                playerConnection.player.seekTo(it)
+                                position = it
                             }
-                        }
-
-                        mediaMetadata?.let {
-                            controlsContent(it)
-                        }
-
-                        Spacer(Modifier.height(28.dp))
-                    }
-
-                    // Drag-down indicator
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
-                            .padding(top = 12.dp)
-                            .size(width = 36.dp, height = 4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(if (isCleanLightMode) Color.Black.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.4f))
+                            sliderPosition = null
+                        },
+                        onSeekTo = { targetMs ->
+                            playerConnection.player.seekTo(targetMs)
+                            position = targetMs
+                        },
+                        onPlayPause = {
+                            if (playbackState == STATE_ENDED) {
+                                playerConnection.player.seekTo(0, 0)
+                                playerConnection.player.playWhenReady = true
+                            } else {
+                                playerConnection.player.togglePlayPause()
+                            }
+                        },
+                        onPrevious = playerConnection::seekToPrevious,
+                        onNext = playerConnection::seekToNext,
+                        onToggleLike = playerConnection::toggleLike,
+                        onToggleLyrics = { showInlineLyrics = !showInlineLyrics },
+                        onOpenAudioOutput = { audioRoutingSheetState.expandSoft() },
+                        onToggleQueue = {
+                            if (queueSheetState.isExpanded) queueSheetState.collapseSoft() else queueSheetState.expandSoft()
+                        },
+                        onOpenMoreMenu = {
+                            menuState.show {
+                                PlayerMenu(
+                                    mediaMetadata = meta,
+                                    navController = navController,
+                                    playerBottomSheetState = state,
+                                    onShowAudioOutput = { audioRoutingSheetState.expandSoft() },
+                                    onShowDetailsDialog = {
+                                        bottomSheetPageState.show {
+                                            ShowMediaInfo(meta.id)
+                                        }
+                                    },
+                                    onDismiss = menuState::dismiss,
+                                )
+                            }
+                        },
+                        onOpenLyricsMenu = {
+                            menuState.show {
+                                LyricsMenu(
+                                    lyricsProvider = { currentLyrics },
+                                    songProvider = { currentSong?.song },
+                                    mediaMetadataProvider = { meta },
+                                    onDismiss = menuState::dismiss,
+                                )
+                            }
+                        },
+                        lyricsContent = {
+                            InlineLyricsView(
+                                mediaMetadata = meta,
+                                showLyrics = showInlineLyrics,
+                                sliderPositionProvider = { sliderPosition },
+                            )
+                        },
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }

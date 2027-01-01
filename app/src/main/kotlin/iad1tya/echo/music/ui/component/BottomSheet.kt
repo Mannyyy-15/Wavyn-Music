@@ -85,7 +85,7 @@ fun BottomSheet(
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
     }
     val collapsedFocusRequester = remember { FocusRequester() }
-    val playerDock = rememberPlayerDock()
+    val playerDock = LocalPlayerDock.current ?: rememberPlayerDock()
 
     // Publish eased progress for mini-player morph consumers (draw-time reads are fine).
     val easedProgress = smoothMorphProgress(state.progress)
@@ -260,7 +260,7 @@ class BottomSheetState(
         collapse(
             spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow
+                stiffness = 195f,
             )
         )
     }
@@ -269,7 +269,7 @@ class BottomSheetState(
         expand(
             spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow
+                stiffness = 195f,
             )
         )
     }
